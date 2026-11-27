@@ -1,11 +1,16 @@
-﻿import 'package:flutter/material.dart';
+import 'package:flutter/material.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:google_fonts/google_fonts.dart';
 
 import 'auth_database.dart';
 import 'create_player_screen.dart';
+import 'screens/game_loading_screen.dart';
 import 'screens/lobby_screen.dart';
+import 'screens/offline_mode_gate.dart';
+import 'services/offline_progress_sync_service.dart';
+
+const String signUpRouteName = '/sign-up';
 
 // ----------------------------- Palette -------------------------------------
 class C {
@@ -48,7 +53,9 @@ TextStyle inter(
 
 // ----------------------------- Screen --------------------------------------
 class LoginScreen extends StatefulWidget {
-  const LoginScreen({super.key});
+  const LoginScreen({super.key, this.onOfflineMode});
+
+  final VoidCallback? onOfflineMode;
 
   @override
   State<LoginScreen> createState() => _LoginScreenState();
@@ -58,17 +65,12 @@ class _LoginScreenState extends State<LoginScreen> {
   final _formKey = GlobalKey<FormState>();
   final _email = TextEditingController();
   final _password = TextEditingController();
-  final _playerName = TextEditingController();
-  final _confirmPassword = TextEditingController();
-  bool _creatingAccount = false;
   bool _busy = false;
 
   @override
   void dispose() {
     _email.dispose();
     _password.dispose();
-    _playerName.dispose();
-    _confirmPassword.dispose();
     super.dispose();
   }
 
@@ -85,24 +87,28 @@ class _LoginScreenState extends State<LoginScreen> {
     if (_busy || !(_formKey.currentState?.validate() ?? false)) return;
     setState(() => _busy = true);
     try {
-      if (_creatingAccount) {
-        await AuthDatabase.instance.createAccount(
-          email: _email.text.trim(),
-          password: _password.text,
-          playerName: _playerName.text.trim(),
-        );
-      } else {
-        await AuthDatabase.instance.signIn(
-          email: _email.text.trim(),
-          password: _password.text,
-        );
-      }
-    } on FirebaseAuthException catch (error) {
-      _showMessage(_authErrorMessage(error));
-    } catch (error) {
-      _showMessage(
-        'Unable to ${_creatingAccount ? 'create your account' : 'sign in'}: $error',
+      await AuthDatabase.instance.signIn(
+        email: _email.text.trim(),
+        password: _password.text,
       );
+    } on FirebaseAuthException catch (error) {
+      _showMessage(authErrorMessage(error));
+    } catch (error) {
+      _showMessage('Unable to sign in: $error');
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  Future<void> _signInWithGoogle() async {
+    if (_busy) return;
+    setState(() => _busy = true);
+    try {
+      await AuthDatabase.instance.signInWithGoogle();
+    } on FirebaseAuthException catch (error) {
+      _showMessage(authErrorMessage(error));
+    } catch (error) {
+      _showMessage('Unable to sign in with Google: $error');
     } finally {
       if (mounted) setState(() => _busy = false);
     }
@@ -114,7 +120,7 @@ class _LoginScreenState extends State<LoginScreen> {
     try {
       await AuthDatabase.instance.signInWithProvider(provider);
     } on FirebaseAuthException catch (error) {
-      _showMessage(_authErrorMessage(error));
+      _showMessage(authErrorMessage(error));
     } catch (error) {
       _showMessage('Unable to sign in with this provider: $error');
     } finally {
@@ -132,7 +138,7 @@ class _LoginScreenState extends State<LoginScreen> {
       await AuthDatabase.instance.sendPasswordResetEmail(_email.text.trim());
       _showMessage('Password reset email sent.');
     } on FirebaseAuthException catch (error) {
-      _showMessage(_authErrorMessage(error));
+      _showMessage(authErrorMessage(error));
     } catch (error) {
       _showMessage('Unable to send password reset email: $error');
     }
@@ -145,28 +151,67 @@ class _LoginScreenState extends State<LoginScreen> {
       ..showSnackBar(SnackBar(content: Text(message)));
   }
 
-  String _authErrorMessage(FirebaseAuthException error) {
-    switch (error.code) {
-      case 'email-already-in-use':
-        return 'An account already exists for that email.';
-      case 'invalid-email':
-        return 'Enter a valid email address.';
-      case 'invalid-credential':
-      case 'user-not-found':
-      case 'wrong-password':
-        return 'The email or password is incorrect.';
-      case 'weak-password':
-        return 'Choose a stronger password.';
-      case 'account-exists-with-different-credential':
-        return 'An account already exists with a different sign-in method.';
-      case 'network-request-failed':
-        return 'Check your internet connection and try again.';
-      case 'popup-closed-by-user':
-        return 'The sign-in window was closed before completing sign-in.';
-      default:
-        return error.message ?? 'Authentication failed. Please try again.';
-    }
+  @override
+  Widget build(BuildContext context) {
+    return AuthPageFrame(
+      builder: (context, compact) => _LoginCard(
+        formKey: _formKey,
+        email: _email,
+        password: _password,
+        busy: _busy,
+        compact: compact,
+        onSubmit: _submit,
+        onGoogle: _signInWithGoogle,
+        onFacebook: () => _signInWithProvider(FacebookAuthProvider()),
+        onForgotPassword: _resetPassword,
+        onOfflineMode: widget.onOfflineMode,
+        onCreateAccount: () {
+          Navigator.of(context).pushNamed(signUpRouteName);
+        },
+      ),
+    );
   }
+}
+
+String authErrorMessage(FirebaseAuthException error) {
+  switch (error.code) {
+    case 'email-already-in-use':
+      return 'An account already exists for that email.';
+    case 'invalid-email':
+      return 'Enter a valid email address.';
+    case 'invalid-credential':
+    case 'user-not-found':
+    case 'wrong-password':
+      return 'The email or password is incorrect.';
+    case 'weak-password':
+      return 'Choose a stronger password.';
+    case 'operation-not-allowed':
+      return 'Google sign-in is disabled for this Firebase project. Enable Google under Firebase Authentication sign-in providers.';
+    case 'unauthorized-domain':
+      return 'This website is not authorized for Google sign-in. Add its domain in Firebase Authentication settings.';
+    case 'app-not-authorized':
+      return 'This app is not registered for Google sign-in. Check its Firebase app registration and OAuth setup.';
+    case 'popup-blocked':
+      return 'Allow pop-up windows for this website, then try Google sign-in again.';
+    case 'web-storage-unsupported':
+      return 'Google sign-in needs browser storage enabled. Enable cookies/storage and try again.';
+    case 'unsupported-platform':
+      return error.message ??
+          'Google sign-in is not supported on this desktop platform.';
+    case 'account-exists-with-different-credential':
+      return 'An account already exists with a different sign-in method.';
+    case 'network-request-failed':
+      return 'Check your internet connection and try again.';
+    case 'popup-closed-by-user':
+      return 'The sign-in window was closed before completing sign-in.';
+    default:
+      return error.message ?? 'Authentication failed. Please try again.';
+  }
+}
+
+class AuthPageFrame extends StatelessWidget {
+  const AuthPageFrame({super.key, required this.builder});
+  final Widget Function(BuildContext context, bool compact) builder;
 
   @override
   Widget build(BuildContext context) {
@@ -178,35 +223,18 @@ class _LoginScreenState extends State<LoginScreen> {
           const _Background(),
           SafeArea(
             child: LayoutBuilder(
-              builder: (context, c) {
-                final desktopWide = c.maxWidth >= 960 && c.maxHeight >= 640;
-                final landscape = c.maxWidth >= 600 && c.maxWidth > c.maxHeight;
+              builder: (context, constraints) {
+                final desktopWide =
+                    constraints.maxWidth >= 960 && constraints.maxHeight >= 640;
+                final landscape =
+                    constraints.maxWidth >= 600 &&
+                    constraints.maxWidth > constraints.maxHeight;
                 final horizontalLayout = desktopWide || landscape;
                 final compactLandscape = landscape && !desktopWide;
-                final card = _LoginCard(
-                  formKey: _formKey,
-                  playerName: _playerName,
-                  email: _email,
-                  password: _password,
-                  confirmPassword: _confirmPassword,
-                  creatingAccount: _creatingAccount,
-                  busy: _busy,
-                  compact: compactLandscape,
-                  onSubmit: _submit,
-                  onGoogle: () => _signInWithProvider(GoogleAuthProvider()),
-                  onFacebook: () => _signInWithProvider(FacebookAuthProvider()),
-                  onForgotPassword: _resetPassword,
-                  onToggleMode: () {
-                    setState(() {
-                      _creatingAccount = !_creatingAccount;
-                      _formKey.currentState?.reset();
-                    });
-                  },
-                );
                 if (horizontalLayout) {
                   return SingleChildScrollView(
                     child: SizedBox(
-                      height: c.maxHeight,
+                      height: constraints.maxHeight,
                       child: Row(
                         crossAxisAlignment: CrossAxisAlignment.stretch,
                         children: [
@@ -235,7 +263,7 @@ class _LoginScreenState extends State<LoginScreen> {
                                   constraints: BoxConstraints(
                                     maxWidth: compactLandscape ? 620 : 556,
                                   ),
-                                  child: card,
+                                  child: builder(context, compactLandscape),
                                 ),
                               ),
                             ),
@@ -255,7 +283,7 @@ class _LoginScreenState extends State<LoginScreen> {
                         children: [
                           const _BrandPanel(compact: true),
                           const SizedBox(height: 32),
-                          card,
+                          builder(context, false),
                         ],
                       ),
                     ),
@@ -538,33 +566,29 @@ class XpBar extends StatelessWidget {
 class _LoginCard extends StatelessWidget {
   const _LoginCard({
     required this.formKey,
-    required this.playerName,
     required this.email,
     required this.password,
-    required this.confirmPassword,
-    required this.creatingAccount,
     required this.busy,
     required this.compact,
     required this.onSubmit,
     required this.onGoogle,
     required this.onFacebook,
     required this.onForgotPassword,
-    required this.onToggleMode,
+    required this.onOfflineMode,
+    required this.onCreateAccount,
   });
 
   final GlobalKey<FormState> formKey;
-  final TextEditingController playerName;
   final TextEditingController email;
   final TextEditingController password;
-  final TextEditingController confirmPassword;
-  final bool creatingAccount;
   final bool busy;
   final bool compact;
   final VoidCallback onSubmit;
   final VoidCallback onGoogle;
   final VoidCallback onFacebook;
   final VoidCallback onForgotPassword;
-  final VoidCallback onToggleMode;
+  final VoidCallback? onOfflineMode;
+  final VoidCallback onCreateAccount;
 
   @override
   Widget build(BuildContext context) {
@@ -599,7 +623,7 @@ class _LoginCard extends StatelessWidget {
             child: LayoutBuilder(
               builder: (context, c) {
                 final twoCols = c.maxWidth >= (compact ? 400 : 440);
-                final title = creatingAccount ? 'NEW PLAYER' : 'PLAYER LOGIN';
+                const title = 'PLAYER LOGIN';
                 return Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   mainAxisSize: MainAxisSize.min,
@@ -622,9 +646,7 @@ class _LoginCard extends StatelessWidget {
                     ),
                     SizedBox(height: compact ? 6 : 18),
                     Text(
-                      creatingAccount
-                          ? 'Create your player account to join the team.'
-                          : 'Welcome back. Your team is waiting.',
+                      'Welcome back. Your team is waiting.',
                       style: inter(compact ? 12 : 15, C.text),
                     ),
                     SizedBox(height: compact ? 10 : 26),
@@ -634,14 +656,14 @@ class _LoginCard extends StatelessWidget {
                       twoCols,
                       SocialButton(
                         label: 'Google',
-                        icon: _GoogleG(size: compact ? 18 : 22),
+                        icon: GoogleAuthIcon(size: compact ? 18 : 22),
                         onPressed: onGoogle,
                         enabled: !busy,
                         height: compact ? 40 : 52,
                       ),
                       SocialButton(
                         label: 'Facebook',
-                        icon: _FacebookF(size: compact ? 18 : 22),
+                        icon: FacebookAuthIcon(size: compact ? 18 : 22),
                         onPressed: onFacebook,
                         enabled: !busy,
                         height: compact ? 40 : 52,
@@ -671,115 +693,63 @@ class _LoginCard extends StatelessWidget {
                     ),
                     SizedBox(height: compact ? 10 : 24),
 
-                    if (creatingAccount) ...[
-                      _responsiveRow(
-                        twoCols,
-                        PixelField(
-                          label: 'PLAYER NAME',
-                          hint: 'Your player name',
-                          controller: playerName,
-                          compact: compact,
-                          validator: (value) => (value?.trim().isEmpty ?? true)
-                              ? 'Enter a player name.'
-                              : null,
-                        ),
-                        PixelField(
-                          key: const ValueKey('create-email'),
-                          label: 'EMAIL',
-                          hint: 'you@example.com',
-                          controller: email,
-                          keyboardType: TextInputType.emailAddress,
-                          validator: _validateEmail,
-                          compact: compact,
-                        ),
+                    _responsiveRow(
+                      twoCols,
+                      PixelField(
+                        key: const ValueKey('login-email'),
+                        label: 'EMAIL',
+                        hint: 'you@example.com',
+                        controller: email,
+                        keyboardType: TextInputType.emailAddress,
+                        validator: _validateEmail,
+                        compact: compact,
                       ),
-                      SizedBox(height: compact ? 8 : 14),
-                      _responsiveRow(
-                        twoCols,
-                        PixelField(
-                          key: const ValueKey('create-password'),
-                          label: 'PASSWORD',
-                          hint: 'Create a password',
-                          controller: password,
-                          obscure: true,
-                          validator: _validatePassword,
-                          compact: compact,
-                        ),
-                        PixelField(
-                          key: const ValueKey('create-confirm-password'),
-                          label: 'CONFIRM PASSWORD',
-                          hint: 'Enter password again',
-                          controller: confirmPassword,
-                          obscure: true,
-                          compact: compact,
-                          validator: (value) {
-                            if (value?.isEmpty ?? true) {
-                              return 'Confirm your password.';
-                            }
-                            return value != password.text
-                                ? 'Passwords do not match.'
-                                : null;
-                          },
-                        ),
+                      PixelField(
+                        key: const ValueKey('login-password'),
+                        label: 'PASSWORD',
+                        hint: 'Enter password',
+                        controller: password,
+                        obscure: true,
+                        validator: _validatePassword,
+                        compact: compact,
                       ),
-                    ] else
-                      _responsiveRow(
-                        twoCols,
-                        PixelField(
-                          key: const ValueKey('login-email'),
-                          label: 'EMAIL',
-                          hint: 'you@example.com',
-                          controller: email,
-                          keyboardType: TextInputType.emailAddress,
-                          validator: _validateEmail,
-                          compact: compact,
-                        ),
-                        PixelField(
-                          key: const ValueKey('login-password'),
-                          label: 'PASSWORD',
-                          hint: 'Enter password',
-                          controller: password,
-                          obscure: true,
-                          validator: _validatePassword,
-                          compact: compact,
-                        ),
-                      ),
+                    ),
                     SizedBox(height: compact ? 8 : 30),
 
                     PressStartButton(
                       onPressed: onSubmit,
-                      label: creatingAccount ? 'CREATE ACCOUNT' : 'PRESS START',
-                      semanticLabel: creatingAccount
-                          ? 'Create account'
-                          : 'Press start to sign in',
+                      label: 'PRESS START',
+                      semanticLabel: 'Press start to sign in',
                       busy: busy,
                       compact: compact,
                     ),
                     SizedBox(height: compact ? 8 : 26),
+                    _OfflineModeButton(
+                      onPressed: onOfflineMode,
+                      compact: compact,
+                    ),
+                    SizedBox(height: compact ? 8 : 18),
 
                     Wrap(
                       alignment: WrapAlignment.spaceBetween,
                       runSpacing: compact ? 6 : 10,
                       spacing: compact ? 8 : 16,
                       children: [
-                        if (!creatingAccount)
-                          InkWell(
-                            onTap: busy ? null : onForgotPassword,
-                            child: Text(
-                              'Forgot password?',
-                              style: inter(
-                                compact ? 11 : 14,
-                                C.muted,
-                                weight: FontWeight.w600,
-                              ),
+                        InkWell(
+                          onTap: busy ? null : onForgotPassword,
+                          child: Text(
+                            'Forgot password?',
+                            style: inter(
+                              compact ? 11 : 14,
+                              C.muted,
+                              weight: FontWeight.w600,
                             ),
                           ),
+                        ),
                         InkWell(
-                          onTap: busy ? null : onToggleMode,
+                          onTap: busy ? null : onCreateAccount,
                           child: Text(
-                            creatingAccount
-                                ? 'Already a player? Sign in'
-                                : 'New player? Create account',
+                            'New player? Create account',
                             style: inter(
                               compact ? 11 : 14,
                               C.gold,
@@ -1003,6 +973,59 @@ class _PixelFieldState extends State<PixelField> {
   }
 }
 
+class _OfflineModeButton extends StatelessWidget {
+  const _OfflineModeButton({
+    required this.onPressed,
+    required this.compact,
+  });
+
+  final VoidCallback? onPressed;
+  final bool compact;
+
+  @override
+  Widget build(BuildContext context) {
+    final enabled = onPressed != null;
+    return Semantics(
+      button: true,
+      enabled: enabled,
+      label: 'Play offline',
+      child: InkWell(
+        onTap: enabled ? onPressed : null,
+        child: Container(
+          width: double.infinity,
+          height: compact ? 42 : 50,
+          decoration: BoxDecoration(
+            color: C.btnBg,
+            border: Border.all(color: C.violet, width: 2),
+            boxShadow: const [
+              BoxShadow(color: C.ink, offset: Offset(4, 4)),
+            ],
+          ),
+          child: Row(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              Icon(
+                Icons.wifi_off,
+                size: compact ? 17 : 20,
+                color: enabled ? C.violetLight : C.hint,
+              ),
+              const SizedBox(width: 10),
+              Text(
+                'PLAY OFFLINE',
+                style: pixel(
+                  compact ? 10 : 12,
+                  enabled ? C.violetLight : C.hint,
+                  spacing: 1,
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
 class PressStartButton extends StatefulWidget {
   const PressStartButton({
     super.key,
@@ -1113,8 +1136,8 @@ class _PressStartButtonState extends State<PressStartButton> {
 }
 
 // ----------------------------- Brand icons ---------------------------------
-class _GoogleG extends StatelessWidget {
-  const _GoogleG({this.size = 22});
+class GoogleAuthIcon extends StatelessWidget {
+  const GoogleAuthIcon({super.key, this.size = 22});
   final double size;
 
   @override
@@ -1180,8 +1203,8 @@ class _GoogleGPainter extends CustomPainter {
   bool shouldRepaint(covariant CustomPainter old) => false;
 }
 
-class _FacebookF extends StatelessWidget {
-  const _FacebookF({this.size = 22});
+class FacebookAuthIcon extends StatelessWidget {
+  const FacebookAuthIcon({super.key, this.size = 22});
   final double size;
 
   @override
@@ -1206,14 +1229,43 @@ class _FacebookF extends StatelessWidget {
 }
 
 class LoginPage extends LoginScreen {
-  const LoginPage({super.key});
+  const LoginPage({super.key, super.onOfflineMode});
 }
 
-class AuthGate extends StatelessWidget {
+class AuthGate extends StatefulWidget {
   const AuthGate({super.key});
 
   @override
+  State<AuthGate> createState() => _AuthGateState();
+}
+
+class _AuthGateState extends State<AuthGate> {
+  bool _offlineMode = false;
+  String? _offlineUserId;
+
+  void _enterOfflineMode({String? userId}) {
+    setState(() {
+      _offlineMode = true;
+      _offlineUserId = userId;
+    });
+  }
+
+  void _returnOnline() {
+    setState(() {
+      _offlineMode = false;
+      _offlineUserId = null;
+    });
+  }
+
+  @override
   Widget build(BuildContext context) {
+    if (_offlineMode) {
+      return OfflineModeGate(
+        accountUserId: _offlineUserId,
+        onConnectAccount: _returnOnline,
+      );
+    }
+
     return StreamBuilder<User?>(
       stream: AuthDatabase.instance.authStateChanges,
       builder: (context, snapshot) {
@@ -1223,10 +1275,20 @@ class AuthGate extends StatelessWidget {
             body: Center(
               child: Padding(
                 padding: const EdgeInsets.all(24),
-                child: Text(
-                  'Unable to check your sign-in status: ${snapshot.error}',
-                  style: inter(16, Colors.white),
-                  textAlign: TextAlign.center,
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Text(
+                      'Unable to check your sign-in status: ${snapshot.error}',
+                      style: inter(16, Colors.white),
+                      textAlign: TextAlign.center,
+                    ),
+                    const SizedBox(height: 16),
+                    FilledButton.tonal(
+                      onPressed: _enterOfflineMode,
+                      child: const Text('Play offline'),
+                    ),
+                  ],
                 ),
               ),
             ),
@@ -1234,14 +1296,16 @@ class AuthGate extends StatelessWidget {
         }
         if (!snapshot.hasData) {
           if (snapshot.connectionState == ConnectionState.waiting) {
-            return const Scaffold(
-              backgroundColor: C.ink,
-              body: Center(child: CircularProgressIndicator(color: C.violet)),
-            );
+            return const GameLoadingScreen(message: 'CHECKING PLAYER');
           }
-          return const LoginPage();
+          return LoginPage(onOfflineMode: _enterOfflineMode);
         }
-        return _PlayerGate(key: ValueKey(snapshot.data!.uid), user: snapshot.data!);
+        return _PlayerGate(
+          key: ValueKey(snapshot.data!.uid),
+          user: snapshot.data!,
+          onOfflineMode: () =>
+              _enterOfflineMode(userId: snapshot.data!.uid),
+        );
       },
     );
   }
@@ -1251,8 +1315,14 @@ class AuthGate extends StatelessWidget {
 ///  - no saved character  -> CreatePlayerScreen, then the lobby
 ///  - saved character     -> lobby directly
 class _PlayerGate extends StatefulWidget {
-  const _PlayerGate({super.key, required this.user});
+  const _PlayerGate({
+    super.key,
+    required this.user,
+    required this.onOfflineMode,
+  });
+
   final User user;
+  final VoidCallback onOfflineMode;
 
   @override
   State<_PlayerGate> createState() => _PlayerGateState();
@@ -1262,11 +1332,11 @@ class _PlayerGateState extends State<_PlayerGate> {
   late Future<PlayerConfig?> _load = _loadPlayer();
   PlayerConfig? _justCreated;
 
-  DocumentReference<Map<String, dynamic>> get _doc => FirebaseFirestore.instance
-      .collection('users')
-      .doc(widget.user.uid);
+  DocumentReference<Map<String, dynamic>> get _doc =>
+      FirebaseFirestore.instance.collection('users').doc(widget.user.uid);
 
   Future<PlayerConfig?> _loadPlayer() async {
+    await OfflineProgressSyncService.instance.syncToAccount(widget.user.uid);
     final snap = await _doc.get();
     final p = snap.data()?['player'];
     if (p is! Map) return null;
@@ -1285,9 +1355,7 @@ class _PlayerGateState extends State<_PlayerGate> {
 
   Future<void> _savePlayer(PlayerConfig player) async {
     try {
-      await _doc.set({
-        'player': player.toJson(),
-      }, SetOptions(merge: true));
+      await _doc.set({'player': player.toJson()}, SetOptions(merge: true));
       if (!mounted) return;
       setState(() => _justCreated = player);
     } catch (error) {
@@ -1313,7 +1381,12 @@ class _PlayerGateState extends State<_PlayerGate> {
   Widget build(BuildContext context) {
     final created = _justCreated;
     if (created != null) {
-      return LobbyScreen(player: created, onSignOut: _signOut);
+      return LobbyScreen(
+        player: created,
+        onSignOut: _signOut,
+        userId: widget.user.uid,
+        progressStore: SyncedGameProgressStore(userId: widget.user.uid),
+      );
     }
     return FutureBuilder<PlayerConfig?>(
       future: _load,
@@ -1343,6 +1416,10 @@ class _PlayerGateState extends State<_PlayerGate> {
                       onPressed: () => setState(() => _load = _loadPlayer()),
                       child: const Text('Try again'),
                     ),
+                    FilledButton.tonal(
+                      onPressed: widget.onOfflineMode,
+                      child: const Text('Play offline'),
+                    ),
                     TextButton(
                       onPressed: _signOut,
                       child: const Text('Sign out'),
@@ -1355,7 +1432,12 @@ class _PlayerGateState extends State<_PlayerGate> {
         }
         final saved = snap.data;
         if (saved != null) {
-          return LobbyScreen(player: saved, onSignOut: _signOut);
+          return LobbyScreen(
+            player: saved,
+            onSignOut: _signOut,
+            userId: widget.user.uid,
+            progressStore: SyncedGameProgressStore(userId: widget.user.uid),
+          );
         }
         return CreatePlayerScreen(onBack: _signOut, onStart: _savePlayer);
       },

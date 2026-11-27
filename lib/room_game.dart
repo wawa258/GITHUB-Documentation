@@ -93,9 +93,7 @@ class _RoomScreenState extends State<RoomScreen> {
                           });
                         },
                         child: Text(
-                          _game.walkabilityEditing
-                              ? 'DONE'
-                              : 'EDIT WALKABLE',
+                          _game.walkabilityEditing ? 'DONE' : 'EDIT WALKABLE',
                         ),
                       ),
                     ],
@@ -132,6 +130,17 @@ class RoomGame extends FlameGame with TapCallbacks {
   bool walkabilityEditing;
   static const int gridSize = 10;
   static const double tileSize = 32;
+  static const String defaultWalkabilityMap =
+      '##########\n'
+      '##########\n'
+      '##########\n'
+      '##..##.###\n'
+      '.#........\n'
+      '..........\n'
+      '..........\n'
+      '..........\n'
+      '..........\n'
+      '#......###';
   final List<List<bool>> _walkable = List.generate(
     gridSize,
     (_) => List.filled(gridSize, true),
@@ -140,7 +149,10 @@ class RoomGame extends FlameGame with TapCallbacks {
   RoomGame({
     required this.characterImage,
     this.walkabilityEditing = false,
-  });
+    String? walkabilityMap,
+  }) {
+    loadWalkabilityMap(walkabilityMap ?? defaultWalkabilityMap);
+  }
 
   late final Player player;
 
@@ -156,6 +168,33 @@ class RoomGame extends FlameGame with TapCallbacks {
       return;
     }
     _walkable[row][column] = !_walkable[row][column];
+  }
+
+  String saveWalkabilityMap() {
+    return _walkable
+        .map((row) => row.map((walkable) => walkable ? '.' : '#').join())
+        .join('\n');
+  }
+
+  void loadWalkabilityMap(String map) {
+    final rows = map.split(RegExp(r'\r?\n'));
+    if (rows.isNotEmpty && rows.last.isEmpty) rows.removeLast();
+    if (rows.length != gridSize ||
+        rows.any(
+          (row) =>
+              row.length != gridSize ||
+              row.split('').any((cell) => cell != '.' && cell != '#'),
+        )) {
+      throw FormatException(
+        'Walkability map must be $gridSize rows of $gridSize "." or "#" cells.',
+      );
+    }
+
+    for (var row = 0; row < gridSize; row++) {
+      for (var column = 0; column < gridSize; column++) {
+        _walkable[row][column] = rows[row][column] == '.';
+      }
+    }
   }
 
   bool canWalk(Vector2 position) {

@@ -1,11 +1,14 @@
 import 'dart:async';
 
+import 'package:connectivity_plus/connectivity_plus.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_svg/flutter_svg.dart';
 import 'package:google_fonts/google_fonts.dart';
 
 import '../create_player_screen.dart';
 import '../room_game.dart';
+import '../services/game_progress_service.dart';
+import '../services/offline_progress_sync_service.dart';
 
 /// The lobby is designed on a 1280x720 stage (same as the SVG) and scaled to
 /// fit the window, so nothing is ever cropped. Invisible "hot spots" sit on top
@@ -15,10 +18,16 @@ class LobbyScreen extends StatefulWidget {
     super.key,
     required this.player,
     required this.onSignOut,
+    required this.userId,
+    this.progressStore,
+    this.onLinkAccount,
   });
 
   final PlayerConfig player;
   final VoidCallback onSignOut;
+  final String userId;
+  final GameProgressStore? progressStore;
+  final VoidCallback? onLinkAccount;
 
   @override
   State<LobbyScreen> createState() => _LobbyScreenState();
@@ -26,12 +35,140 @@ class LobbyScreen extends StatefulWidget {
 
 class _LobbyScreenState extends State<LobbyScreen> {
   SheetSet? _sheets;
-  final Set<int> _doneQuests = {};
+  GameProgress _progress = GameProgress.initial;
+  bool _isLoadingProgress = true;
+  bool _isSavingProgress = false;
+  Object? _progressLoadError;
+  StreamSubscription<List<ConnectivityResult>>? _connectivitySubscription;
+
+  GameProgressStore get _progressStore =>
+      widget.progressStore ?? GameProgressService.instance;
 
   @override
   void initState() {
     super.initState();
     _loadSprite();
+    _loadProgress();
+    if (_progressStore is SyncedGameProgressStore) {
+      _connectivitySubscription = Connectivity().onConnectivityChanged.listen(
+        (results) {
+          if (results.any((result) => result != ConnectivityResult.none)) {
+            _loadProgress(retry: true);
+          }
+        },
+        onError: (Object error) {
+          _showProgressError('check network status', error);
+        },
+      );
+    }
+  }
+
+  @override
+  void dispose() {
+    _connectivitySubscription?.cancel();
+    super.dispose();
+  }
+
+  Future<void> _loadProgress({bool retry = false}) async {
+    if (retry && (_isLoadingProgress || _isSavingProgress)) return;
+    if (retry && mounted) {
+      setState(() {
+        _isLoadingProgress = true;
+        _progressLoadError = null;
+      });
+    }
+
+    try {
+      final progress = await _progressStore.load(widget.userId);
+      if (mounted) {
+        setState(() {
+          _progress = progress;
+          _progressLoadError = null;
+        });
+        if (retry) _showProgressMessage('Progress synced to your account.');
+      }
+    } catch (error) {
+      if (error is ProgressSyncPendingException) {
+        if (mounted) {
+          setState(() {
+            _progress = error.progress;
+            _progressLoadError = null;
+          });
+          _showProgressMessage(
+            'Progress is saved on this device. Cloud sync is pending: ${error.cause}',
+            canRetry: true,
+          );
+        }
+        return;
+      }
+      if (mounted) {
+        setState(() => _progressLoadError = error);
+        _showProgressError('load', error, canRetry: true);
+      }
+    } finally {
+      if (mounted) setState(() => _isLoadingProgress = false);
+    }
+  }
+
+  Future<void> _completeQuest(int questId) async {
+    if (_isLoadingProgress || _isSavingProgress) return;
+    if (_progressLoadError != null) {
+      _showProgressError('load', _progressLoadError!, canRetry: true);
+      return;
+    }
+    if (_progress.completedQuestIds.contains(questId)) return;
+
+    setState(() => _isSavingProgress = true);
+
+    try {
+      final updatedProgress = await _progressStore.completeQuest(
+        widget.userId,
+        questId,
+      );
+      if (mounted) setState(() => _progress = updatedProgress);
+    } on ProgressSyncPendingException catch (error) {
+      if (mounted) {
+        setState(() => _progress = error.progress);
+        _showProgressMessage(
+          'Quest saved on this device. Cloud sync is pending: ${error.cause}',
+          canRetry: true,
+        );
+      }
+    } catch (error) {
+      if (mounted) _showProgressError('save', error);
+    } finally {
+      if (mounted) setState(() => _isSavingProgress = false);
+    }
+  }
+
+  void _showProgressError(
+    String operation,
+    Object error, {
+    bool canRetry = false,
+  }) {
+    _showProgressMessage(
+      'Unable to $operation game progress: $error',
+      canRetry: canRetry,
+    );
+  }
+
+  void _showProgressMessage(String message, {bool canRetry = false}) {
+    if (!mounted) return;
+    ScaffoldMessenger.of(context)
+      ..hideCurrentSnackBar()
+      ..showSnackBar(
+        SnackBar(
+          content: Text(message),
+          action: canRetry
+              ? SnackBarAction(
+                  label: 'RETRY',
+                  onPressed: () {
+                    _loadProgress(retry: true);
+                  },
+                )
+              : null,
+        ),
+      );
   }
 
   Future<void> _loadSprite() async {
@@ -51,7 +188,12 @@ class _LobbyScreenState extends State<LobbyScreen> {
     );
   }
 
-  Future<void> _panel(String title, String message, {bool signOut = false}) {
+  Future<void> _panel(
+    String title,
+    String message, {
+    bool signOut = false,
+    VoidCallback? linkAccount,
+  }) {
     return showDialog<void>(
       context: context,
       barrierColor: Colors.black.withValues(alpha: .6),
@@ -93,6 +235,19 @@ class _LobbyScreenState extends State<LobbyScreen> {
                           onPressed: () {
                             Navigator.of(ctx).pop();
                             widget.onSignOut();
+                          },
+                        ),
+                        const SizedBox(width: 16),
+                      ],
+                      if (linkAccount != null) ...[
+                        PixelButton(
+                          label: 'SIGN IN & SYNC',
+                          width: 180,
+                          height: 48,
+                          fontSize: 9,
+                          onPressed: () {
+                            Navigator.of(ctx).pop();
+                            linkAccount();
                           },
                         ),
                         const SizedBox(width: 16),
@@ -281,7 +436,7 @@ class _LobbyScreenState extends State<LobbyScreen> {
                 ),
 
                 // ---------- completed daily-quest checkmarks ----------
-                for (final i in _doneQuests)
+                for (final i in _progress.completedQuestIds)
                   Positioned(
                     left: 977,
                     top: 428.9 + 56.4 * i,
@@ -292,14 +447,26 @@ class _LobbyScreenState extends State<LobbyScreen> {
 
                 // ---------- hot spots: top bar ----------
                 _hot(20, 8, 250, 64, 'Profile',
-                    () => _soon('PROFILE', '${p.name} · Level 1')),
+                    () => _soon(
+                      'PROFILE',
+                      '${p.name} · Level ${_progress.level} · ${_progress.experience} XP',
+                    )),
                 _hot(980, 18, 150, 44, 'Points',
-                    () => _soon('POINTS', 'Earn points from quests and missions.')),
+                    () => _panel(
+                      'POINTS',
+                      '${_progress.points} points · ${_progress.experience} XP',
+                    )),
                 _hot(1142, 14, 52, 52, 'Notifications',
                     () => _panel('NOTIFICATIONS', 'No new notifications.')),
                 _hot(1204, 14, 52, 52, 'Settings',
-                    () => _panel('SETTINGS', 'Signed in as ${p.name}.',
-                        signOut: true)),
+                    () => _panel(
+                      'SETTINGS',
+                      widget.onLinkAccount == null
+                          ? 'Signed in as ${p.name}.'
+                          : 'Offline progress is saved on this device.',
+                        signOut: widget.onLinkAccount == null,
+                        linkAccount: widget.onLinkAccount,
+                      )),
 
                 // ---------- left menu ----------
                 _hot(24, 104, 200, 64.3, 'Code Lab',
@@ -329,9 +496,9 @@ class _LobbyScreenState extends State<LobbyScreen> {
                     288,
                     44,
                     'Daily quest ${i + 1}',
-                    () => setState(() {
-                      if (!_doneQuests.remove(i)) _doneQuests.add(i);
-                    }),
+                    () {
+                      _completeQuest(i);
+                    },
                   ),
 
                 // ---------- main action ----------

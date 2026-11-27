@@ -56,6 +56,21 @@ class AuthDatabase {
     return credential;
   }
 
+  Future<UserCredential> signInWithGoogle() async {
+    if (!kIsWeb &&
+        (defaultTargetPlatform == TargetPlatform.windows ||
+            defaultTargetPlatform == TargetPlatform.macOS)) {
+      throw FirebaseAuthException(
+        code: 'unsupported-platform',
+        message: 'Google sign-in is not supported on this desktop platform. Open the app in Chrome, Android, or iOS.',
+      );
+    }
+
+    final provider = GoogleAuthProvider()
+      ..setCustomParameters({'prompt': 'select_account'});
+    return signInWithProvider(provider);
+  }
+
   Future<void> sendPasswordResetEmail(String email) {
     return _auth.sendPasswordResetEmail(email: email);
   }

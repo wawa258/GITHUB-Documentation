@@ -1,8 +1,16 @@
 import 'package:codenect_project/create_player_screen.dart';
 import 'package:codenect_project/login_page.dart';
+import 'package:codenect_project/screens/game_loading_screen.dart';
 import 'package:codenect_project/screens/lobby_screen.dart';
+import 'package:codenect_project/services/game_progress_service.dart';
+import 'package:codenect_project/sign_up_page.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+
+Widget authAppWithRoutes() => MaterialApp(
+  home: const LoginPage(),
+  routes: {SignUpPage.routeName: (_) => const SignUpPage()},
+);
 
 void setViewport(WidgetTester tester, Size size) {
   tester.view.physicalSize = size;
@@ -11,7 +19,45 @@ void setViewport(WidgetTester tester, Size size) {
   addTearDown(tester.view.resetDevicePixelRatio);
 }
 
+class _MemoryProgressStore implements GameProgressStore {
+  _MemoryProgressStore(this.progress);
+
+  GameProgress progress;
+  String? loadedUserId;
+  String? savedUserId;
+  int saveCount = 0;
+
+  @override
+  Future<GameProgress> load(String userId) async {
+    loadedUserId = userId;
+    return progress;
+  }
+
+  @override
+  Future<GameProgress> completeQuest(String userId, int questId) async {
+    savedUserId = userId;
+    final updatedProgress = progress.completeQuest(questId);
+    if (!identical(updatedProgress, progress)) {
+      progress = updatedProgress;
+      saveCount++;
+    }
+    return progress;
+  }
+}
+
 void main() {
+  testWidgets(
+    'loading screen renders the Codenect SVG with progress feedback',
+    (tester) async {
+      setViewport(tester, const Size(1280, 720));
+      await tester.pumpWidget(const MaterialApp(home: GameLoadingScreen()));
+      await tester.pump(const Duration(seconds: 1));
+
+      expect(find.text('LOADING GAME'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    },
+  );
+
   testWidgets('login screen provides sign-in options and fields', (
     tester,
   ) async {
@@ -23,6 +69,24 @@ void main() {
     expect(find.text('Facebook'), findsOneWidget);
     expect(find.text('PRESS START'), findsOneWidget);
     expect(find.byType(TextFormField), findsNWidgets(2));
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('login offers an offline mode entry', (tester) async {
+    setViewport(tester, const Size(800, 1000));
+    var enteredOfflineMode = false;
+    await tester.pumpWidget(
+      MaterialApp(
+        home: LoginPage(onOfflineMode: () => enteredOfflineMode = true),
+      ),
+    );
+
+    final offlineButton = find.text('PLAY OFFLINE');
+    await tester.ensureVisible(offlineButton);
+    await tester.tap(offlineButton);
+    await tester.pump();
+
+    expect(enteredOfflineMode, isTrue);
     expect(tester.takeException(), isNull);
   });
 
@@ -42,7 +106,7 @@ void main() {
 
   testWidgets('player can switch to account creation and back', (tester) async {
     setViewport(tester, const Size(800, 1100));
-    await tester.pumpWidget(const MaterialApp(home: LoginPage()));
+    await tester.pumpWidget(authAppWithRoutes());
 
     await tester.ensureVisible(find.text('New player? Create account'));
     await tester.tap(find.text('New player? Create account'));
@@ -62,7 +126,7 @@ void main() {
 
   testWidgets('account creation validates required fields', (tester) async {
     setViewport(tester, const Size(800, 1100));
-    await tester.pumpWidget(const MaterialApp(home: LoginPage()));
+    await tester.pumpWidget(authAppWithRoutes());
     await tester.ensureVisible(find.text('New player? Create account'));
     await tester.tap(find.text('New player? Create account'));
     await tester.pumpAndSettle();
@@ -117,7 +181,7 @@ void main() {
 
   testWidgets('desktop registration form remains scrollable', (tester) async {
     setViewport(tester, const Size(1280, 720));
-    await tester.pumpWidget(const MaterialApp(home: LoginPage()));
+    await tester.pumpWidget(authAppWithRoutes());
     await tester.ensureVisible(find.text('New player? Create account'));
     await tester.tap(find.text('New player? Create account'));
     await tester.pumpAndSettle();
@@ -166,7 +230,7 @@ void main() {
     tester,
   ) async {
     setViewport(tester, const Size(844, 390));
-    await tester.pumpWidget(const MaterialApp(home: LoginPage()));
+    await tester.pumpWidget(authAppWithRoutes());
 
     await tester.ensureVisible(find.text('New player? Create account'));
     await tester.tap(find.text('New player? Create account'));
@@ -187,6 +251,8 @@ void main() {
         home: LobbyScreen(
           player: const PlayerConfig('Test Player', 0, 0, 1, 1, 1),
           onSignOut: () {},
+          userId: 'test-user',
+          progressStore: _MemoryProgressStore(GameProgress.initial),
         ),
       ),
     );
@@ -196,6 +262,41 @@ void main() {
     await tester.pump(const Duration(seconds: 1));
 
     expect(find.text('PHASE 1 - START OF ADVENTURE'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('quest rewards are saved once to the signed-in user', (
+    tester,
+  ) async {
+    setViewport(tester, const Size(1280, 720));
+    final progressStore = _MemoryProgressStore(GameProgress.initial);
+    await tester.pumpWidget(
+      MaterialApp(
+        home: LobbyScreen(
+          player: const PlayerConfig('Test Player', 0, 0, 1, 1, 1),
+          onSignOut: () {},
+          userId: 'account-123',
+          progressStore: progressStore,
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(progressStore.loadedUserId, 'account-123');
+    await tester.tap(find.bySemanticsLabel('Daily quest 1'));
+    await tester.pumpAndSettle();
+
+    expect(progressStore.savedUserId, 'account-123');
+    expect(progressStore.progress.experience, 25);
+    expect(progressStore.progress.points, 10);
+    expect(progressStore.progress.completedQuestIds, contains(0));
+
+    await tester.tap(find.bySemanticsLabel('Daily quest 1'));
+    await tester.pumpAndSettle();
+
+    expect(progressStore.progress.experience, 25);
+    expect(progressStore.progress.points, 10);
+    expect(progressStore.saveCount, 1);
     expect(tester.takeException(), isNull);
   });
 }

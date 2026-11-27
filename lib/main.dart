@@ -1,22 +1,44 @@
-﻿import 'package:firebase_core/firebase_core.dart';
+import 'package:firebase_core/firebase_core.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import 'firebase_options.dart';
 import 'login_page.dart';
+import 'screens/game_loading_screen.dart';
+import 'sign_up_page.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
+  runApp(const MyApp());
   await SystemChrome.setPreferredOrientations(const [
     DeviceOrientation.landscapeLeft,
     DeviceOrientation.landscapeRight,
   ]);
-  await Firebase.initializeApp(options: DefaultFirebaseOptions.currentPlatform);
-  runApp(const MyApp());
 }
 
-class MyApp extends StatelessWidget {
+class MyApp extends StatefulWidget {
   const MyApp({super.key});
+
+  @override
+  State<MyApp> createState() => _MyAppState();
+}
+
+class _MyAppState extends State<MyApp> {
+  late Future<void> _startup = _initializeFirebase();
+
+  Future<void> _initializeFirebase() async {
+    final minimumSplashDuration = Future<void>.delayed(
+      const Duration(milliseconds: 1200),
+    );
+    await Firebase.initializeApp(
+      options: DefaultFirebaseOptions.currentPlatform,
+    );
+    await minimumSplashDuration;
+  }
+
+  void _retryStartup() {
+    setState(() => _startup = _initializeFirebase());
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -32,7 +54,22 @@ class MyApp extends StatelessWidget {
         ),
         useMaterial3: true,
       ),
-      home: const AuthGate(),
+      routes: {SignUpPage.routeName: (_) => const SignUpPage()},
+      home: FutureBuilder<void>(
+        future: _startup,
+        builder: (context, snapshot) {
+          if (snapshot.connectionState != ConnectionState.done) {
+            return const GameLoadingScreen();
+          }
+          if (snapshot.hasError) {
+            return GameLoadingScreen(
+              error: snapshot.error,
+              onRetry: _retryStartup,
+            );
+          }
+          return const AuthGate();
+        },
+      ),
     );
   }
 }
