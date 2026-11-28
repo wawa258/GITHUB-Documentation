@@ -1,23 +1,51 @@
 import 'dart:math' as math;
 
+import 'package:flame/cache.dart';
+import 'package:flame/collisions.dart';
 import 'package:flame/components.dart';
-import 'package:flame/events.dart';
 import 'package:flame/game.dart';
 import 'package:flame/sprite.dart';
 import 'package:flame_tiled/flame_tiled.dart' hide Text;
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 
-/// Use this as the first screen: home: const RoomScreen()
+const double playerFootHitboxX = 9;
+const double playerFootHitboxY = 24;
+const double playerFootHitboxWidth = 14;
+const double playerFootHitboxHeight = 8;
+
+class PlayerOutfit {
+  const PlayerOutfit({
+    required this.body,
+    required this.hair,
+    required this.back,
+  });
+
+  static const male = PlayerOutfit(
+    body: 'codenect_m_body.png',
+    hair: 'codenect_m_hair.png',
+    back: 'codenect_m_back.png',
+  );
+  static const female = PlayerOutfit(
+    body: 'codenect_f_body.png',
+    hair: 'codenect_f_hair.png',
+    back: 'codenect_f_back.png',
+  );
+
+  final String body;
+  final String hair;
+  final String back;
+}
+
 class RoomScreen extends StatefulWidget {
-  final String characterImage;
-  final String playerName;
-  final bool editWalkability;
   const RoomScreen({
     super.key,
-    this.characterImage = 'male_01_2.png',
     this.playerName = 'Player',
-    this.editWalkability = false,
+    this.initialOutfit = PlayerOutfit.male,
   });
+
+  final String playerName;
+  final PlayerOutfit initialOutfit;
 
   @override
   State<RoomScreen> createState() => _RoomScreenState();
@@ -25,98 +53,312 @@ class RoomScreen extends StatefulWidget {
 
 class _RoomScreenState extends State<RoomScreen> {
   late final RoomGame _game;
+  final FocusNode _keyboardFocusNode = FocusNode(
+    debugLabel: 'Room movement controls',
+  );
+  final Set<LogicalKeyboardKey> _pressedKeys = {};
 
   @override
   void initState() {
     super.initState();
-    _game = RoomGame(
-      characterImage: widget.characterImage,
-      walkabilityEditing: widget.editWalkability,
-    );
+    _game = RoomGame(initialOutfit: widget.initialOutfit);
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) _keyboardFocusNode.requestFocus();
+    });
+  }
+
+  @override
+  void dispose() {
+    _keyboardFocusNode.dispose();
+    super.dispose();
   }
 
   @override
   Widget build(BuildContext context) {
     return Scaffold(
       body: SafeArea(
-        child: Column(
-          children: [
-            Padding(
-              padding: const EdgeInsets.all(12),
-              child: DecoratedBox(
-                decoration: const BoxDecoration(color: Color(0xCC0D0620)),
-                child: Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: 8),
-                  child: Row(
-                    children: [
-                      IconButton(
-                        tooltip: 'Return to lobby',
-                        onPressed: () {
-                          Navigator.of(context).maybePop();
-                        },
-                        icon: const Icon(Icons.arrow_back),
-                      ),
-                      Expanded(
-                        child: Text(
-                          _game.walkabilityEditing
-                              ? 'ROOM WALKABILITY EDITOR'
-                              : 'PHASE 1 - START OF ADVENTURE',
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: Theme.of(context).textTheme.titleSmall,
+        child: Focus(
+          focusNode: _keyboardFocusNode,
+          onKeyEvent: _handleKeyEvent,
+          onFocusChange: (hasFocus) {
+            if (!hasFocus) {
+              _pressedKeys.clear();
+              _updateKeyboardMovement();
+            }
+          },
+          child: Column(
+            children: [
+              Padding(
+                padding: const EdgeInsets.all(12),
+                child: DecoratedBox(
+                  decoration: const BoxDecoration(color: Color(0xCC0D0620)),
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 8),
+                    child: Row(
+                      children: [
+                        IconButton(
+                          tooltip: 'Return to lobby',
+                          onPressed: () => Navigator.of(context).maybePop(),
+                          icon: const Icon(Icons.arrow_back),
                         ),
-                      ),
-                      if (_game.walkabilityEditing)
-                        const Padding(
-                          padding: EdgeInsets.symmetric(horizontal: 8),
+                        Expanded(
                           child: Text(
-                            'GREEN: WALKABLE  RED: BLOCKED',
+                            'PHASE 1 - START OF ADVENTURE',
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
-                            style: TextStyle(fontSize: 11),
+                            style: Theme.of(context).textTheme.titleSmall,
                           ),
-                        )
-                      else
+                        ),
                         Flexible(
                           child: Text(
-                            'Tap to move - ${widget.playerName.toUpperCase()}',
+                            'WASD / arrows - ${widget.playerName.toUpperCase()}',
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
                             style: Theme.of(context).textTheme.bodySmall,
                           ),
                         ),
-                      TextButton(
-                        onPressed: () {
-                          setState(() {
-                            _game.walkabilityEditing =
-                                !_game.walkabilityEditing;
-                          });
-                        },
-                        child: Text(
-                          _game.walkabilityEditing ? 'DONE' : 'EDIT WALKABLE',
+                        IconButton(
+                          tooltip: 'Swap body, hair, and back layers',
+                          onPressed: () {
+                            _game.toggleOutfit();
+                          },
+                          icon: const Icon(Icons.face_retouching_natural),
                         ),
-                      ),
-                    ],
+                        IconButton(
+                          tooltip: 'Toggle collision debug (C)',
+                          onPressed: _game.toggleCollisionDebug,
+                          icon: const Icon(Icons.grid_on),
+                        ),
+                      ],
+                    ),
                   ),
                 ),
               ),
-            ),
-            Expanded(
-              child: LayoutBuilder(
-                builder: (context, constraints) {
-                  final roomSize = math.min(
-                    constraints.maxWidth,
-                    constraints.maxHeight,
-                  );
-                  return Center(
-                    child: SizedBox(
-                      width: roomSize,
-                      height: roomSize,
-                      child: GameWidget(game: _game),
-                    ),
-                  );
-                },
+              Expanded(
+                child: LayoutBuilder(
+                  builder: (context, constraints) {
+                    final roomSize = math.min(
+                      constraints.maxWidth,
+                      constraints.maxHeight,
+                    );
+                    return Center(
+                      child: SizedBox(
+                        width: roomSize,
+                        height: roomSize,
+                        child: Stack(
+                          fit: StackFit.expand,
+                          children: [
+                            GameWidget(game: _game),
+                            Positioned(
+                              bottom: 12,
+                              left: 12,
+                              child: _VirtualJoystick(
+                                onDirectionChanged: _game.setMovementDirection,
+                              ),
+                            ),
+                            const Positioned(
+                              bottom: 20,
+                              right: 16,
+                              child: _WASDHint(),
+                            ),
+                          ],
+                        ),
+                      ),
+                    );
+                  },
+                ),
               ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  static final _movementKeys = {
+    LogicalKeyboardKey.keyW,
+    LogicalKeyboardKey.keyA,
+    LogicalKeyboardKey.keyS,
+    LogicalKeyboardKey.keyD,
+    LogicalKeyboardKey.arrowUp,
+    LogicalKeyboardKey.arrowDown,
+    LogicalKeyboardKey.arrowLeft,
+    LogicalKeyboardKey.arrowRight,
+  };
+
+  KeyEventResult _handleKeyEvent(FocusNode node, KeyEvent event) {
+    if (event.logicalKey == LogicalKeyboardKey.keyC) {
+      if (event is KeyDownEvent) _game.toggleCollisionDebug();
+      return KeyEventResult.handled;
+    }
+
+    final key = event.logicalKey;
+    if (!_movementKeys.contains(key)) return KeyEventResult.ignored;
+
+    if (event is KeyUpEvent) {
+      _pressedKeys.remove(key);
+    } else if (event is KeyDownEvent || event is KeyRepeatEvent) {
+      _pressedKeys.add(key);
+    } else {
+      return KeyEventResult.ignored;
+    }
+
+    _updateKeyboardMovement();
+    return KeyEventResult.handled;
+  }
+
+  void _updateKeyboardMovement() {
+    final direction = Vector2(
+      (_pressedKeys.contains(LogicalKeyboardKey.keyD) ||
+                  _pressedKeys.contains(LogicalKeyboardKey.arrowRight)
+              ? 1
+              : 0) -
+          (_pressedKeys.contains(LogicalKeyboardKey.keyA) ||
+                  _pressedKeys.contains(LogicalKeyboardKey.arrowLeft)
+              ? 1
+              : 0),
+      (_pressedKeys.contains(LogicalKeyboardKey.keyS) ||
+                  _pressedKeys.contains(LogicalKeyboardKey.arrowDown)
+              ? 1
+              : 0) -
+          (_pressedKeys.contains(LogicalKeyboardKey.keyW) ||
+                  _pressedKeys.contains(LogicalKeyboardKey.arrowUp)
+              ? 1
+              : 0),
+    );
+    _game.setMovementDirection(direction);
+  }
+}
+
+class _VirtualJoystick extends StatefulWidget {
+  const _VirtualJoystick({required this.onDirectionChanged});
+
+  final ValueChanged<Vector2> onDirectionChanged;
+
+  @override
+  State<_VirtualJoystick> createState() => _VirtualJoystickState();
+}
+
+class _VirtualJoystickState extends State<_VirtualJoystick> {
+  static const _size = 112.0;
+  static const _knobSize = 48.0;
+  static const _travel = (_size - _knobSize) / 2;
+  Offset _offset = Offset.zero;
+
+  void _updateDirection(Offset localPosition) {
+    final delta = localPosition - const Offset(_size / 2, _size / 2);
+    final limitedDelta = delta.distance > _travel
+        ? delta / delta.distance * _travel
+        : delta;
+    setState(() => _offset = limitedDelta);
+
+    final direction = Vector2(
+      limitedDelta.dx / _travel,
+      limitedDelta.dy / _travel,
+    );
+    widget.onDirectionChanged(
+      direction.length < 0.12 ? Vector2.zero() : direction,
+    );
+  }
+
+  void _stopMoving() {
+    setState(() => _offset = Offset.zero);
+    widget.onDirectionChanged(Vector2.zero());
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Semantics(
+      label: 'Movement joystick',
+      child: GestureDetector(
+        onPanStart: (details) => _updateDirection(details.localPosition),
+        onPanUpdate: (details) => _updateDirection(details.localPosition),
+        onPanEnd: (_) => _stopMoving(),
+        onPanCancel: _stopMoving,
+        child: SizedBox(
+          width: _size,
+          height: _size,
+          child: DecoratedBox(
+            decoration: BoxDecoration(
+              shape: BoxShape.circle,
+              color: const Color(0xDD0D0620),
+              border: Border.all(color: const Color(0xFF8F6BFF), width: 3),
+            ),
+            child: Stack(
+              alignment: Alignment.center,
+              children: [
+                Icon(
+                  Icons.gamepad,
+                  size: 28,
+                  color: Colors.white.withValues(alpha: 0.3),
+                ),
+                Transform.translate(
+                  offset: _offset,
+                  child: Container(
+                    width: _knobSize,
+                    height: _knobSize,
+                    decoration: BoxDecoration(
+                      shape: BoxShape.circle,
+                      color: const Color(0xFFFFC933),
+                      border: Border.all(
+                        color: const Color(0xFF2A1668),
+                        width: 4,
+                      ),
+                      boxShadow: const [
+                        BoxShadow(color: Colors.black54, offset: Offset(2, 3)),
+                      ],
+                    ),
+                    child: const Icon(
+                      Icons.control_camera,
+                      color: Color(0xFF2A1668),
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _WASDHint extends StatelessWidget {
+  const _WASDHint();
+
+  @override
+  Widget build(BuildContext context) {
+    return DecoratedBox(
+      decoration: BoxDecoration(
+        color: const Color(0xDD0D0620),
+        border: Border.all(color: const Color(0xFF8F6BFF), width: 2),
+      ),
+      child: const Padding(
+        padding: EdgeInsets.symmetric(horizontal: 8, vertical: 6),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Text(
+              'WASD',
+              style: TextStyle(
+                color: Color(0xFFFFC933),
+                fontSize: 11,
+                fontWeight: FontWeight.bold,
+                letterSpacing: 1,
+              ),
+            ),
+            SizedBox(height: 3),
+            Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                _KeyCap('W'),
+                SizedBox(width: 3),
+                _KeyCap('A'),
+                SizedBox(width: 3),
+                _KeyCap('S'),
+                SizedBox(width: 3),
+                _KeyCap('D'),
+              ],
             ),
           ],
         ),
@@ -125,206 +367,427 @@ class _RoomScreenState extends State<RoomScreen> {
   }
 }
 
-class RoomGame extends FlameGame with TapCallbacks {
-  final String characterImage;
-  bool walkabilityEditing;
-  static const int gridSize = 10;
-  static const double tileSize = 32;
-  static const String defaultWalkabilityMap =
-      '##########\n'
-      '##########\n'
-      '##########\n'
-      '##..##.###\n'
-      '.#........\n'
-      '..........\n'
-      '..........\n'
-      '..........\n'
-      '..........\n'
-      '#......###';
-  final List<List<bool>> _walkable = List.generate(
-    gridSize,
-    (_) => List.filled(gridSize, true),
-  );
+class _KeyCap extends StatelessWidget {
+  const _KeyCap(this.label);
 
-  RoomGame({
-    required this.characterImage,
-    this.walkabilityEditing = false,
-    String? walkabilityMap,
-  }) {
-    loadWalkabilityMap(walkabilityMap ?? defaultWalkabilityMap);
+  final String label;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      width: 18,
+      height: 20,
+      alignment: Alignment.center,
+      decoration: BoxDecoration(
+        color: const Color(0xFF2A1668),
+        border: Border.all(color: const Color(0xFF8F6BFF)),
+      ),
+      child: Text(
+        label,
+        style: const TextStyle(
+          color: Colors.white,
+          fontSize: 10,
+          fontWeight: FontWeight.bold,
+        ),
+      ),
+    );
+  }
+}
+
+class RoomGame extends FlameGame with HasCollisionDetection {
+  RoomGame({this.initialOutfit = PlayerOutfit.male});
+
+  static const _imageDirectory = 'assets/maps/';
+  static const _tileSize = 32.0;
+  static const _baseLayerNames = {'floor', 'Tile Layer 2', 'design', 'wall'};
+
+  final PlayerOutfit initialOutfit;
+  final Vector2 _movementDirection = Vector2.zero();
+  final Images _spriteImages = Images(prefix: 'assets/sprites/');
+  List<Rect> _collisionBounds = const [];
+  Vector2 _mapSize = Vector2.zero();
+  Vector2 _viewportSize = Vector2.zero();
+  bool _collisionDebugEnabled = false;
+  Player? _player;
+  CollisionDebugOverlay? _collisionDebugOverlay;
+
+  Player get player {
+    final value = _player;
+    if (value == null) throw StateError('The room player is not loaded yet.');
+    return value;
   }
 
-  late final Player player;
+  Vector2 get movementDirection => _movementDirection.clone();
 
-  bool isWalkableAt(int column, int row) {
-    if (column < 0 || column >= gridSize || row < 0 || row >= gridSize) {
-      return false;
+  List<Rect> get collisionBounds => List.unmodifiable(_collisionBounds);
+
+  void setMovementDirection(Vector2 direction) {
+    if (direction.length2 == 0) {
+      _movementDirection.setZero();
+    } else if (direction.x.abs() >= direction.y.abs()) {
+      _movementDirection.setValues(direction.x.sign, 0);
+    } else {
+      _movementDirection.setValues(0, direction.y.sign);
     }
-    return _walkable[row][column];
+    _player?.setMovementDirection(_movementDirection);
   }
 
-  void toggleWalkableCell(int column, int row) {
-    if (column < 0 || column >= gridSize || row < 0 || row >= gridSize) {
-      return;
+  void toggleCollisionDebug() {
+    _collisionDebugEnabled = !_collisionDebugEnabled;
+    if (_collisionDebugOverlay case final overlay?) {
+      overlay.enabled = _collisionDebugEnabled;
     }
-    _walkable[row][column] = !_walkable[row][column];
   }
 
-  String saveWalkabilityMap() {
-    return _walkable
-        .map((row) => row.map((walkable) => walkable ? '.' : '#').join())
-        .join('\n');
+  Future<void> toggleOutfit() async {
+    await setOutfit(
+      player.outfit == PlayerOutfit.male
+          ? PlayerOutfit.female
+          : PlayerOutfit.male,
+    );
   }
 
-  void loadWalkabilityMap(String map) {
-    final rows = map.split(RegExp(r'\r?\n'));
-    if (rows.isNotEmpty && rows.last.isEmpty) rows.removeLast();
-    if (rows.length != gridSize ||
-        rows.any(
-          (row) =>
-              row.length != gridSize ||
-              row.split('').any((cell) => cell != '.' && cell != '#'),
-        )) {
-      throw FormatException(
-        'Walkability map must be $gridSize rows of $gridSize "." or "#" cells.',
+  Future<void> setOutfit(PlayerOutfit outfit) async {
+    final sheets = await _loadOutfit(outfit);
+    player.setOutfit(outfit, sheets);
+  }
+
+  static List<Rect> collisionBoundsFromMap(TiledMap map) {
+    final layer = map.layerByName('collision');
+    if (layer is! ObjectGroup) {
+      throw StateError(
+        'The Tiled map must contain a "collision" object layer.',
       );
     }
 
-    for (var row = 0; row < gridSize; row++) {
-      for (var column = 0; column < gridSize; column++) {
-        _walkable[row][column] = rows[row][column] == '.';
-      }
-    }
+    return layer.objects
+        .map((object) {
+          if (!object.isRectangle ||
+              object.rotation != 0 ||
+              object.width <= 0 ||
+              object.height <= 0) {
+            throw FormatException(
+              'Collision object ${object.id} must be an unrotated rectangle with positive dimensions.',
+            );
+          }
+          return Rect.fromLTWH(object.x, object.y, object.width, object.height);
+        })
+        .toList(growable: false);
   }
 
-  bool canWalk(Vector2 position) {
-    final halfPlayer = 16.0;
-    final left = ((position.x - halfPlayer) / tileSize).floor();
-    final right = ((position.x + halfPlayer - 0.001) / tileSize).floor();
-    final top = ((position.y - halfPlayer) / tileSize).floor();
-    final bottom = ((position.y + halfPlayer - 0.001) / tileSize).floor();
-    for (var row = top; row <= bottom; row++) {
-      for (var column = left; column <= right; column++) {
-        if (!isWalkableAt(column, row)) return false;
-      }
+  static Vector2 playerSpawnFromMap(TiledMap map) {
+    final layer = map.layerByName('player');
+    if (layer is! ObjectGroup) {
+      throw StateError('The Tiled map must contain a "player" object layer.');
     }
-    return true;
+    final spawn = layer.objects.where(
+      (object) => object.name == 'player_spawn',
+    );
+    if (spawn.length != 1) {
+      throw StateError(
+        'The "player" object layer must contain exactly one "player_spawn" object.',
+      );
+    }
+    return Vector2(spawn.single.x, spawn.single.y);
   }
 
   @override
   Future<void> onLoad() async {
-    final map = await TiledComponent.load(
-      'assets/maps/room.tmx',
-      Vector2.all(32),
+    final lowerMap = await _loadMap();
+    final map = lowerMap.tileMap.map;
+    _collisionBounds = collisionBoundsFromMap(map);
+    _mapSize = Vector2(map.width * _tileSize, map.height * _tileSize);
+    final spawn = playerSpawnFromMap(map);
+    _setVisibleLayers(lowerMap, _baseLayerNames);
+
+    final upperMap = await _loadMap();
+    _setVisibleLayers(upperMap, const {'wall.2'});
+    upperMap.priority = 2;
+
+    final sheets = await _loadOutfit(initialOutfit);
+    final newPlayer =
+        Player._(
+            outfit: initialOutfit,
+            sheets: sheets,
+            collisionBounds: () => _collisionBounds,
+            mapSize: _mapSize,
+          )
+          ..position = spawn
+          ..priority = 1;
+    _player = newPlayer;
+
+    world.add(lowerMap);
+    world.addAll(
+      _collisionBounds.map((bounds) => StaticObstacle(bounds: bounds)),
+    );
+    world.add(newPlayer);
+    world.add(upperMap);
+
+    final overlay = CollisionDebugOverlay(
+      collisionBounds: _collisionBounds,
+      player: newPlayer,
+      enabled: _collisionDebugEnabled,
+    )..priority = 3;
+    _collisionDebugOverlay = overlay;
+    world.add(overlay);
+
+    _updateCamera();
+  }
+
+  Future<TiledComponent> _loadMap() {
+    return TiledComponent.load(
+      'room.tmx',
+      Vector2.all(_tileSize),
       atlasMaxY: 8192,
-      imagesDirectory: 'assets/maps/',
+      prefix: _imageDirectory,
+      images: Images(prefix: _imageDirectory),
     );
-    world.add(map);
-    world.add(WalkabilityGrid(this));
+  }
 
-    final sheet = SpriteSheet(
-      image: await images.load('assets/maps/$characterImage'),
-      srcSize: Vector2.all(32),
+  Future<PlayerSpriteSheets> _loadOutfit(PlayerOutfit outfit) async {
+    final imagesToLoad = await Future.wait([
+      _spriteImages.load(outfit.body),
+      _spriteImages.load(outfit.hair),
+      _spriteImages.load(outfit.back),
+    ]);
+    return PlayerSpriteSheets(
+      body: SpriteSheet(image: imagesToLoad[0], srcSize: Vector2.all(32)),
+      hair: SpriteSheet(image: imagesToLoad[1], srcSize: Vector2.all(32)),
+      back: SpriteSheet(image: imagesToLoad[2], srcSize: Vector2.all(32)),
     );
+  }
 
-    player = Player(sheet, canWalk: canWalk)
-      ..position = Vector2(176, 240)
-      ..anchor = Anchor.center;
-    world.add(player);
-
-    camera.viewfinder.position = Vector2(160, 160);
+  void _setVisibleLayers(TiledComponent tiledComponent, Set<String> names) {
+    for (final layer in tiledComponent.tileMap.map.layers) {
+      layer.visible = names.contains(layer.name);
+    }
   }
 
   @override
   void onGameResize(Vector2 size) {
     super.onGameResize(size);
-    if (size.x <= 0 || size.y <= 0) return;
-    camera.viewfinder.zoom = math.min(size.x / 320, size.y / 320) * 0.9;
+    _viewportSize = size.clone();
+    _updateCamera();
   }
 
-  @override
-  void onTapDown(TapDownEvent event) {
-    if (!isLoaded) return;
-    final position = camera.globalToLocal(event.canvasPosition);
-    if (walkabilityEditing) {
-      final column = (position.x / tileSize).floor();
-      final row = (position.y / tileSize).floor();
-      toggleWalkableCell(column, row);
-    } else if (canWalk(position)) {
-      player.moveTo(position);
+  void _updateCamera() {
+    if (_mapSize.x <= 0 ||
+        _mapSize.y <= 0 ||
+        _viewportSize.x <= 0 ||
+        _viewportSize.y <= 0) {
+      return;
     }
+    camera.viewfinder
+      ..position = _mapSize / 2
+      ..zoom =
+          math.min(_viewportSize.x / _mapSize.x, _viewportSize.y / _mapSize.y) *
+          0.9;
   }
 }
 
-class WalkabilityGrid extends Component {
-  final RoomGame game;
-
-  WalkabilityGrid(this.game);
-
-  @override
-  void render(Canvas canvas) {
-    if (!game.walkabilityEditing) return;
-
-    final fill = Paint();
-    final border = Paint()
-      ..color = Colors.white.withValues(alpha: 0.8)
-      ..style = PaintingStyle.stroke
-      ..strokeWidth = 1;
-    for (var row = 0; row < RoomGame.gridSize; row++) {
-      for (var column = 0; column < RoomGame.gridSize; column++) {
-        fill.color = game.isWalkableAt(column, row)
-            ? Colors.green.withValues(alpha: 0.38)
-            : Colors.red.withValues(alpha: 0.48);
-        final rect = Rect.fromLTWH(
-          column * RoomGame.tileSize,
-          row * RoomGame.tileSize,
-          RoomGame.tileSize,
-          RoomGame.tileSize,
-        );
-        canvas.drawRect(rect, fill);
-        canvas.drawRect(rect, border);
-      }
-    }
+class Player extends PositionComponent with CollisionCallbacks {
+  Player._({
+    required this._outfit,
+    required this._sheets,
+    required this.collisionBounds,
+    required this.mapSize,
+  }) : super(size: Vector2.all(_tileSize)) {
+    _backSprite = SpriteAnimationComponent(
+      animation: _animation(_sheets.back, 0, walking: false),
+      size: Vector2.all(_tileSize),
+      priority: 0,
+      playing: false,
+    );
+    _bodySprite = SpriteAnimationComponent(
+      animation: _animation(_sheets.body, 0, walking: false),
+      size: Vector2.all(_tileSize),
+      priority: 1,
+      playing: false,
+    );
+    _hairSprite = SpriteAnimationComponent(
+      animation: _animation(_sheets.hair, 0, walking: false),
+      size: Vector2.all(_tileSize),
+      priority: 2,
+      playing: false,
+    );
+    addAll([
+      _backSprite,
+      _bodySprite,
+      _hairSprite,
+      RectangleHitbox(
+        position: Vector2(playerFootHitboxX, playerFootHitboxY),
+        size: Vector2(playerFootHitboxWidth, playerFootHitboxHeight),
+      ),
+    ]);
   }
-}
 
-class Player extends SpriteAnimationComponent {
-  final SpriteSheet sheet;
-  final bool Function(Vector2) canWalk;
-  Vector2? target;
-  static const speed = 90.0;
+  static const double _tileSize = 32;
+  final List<Rect> Function() collisionBounds;
+  final Vector2 mapSize;
+  late PlayerOutfit _outfit;
+  late PlayerSpriteSheets _sheets;
+  late final SpriteAnimationComponent _backSprite;
+  late final SpriteAnimationComponent _bodySprite;
+  late final SpriteAnimationComponent _hairSprite;
+  final Vector2 _direction = Vector2.zero();
+  int _facingRow = 0;
+  bool _walking = false;
 
-  Player(this.sheet, {required this.canWalk})
-    : super(
-        animation: sheet.createAnimation(row: 0, stepTime: 0.2, to: 3),
-        size: Vector2.all(32),
-        playing: false,
-      );
+  PlayerOutfit get outfit => _outfit;
 
-  void moveTo(Vector2 p) => target = p;
+  Rect get footBounds => Rect.fromLTWH(
+    position.x + playerFootHitboxX,
+    position.y + playerFootHitboxY,
+    playerFootHitboxWidth,
+    playerFootHitboxHeight,
+  );
+
+  void setMovementDirection(Vector2 direction) {
+    if (direction.length2 == 0) {
+      _direction.setZero();
+    } else if (direction.x.abs() >= direction.y.abs()) {
+      _direction.setValues(direction.x.sign, 0);
+    } else {
+      _direction.setValues(0, direction.y.sign);
+    }
+    _updateAnimation();
+  }
+
+  void setOutfit(PlayerOutfit outfit, PlayerSpriteSheets sheets) {
+    _outfit = outfit;
+    _sheets = sheets;
+    _updateAnimation();
+  }
 
   @override
   void update(double dt) {
     super.update(dt);
-    final t = target;
-    if (t == null) return;
-    final diff = t - position;
-    if (diff.length < 2) {
-      target = null;
-      playing = false;
-      return;
+    if (_direction.length2 == 0) return;
+
+    final distance = 90 * dt.clamp(0, 0.1);
+    final steps = math.max(1, (distance / 4).ceil());
+    final step = _direction * (distance / steps);
+    for (var i = 0; i < steps; i++) {
+      _moveAndResolve(step);
     }
-    final row = diff.x.abs() > diff.y.abs()
-        ? (diff.x > 0 ? 2 : 1)
-        : (diff.y > 0 ? 0 : 3);
-    animation = sheet.createAnimation(row: row, stepTime: 0.2, to: 3);
-    playing = true;
-    final nextPosition = position + diff.normalized() * speed * dt;
-    if (!canWalk(nextPosition)) {
-      target = null;
-      playing = false;
-      return;
-    }
-    position.setFrom(nextPosition);
   }
+
+  void _moveAndResolve(Vector2 movement) {
+    position.add(movement);
+    _clampToMap();
+    for (final bounds in collisionBounds()) {
+      _resolveOverlap(bounds);
+    }
+  }
+
+  void _clampToMap() {
+    position
+      ..x = position.x.clamp(0, math.max(0, mapSize.x - size.x))
+      ..y = position.y.clamp(0, math.max(0, mapSize.y - size.y));
+  }
+
+  void _resolveOverlap(Rect obstacle) {
+    final feet = footBounds;
+    if (!feet.overlaps(obstacle)) return;
+
+    final overlapX =
+        math.min(feet.right, obstacle.right) -
+        math.max(feet.left, obstacle.left);
+    final overlapY =
+        math.min(feet.bottom, obstacle.bottom) -
+        math.max(feet.top, obstacle.top);
+    if (overlapX < overlapY) {
+      position.x += feet.center.dx < obstacle.center.dx ? -overlapX : overlapX;
+    } else {
+      position.y += feet.center.dy < obstacle.center.dy ? -overlapY : overlapY;
+    }
+    _clampToMap();
+  }
+
+  @override
+  void onCollision(Set<Vector2> intersectionPoints, PositionComponent other) {
+    super.onCollision(intersectionPoints, other);
+    for (final bounds in collisionBounds()) {
+      _resolveOverlap(bounds);
+    }
+  }
+
+  void _updateAnimation() {
+    if (_direction.x > 0) {
+      _facingRow = 2;
+    } else if (_direction.x < 0) {
+      _facingRow = 1;
+    } else if (_direction.y > 0) {
+      _facingRow = 0;
+    } else if (_direction.y < 0) {
+      _facingRow = 3;
+    }
+    _walking = _direction.length2 > 0;
+    _backSprite
+      ..animation = _animation(_sheets.back, _facingRow, walking: _walking)
+      ..playing = _walking;
+    _bodySprite
+      ..animation = _animation(_sheets.body, _facingRow, walking: _walking)
+      ..playing = _walking;
+    _hairSprite
+      ..animation = _animation(_sheets.hair, _facingRow, walking: _walking)
+      ..playing = _walking;
+  }
+
+  static SpriteAnimation _animation(
+    SpriteSheet sheet,
+    int row, {
+    required bool walking,
+  }) {
+    return sheet.createAnimation(row: row, stepTime: 0.16, to: walking ? 3 : 1);
+  }
+}
+
+class StaticObstacle extends PositionComponent {
+  StaticObstacle({required Rect bounds})
+    : super(
+        position: Vector2(bounds.left, bounds.top),
+        size: Vector2(bounds.width, bounds.height),
+      ) {
+    add(
+      RectangleHitbox(size: size.clone(), collisionType: CollisionType.passive),
+    );
+  }
+}
+
+class CollisionDebugOverlay extends Component {
+  CollisionDebugOverlay({
+    required this.collisionBounds,
+    required this.player,
+    required this.enabled,
+  });
+
+  final List<Rect> collisionBounds;
+  final Player player;
+  bool enabled;
+  final Paint _outline = Paint()
+    ..color = const Color(0xFFFF2020)
+    ..style = PaintingStyle.stroke
+    ..strokeWidth = 1.5;
+
+  @override
+  void render(Canvas canvas) {
+    if (!enabled) return;
+    for (final bounds in collisionBounds) {
+      canvas.drawRect(bounds, _outline);
+    }
+    canvas.drawRect(player.footBounds, _outline);
+  }
+}
+
+class PlayerSpriteSheets {
+  const PlayerSpriteSheets({
+    required this.body,
+    required this.hair,
+    required this.back,
+  });
+
+  final SpriteSheet body;
+  final SpriteSheet hair;
+  final SpriteSheet back;
 }

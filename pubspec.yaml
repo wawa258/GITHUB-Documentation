@@ -39,8 +39,8 @@ dependencies:
   flutter_svg: ^2.4.0
   firebase_auth: ^7.0.1
   google_fonts: ^9.0.0
-  flame: ^2.0.0-dev.1
-  flame_tiled: ^4.0.0-dev.1
+  flame: ^1.38.2
+  flame_tiled: ^3.1.2
   sqflite: ^2.4.6
   sqflite_common_ffi_web: ^1.2.2
   connectivity_plus: ^7.3.2

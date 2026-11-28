@@ -1,74 +1,60 @@
 import 'package:codenect_project/room_game.dart';
 import 'package:flame/components.dart';
+import 'package:flame_tiled/flame_tiled.dart' show TiledMap;
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 
+Future<TiledMap> loadRoomMap() async {
+  final contents = await rootBundle.loadString('assets/maps/room.tmx');
+  return TiledMap.fromString(
+    contents,
+    (path) async => throw StateError('Unexpected external Tiled asset: $path'),
+  );
+}
+
 void main() {
-  test('walkability cells toggle and ignore out-of-bounds coordinates', () {
-    final game = RoomGame(
-      characterImage: 'male_01_2.png',
-      walkabilityEditing: true,
-    );
+  TestWidgetsFlutterBinding.ensureInitialized();
 
-    expect(game.isWalkableAt(2, 3), isTrue);
-    game.toggleWalkableCell(2, 3);
-    expect(game.isWalkableAt(2, 3), isFalse);
+  test(
+    'room collision rectangles come from the Tiled collision layer',
+    () async {
+      final map = await loadRoomMap();
+      final collisions = RoomGame.collisionBoundsFromMap(map);
 
-    game.toggleWalkableCell(-1, 3);
-    game.toggleWalkableCell(2, 10);
-    expect(game.isWalkableAt(2, 3), isFalse);
+      expect(collisions, hasLength(15));
+      expect(
+        collisions,
+        contains(const Rect.fromLTWH(64.7555, 62.4834, 254.478, 32.3777)),
+      );
+      expect(collisions, contains(const Rect.fromLTWH(131, 68, 59, 41.3333)));
+    },
+  );
+
+  test('player spawn comes from the named Tiled player object', () async {
+    final map = await loadRoomMap();
+    final spawn = RoomGame.playerSpawnFromMap(map);
+
+    expect(spawn.x, closeTo(93.9086, 0.0001));
+    expect(spawn.y, closeTo(159.514, 0.0001));
   });
 
-  test('blocked tiles and positions outside the room cannot be entered', () {
-    final game = RoomGame(characterImage: 'male_01_2.png');
+  test('movement input is cardinal and can be stopped', () {
+    final game = RoomGame();
 
-    expect(game.canWalk(Vector2(176, 240)), isTrue);
-    game.toggleWalkableCell(5, 7);
-    expect(game.canWalk(Vector2(176, 240)), isFalse);
-    expect(game.canWalk(Vector2(-1, 160)), isFalse);
+    game.setMovementDirection(Vector2(1, 1));
+    expect(game.movementDirection.x, 1);
+    expect(game.movementDirection.y, 0);
+
+    game.setMovementDirection(Vector2.zero());
+    expect(game.movementDirection.length, 0);
   });
 
-  test('the edited room path is the default movement barrier map', () {
-    final game = RoomGame(characterImage: 'male_01_2.png');
+  test('room loads map, sprite layers, and the Tiled spawn', () async {
+    final game = RoomGame();
+    await game.onLoad();
 
-    expect(game.saveWalkabilityMap(), RoomGame.defaultWalkabilityMap);
-    expect(game.canWalk(Vector2(80, 112)), isTrue);
-    expect(game.canWalk(Vector2(144, 112)), isFalse);
-  });
-
-  test('saved walkability map records walkable dots and blocking barriers', () {
-    final walkableMap = List.filled(
-      RoomGame.gridSize,
-      '.' * RoomGame.gridSize,
-    ).join('\n');
-    final game = RoomGame(
-      characterImage: 'male_01_2.png',
-      walkabilityMap: walkableMap,
-    );
-    game.toggleWalkableCell(2, 3);
-    game.toggleWalkableCell(3, 3);
-
-    final savedMap = game.saveWalkabilityMap();
-    final savedRows = savedMap.split('\n');
-    expect(savedRows, hasLength(RoomGame.gridSize));
-    expect(savedRows[3], '..##......');
-
-    final restored = RoomGame(
-      characterImage: 'male_01_2.png',
-      walkabilityMap: savedMap,
-    );
-    expect(restored.isWalkableAt(2, 3), isFalse);
-    expect(restored.isWalkableAt(4, 3), isTrue);
-    expect(restored.canWalk(Vector2(80, 112)), isFalse);
-    expect(restored.saveWalkabilityMap(), savedMap);
-  });
-
-  test('loading an invalid walkability map reports its format error', () {
-    final game = RoomGame(characterImage: 'male_01_2.png');
-
-    expect(
-      () => game.loadWalkabilityMap('..#'),
-      throwsA(isA<FormatException>()),
-    );
-    expect(game.isWalkableAt(0, 0), isFalse);
+    expect(game.player.position.x, closeTo(93.9086, 0.0001));
+    expect(game.player.position.y, closeTo(159.514, 0.0001));
+    expect(game.collisionBounds, hasLength(15));
   });
 }

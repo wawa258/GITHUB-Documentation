@@ -4,8 +4,11 @@ import 'package:flutter/services.dart';
 
 import 'firebase_options.dart';
 import 'login_page.dart';
+import 'room_game.dart';
 import 'screens/game_loading_screen.dart';
 import 'sign_up_page.dart';
+
+const _roomGameOnly = bool.fromEnvironment('ROOM_GAME_ONLY');
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -24,7 +27,7 @@ class MyApp extends StatefulWidget {
 }
 
 class _MyAppState extends State<MyApp> {
-  late Future<void> _startup = _initializeFirebase();
+  late Future<void>? _startup = _roomGameOnly ? null : _initializeFirebase();
 
   Future<void> _initializeFirebase() async {
     final minimumSplashDuration = Future<void>.delayed(
@@ -55,21 +58,23 @@ class _MyAppState extends State<MyApp> {
         useMaterial3: true,
       ),
       routes: {SignUpPage.routeName: (_) => const SignUpPage()},
-      home: FutureBuilder<void>(
-        future: _startup,
-        builder: (context, snapshot) {
-          if (snapshot.connectionState != ConnectionState.done) {
-            return const GameLoadingScreen();
-          }
-          if (snapshot.hasError) {
-            return GameLoadingScreen(
-              error: snapshot.error,
-              onRetry: _retryStartup,
-            );
-          }
-          return const AuthGate();
-        },
-      ),
+      home: _roomGameOnly
+          ? const RoomScreen()
+          : FutureBuilder<void>(
+              future: _startup,
+              builder: (context, snapshot) {
+                if (snapshot.connectionState != ConnectionState.done) {
+                  return const GameLoadingScreen();
+                }
+                if (snapshot.hasError) {
+                  return GameLoadingScreen(
+                    error: snapshot.error,
+                    onRetry: _retryStartup,
+                  );
+                }
+                return const AuthGate();
+              },
+            ),
     );
   }
 }
