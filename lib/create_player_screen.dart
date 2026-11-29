@@ -1,4 +1,4 @@
-﻿import 'dart:async';
+import 'dart:async';
 import 'dart:ui' as ui;
 
 import 'package:flutter/material.dart';
@@ -158,8 +158,15 @@ class SpritePainter extends CustomPainter {
         kFrame.toDouble(),
         kFrame.toDouble(),
       );
-      final nudge = (dir == 3 && layer == 'hair') ? kUpHairDrop[len] * size.height / kFrame : 0.0;
-      canvas.drawImageRect(sheets.of(layer), src, dst.shift(Offset(0, nudge)), paint);
+      final nudge = (dir == 3 && layer == 'hair')
+          ? kUpHairDrop[len] * size.height / kFrame
+          : 0.0;
+      canvas.drawImageRect(
+        sheets.of(layer),
+        src,
+        dst.shift(Offset(0, nudge)),
+        paint,
+      );
     }
   }
 
@@ -221,7 +228,7 @@ class _CreatePlayerScreenState extends State<CreatePlayerScreen> {
     super.initState();
     _loadSheets();
     if (kWalkPreview) {
-      _walk = Timer.periodic(const Duration(milliseconds: 180), (_) {
+      _walk = Timer.periodic(const Duration(milliseconds: 120), (_) {
         _walkStep = (_walkStep + 1) % kWalkCols.length;
         setState(() => col = kWalkCols[_walkStep]);
       });

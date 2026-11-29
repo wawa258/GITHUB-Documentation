@@ -9,6 +9,9 @@ import 'package:flame_tiled/flame_tiled.dart' hide Text;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
+import 'ui/computer_screen.dart';
+import 'ui/lesson_screen.dart';
+
 const double playerFootHitboxX = 9;
 const double playerFootHitboxY = 24;
 const double playerFootHitboxWidth = 14;
@@ -61,7 +64,10 @@ class _RoomScreenState extends State<RoomScreen> {
   @override
   void initState() {
     super.initState();
-    _game = RoomGame(initialOutfit: widget.initialOutfit);
+    _game = RoomGame(
+      initialOutfit: widget.initialOutfit,
+      onExitTown: () => Navigator.of(context).maybePop(),
+    );
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted) _keyboardFocusNode.requestFocus();
     });
@@ -148,7 +154,67 @@ class _RoomScreenState extends State<RoomScreen> {
                         child: Stack(
                           fit: StackFit.expand,
                           children: [
-                            GameWidget(game: _game),
+                            GameWidget(
+                              game: _game,
+                              overlayBuilderMap: {
+                                'computer': (context, game) => ComputerScreen(
+                                  onLeave: () {
+                                    _game.overlays.remove('computer');
+                                    _game.resumeEngine();
+                                  },
+                                  onStart: () {
+                                    _game.overlays.remove('computer');
+                                    _game.overlays.add('lesson');
+                                  },
+                                ),
+                                'lesson': (context, game) => LessonScreen(
+                                  lesson: lesson1,
+                                  onBack: () {
+                                    _game.overlays.remove('lesson');
+                                    // TODO: Point this at the trail/lesson-list
+                                    // screen when it is added.
+                                    _game.overlays.add('computer');
+                                  },
+                                  onTakeTest: () {
+                                    // TODO: Open the Lesson 1 test screen.
+                                    debugPrint('TODO: Open the Lesson 1 test');
+                                  },
+                                ),
+                              },
+                            ),
+                            Positioned(
+                              right: 24,
+                              bottom: 90,
+                              child: ValueListenableBuilder<String?>(
+                                valueListenable: _game.nearZone,
+                                builder: (context, zone, child) {
+                                  if (zone == null) {
+                                    return const SizedBox.shrink();
+                                  }
+                                  final label = zone == 'computer_interact'
+                                      ? 'USE'
+                                      : 'EXIT';
+                                  return ElevatedButton(
+                                    onPressed: () => _game.interact(zone),
+                                    style: ElevatedButton.styleFrom(
+                                      backgroundColor: const Color(0xFFFFC933),
+                                      foregroundColor: const Color(0xFF150B34),
+                                      minimumSize: const Size(96, 48),
+                                      shape: const RoundedRectangleBorder(
+                                        borderRadius: BorderRadius.zero,
+                                      ),
+                                    ),
+                                    child: Text(
+                                      label,
+                                      style: const TextStyle(
+                                        fontWeight: FontWeight.bold,
+                                        letterSpacing: 1.5,
+                                      ),
+                                    ),
+                                  );
+                                },
+                              ),
+                            ),
                             Positioned(
                               bottom: 12,
                               left: 12,
@@ -189,6 +255,14 @@ class _RoomScreenState extends State<RoomScreen> {
   KeyEventResult _handleKeyEvent(FocusNode node, KeyEvent event) {
     if (event.logicalKey == LogicalKeyboardKey.keyC) {
       if (event is KeyDownEvent) _game.toggleCollisionDebug();
+      return KeyEventResult.handled;
+    }
+
+    if (event.logicalKey == LogicalKeyboardKey.keyE && event is KeyDownEvent) {
+      final zone = _game.nearZone.value;
+      if (zone != null) {
+        _game.interact(zone);
+      }
       return KeyEventResult.handled;
     }
 
@@ -395,13 +469,15 @@ class _KeyCap extends StatelessWidget {
 }
 
 class RoomGame extends FlameGame with HasCollisionDetection {
-  RoomGame({this.initialOutfit = PlayerOutfit.male});
+  RoomGame({this.initialOutfit = PlayerOutfit.male, this.onExitTown});
 
   static const _imageDirectory = 'assets/maps/';
   static const _tileSize = 32.0;
   static const _baseLayerNames = {'floor', 'Tile Layer 2', 'design', 'wall'};
 
   final PlayerOutfit initialOutfit;
+  final VoidCallback? onExitTown;
+  final ValueNotifier<String?> nearZone = ValueNotifier<String?>(null);
   final Vector2 _movementDirection = Vector2.zero();
   final Images _spriteImages = Images(prefix: 'assets/sprites/');
   List<Rect> _collisionBounds = const [];
@@ -436,6 +512,20 @@ class RoomGame extends FlameGame with HasCollisionDetection {
     _collisionDebugEnabled = !_collisionDebugEnabled;
     if (_collisionDebugOverlay case final overlay?) {
       overlay.enabled = _collisionDebugEnabled;
+    }
+  }
+
+  void interact(String zone) {
+    if (zone == 'computer_interact') {
+      pauseEngine();
+      overlays.add('computer');
+    } else if (zone == 'exit') {
+      if (onExitTown != null) {
+        onExitTown!();
+      } else {
+        nearZone.value = null;
+        resumeEngine();
+      }
     }
   }
 
@@ -491,6 +581,33 @@ class RoomGame extends FlameGame with HasCollisionDetection {
     return Vector2(spawn.single.x, spawn.single.y);
   }
 
+  List<InteractZone> interactZonesFromMap(TiledMap map) {
+    final xScale = _tileSize / map.tileWidth;
+    final yScale = _tileSize / map.tileHeight;
+    final zones = <InteractZone>[];
+
+    for (final layer in map.layers) {
+      if (layer is! ObjectGroup) continue;
+      for (final object in layer.objects) {
+        if (object.name != 'computer_interact' && object.name != 'exit') {
+          continue;
+        }
+        if (!object.isRectangle || object.width <= 0 || object.height <= 0) {
+          continue;
+        }
+        zones.add(
+          InteractZone(
+            action: object.name,
+            nearZone: nearZone,
+            position: Vector2(object.x * xScale, object.y * yScale),
+            size: Vector2(object.width * xScale, object.height * yScale),
+          ),
+        );
+      }
+    }
+    return zones;
+  }
+
   @override
   Future<void> onLoad() async {
     final lowerMap = await _loadMap();
@@ -520,6 +637,9 @@ class RoomGame extends FlameGame with HasCollisionDetection {
     world.addAll(
       _collisionBounds.map((bounds) => StaticObstacle(bounds: bounds)),
     );
+    for (final zone in interactZonesFromMap(map)) {
+      world.add(zone);
+    }
     world.add(newPlayer);
     world.add(upperMap);
 
@@ -585,6 +705,43 @@ class RoomGame extends FlameGame with HasCollisionDetection {
   }
 }
 
+class InteractZone extends PositionComponent with CollisionCallbacks {
+  InteractZone({
+    required this.action,
+    required this.nearZone,
+    required Vector2 position,
+    required Vector2 size,
+  }) : super(position: position, size: size);
+
+  final String action;
+  final ValueNotifier<String?> nearZone;
+
+  @override
+  Future<void> onLoad() async {
+    await super.onLoad();
+    add(RectangleHitbox(size: size.clone()));
+  }
+
+  @override
+  void onCollisionStart(
+    Set<Vector2> intersectionPoints,
+    PositionComponent other,
+  ) {
+    super.onCollisionStart(intersectionPoints, other);
+    if (other is Player) {
+      nearZone.value = action;
+    }
+  }
+
+  @override
+  void onCollisionEnd(PositionComponent other) {
+    super.onCollisionEnd(other);
+    if (other is Player && nearZone.value == action) {
+      nearZone.value = null;
+    }
+  }
+}
+
 class Player extends PositionComponent with CollisionCallbacks {
   Player._({
     required this._outfit,
@@ -622,6 +779,8 @@ class Player extends PositionComponent with CollisionCallbacks {
   }
 
   static const double _tileSize = 32;
+  static const int kIdleColumn = 1;
+  static const List<int> kWalkColumns = [1, 0, 1, 2];
   final List<Rect> Function() collisionBounds;
   final Vector2 mapSize;
   late PlayerOutfit _outfit;
@@ -643,6 +802,9 @@ class Player extends PositionComponent with CollisionCallbacks {
   );
 
   void setMovementDirection(Vector2 direction) {
+    final previousX = _direction.x;
+    final previousY = _direction.y;
+
     if (direction.length2 == 0) {
       _direction.setZero();
     } else if (direction.x.abs() >= direction.y.abs()) {
@@ -650,7 +812,9 @@ class Player extends PositionComponent with CollisionCallbacks {
     } else {
       _direction.setValues(0, direction.y.sign);
     }
-    _updateAnimation();
+    if (previousX != _direction.x || previousY != _direction.y) {
+      _updateAnimation();
+    }
   }
 
   void setOutfit(PlayerOutfit outfit, PlayerSpriteSheets sheets) {
@@ -739,7 +903,21 @@ class Player extends PositionComponent with CollisionCallbacks {
     int row, {
     required bool walking,
   }) {
-    return sheet.createAnimation(row: row, stepTime: 0.16, to: walking ? 3 : 1);
+    if (!walking) {
+      return SpriteAnimation.spriteList(
+        [sheet.getSprite(row, kIdleColumn)],
+        stepTime: 1,
+        loop: true,
+      );
+    }
+
+    return SpriteAnimation.spriteList(
+      kWalkColumns
+          .map((column) => sheet.getSprite(row, column))
+          .toList(growable: false),
+      stepTime: 0.12,
+      loop: true,
+    );
   }
 }
 

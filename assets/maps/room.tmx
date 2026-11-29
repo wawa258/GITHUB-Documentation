@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<map version="1.10" tiledversion="1.12.2" orientation="orthogonal" renderorder="right-down" width="10" height="10" tilewidth="32" tileheight="32" infinite="0" nextlayerid="8" nextobjectid="31">
+<map version="1.10" tiledversion="1.12.2" orientation="orthogonal" renderorder="right-down" width="10" height="10" tilewidth="32" tileheight="32" infinite="0" nextlayerid="10" nextobjectid="36">
  <tileset firstgid="1" name="[Base]BaseChip_pipo" tilewidth="32" tileheight="32" tilecount="1064" columns="8">
   <image source="base_chip.png" width="256" height="4256"/>
  </tileset>
@@ -52,7 +52,7 @@
   <object id="9" x="64.7555" y="62.4834" width="254.478" height="32.3777"/>
   <object id="11" x="130.647" y="85.7726" width="57.9391" height="23.2893"/>
   <object id="13" x="131" y="68" width="59" height="41.3333"/>
-  <object id="14" x="135.667" y="110.667" width="5.33333" height="15"/>
+  <object id="14" x="135.667" y="110.667" width="49.0833" height="15"/>
   <object id="15" x="180.333" y="111" width="4" height="14.3333"/>
   <object id="16" x="226.667" y="93.6667" width="57" height="31"/>
   <object id="17" x="285.667" y="93" width="34" height="32.6667"/>
@@ -89,7 +89,9 @@
 </data>
  </layer>
  <objectgroup id="4" name="player">
-  <object id="1" name="player_spawn" gid="1083" x="93.9086" y="159.514" width="32" height="32"/>
+  <object id="32" name="player_spawn" x="17.0409" y="144.28">
+   <point/>
+  </object>
  </objectgroup>
  <layer id="7" name="wall.2" width="10" height="10">
   <data encoding="csv">
@@ -105,4 +107,8 @@
 3094,0,0,0,0,0,0,3217,3218,3102
 </data>
  </layer>
+ <objectgroup id="9" name="interact">
+  <object id="33" name="computer_interact" x="238" y="123.333" width="38.3333" height="12"/>
+  <object id="34" name="exit" x="64" y="305.333" width="31.3333" height="14"/>
+ </objectgroup>
 </map>
