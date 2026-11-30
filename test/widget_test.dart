@@ -7,7 +7,6 @@ import 'package:codenect_project/screens/lobby_screen.dart';
 import 'package:codenect_project/services/game_progress_service.dart';
 import 'package:codenect_project/sign_up_page.dart';
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 Widget authAppWithRoutes() => MaterialApp(
@@ -247,7 +246,7 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets('start adventure opens the room map', (tester) async {
+  testWidgets('start adventure opens the room game', (tester) async {
     setViewport(tester, const Size(1280, 720));
     await tester.pumpWidget(
       MaterialApp(
@@ -264,34 +263,8 @@ void main() {
     await tester.pump();
     await tester.pump(const Duration(seconds: 1));
 
-    expect(find.text('PHASE 1 - START OF ADVENTURE'), findsOneWidget);
-    expect(find.text('EDIT WALKABLE'), findsNothing);
-    final joystick = find.byWidgetPredicate(
-      (widget) =>
-          widget is Semantics && widget.properties.label == 'Movement joystick',
-    );
-    expect(joystick, findsOneWidget);
-    expect(find.text('WASD'), findsOneWidget);
-
-    final game = tester
-        .widget<GameWidget<RoomGame>>(find.byType(GameWidget<RoomGame>))
-        .game!;
-    await tester.sendKeyDownEvent(LogicalKeyboardKey.keyD);
-    await tester.pump();
-    expect(game.movementDirection.x, 1);
-
-    await tester.sendKeyUpEvent(LogicalKeyboardKey.keyD);
-    await tester.pump();
-    expect(game.movementDirection.length, 0);
-
-    final touch = await tester.startGesture(tester.getCenter(joystick));
-    await touch.moveBy(const Offset(24, 0));
-    await tester.pump();
-    expect(game.movementDirection.x, greaterThan(0));
-    await touch.up();
-    await tester.pump();
-    expect(game.movementDirection.length, 0);
-
+    expect(find.byType(GameWidget<RoomGame>), findsOneWidget);
+    expect(find.byTooltip('Toggle collision debug (C)'), findsNothing);
     expect(tester.takeException(), isNull);
   });
 

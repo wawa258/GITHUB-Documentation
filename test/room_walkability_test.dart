@@ -59,6 +59,28 @@ void main() {
   });
 
   test(
+    'intro activates on the first update after loading and only once',
+    () async {
+      final game = RoomGame();
+
+      await game.onLoad();
+      game.update(0);
+
+      expect(game.introShown, isTrue);
+      expect(game.introSequenceStarted.value, isTrue);
+      expect(game.inputLocked.value, isTrue);
+      expect(game.isIntroActive, isFalse);
+
+      game.inputLocked.value = false;
+      game.update(0);
+
+      expect(game.overlays.isActive('intro'), isFalse);
+      expect(game.inputLocked.value, isFalse);
+      expect(game.introSequenceStarted.value, isTrue);
+    },
+  );
+
+  test(
     'camera fits and centers the room using the actual map dimensions',
     () async {
       final game = RoomGame();

@@ -1,0 +1,262 @@
+import 'dart:async';
+
+import 'package:flutter/material.dart';
+import 'package:video_player/video_player.dart';
+
+class MapTransitionOverlay extends StatefulWidget {
+  const MapTransitionOverlay({
+    required this.videoPath,
+    required this.nextMapName,
+    required this.onVideoFinished,
+    required this.onTransitionFinished,
+    super.key,
+  });
+
+  final String videoPath;
+  final String nextMapName;
+  final Future<void> Function() onVideoFinished;
+  final VoidCallback onTransitionFinished;
+
+  @override
+  State<MapTransitionOverlay> createState() => _MapTransitionOverlayState();
+}
+
+class _MapTransitionOverlayState extends State<MapTransitionOverlay>
+    with SingleTickerProviderStateMixin {
+  late final AnimationController _blackController;
+  VideoPlayerController? _videoController;
+  bool _blackReached = false;
+  bool _videoReady = false;
+  bool _videoInitialized = false;
+  bool _videoUnavailable = false;
+  bool _videoFinishedPending = false;
+  bool _videoStarting = false;
+  bool _completionStarted = false;
+  String? _mapLoadError;
+
+  @override
+  void initState() {
+    super.initState();
+    _blackController = AnimationController(
+      vsync: this,
+      duration: const Duration(milliseconds: 350),
+    );
+    final controller = VideoPlayerController.asset(widget.videoPath);
+    _videoController = controller;
+    controller.addListener(_handleVideoChanged);
+    unawaited(_prepareVideo(controller));
+    unawaited(_fadeToBlack());
+  }
+
+  @override
+  void dispose() {
+    final controller = _videoController;
+    if (controller != null) {
+      controller.removeListener(_handleVideoChanged);
+      unawaited(controller.dispose());
+    }
+    _blackController.dispose();
+    super.dispose();
+  }
+
+  Future<void> _prepareVideo(VideoPlayerController controller) async {
+    try {
+      await controller.initialize();
+      _videoInitialized = true;
+      await controller.setLooping(false);
+      if (!mounted || _completionStarted) return;
+      setState(() => _videoReady = true);
+      if (_blackReached) unawaited(_startVideo());
+    } catch (error, stackTrace) {
+      _reportVideoFailure(error, stackTrace);
+      _videoUnavailable = true;
+      if (!mounted) return;
+      if (_blackReached) {
+        _requestTransition();
+      } else {
+        _videoFinishedPending = true;
+      }
+    }
+  }
+
+  Future<void> _fadeToBlack() async {
+    await _blackController.forward();
+    if (!mounted) return;
+    _blackReached = true;
+    if (_videoUnavailable || _videoFinishedPending) {
+      _requestTransition();
+    } else if (_videoReady) {
+      unawaited(_startVideo());
+    }
+  }
+
+  Future<void> _startVideo() async {
+    if (_videoStarting || _completionStarted || !_videoReady) return;
+    final controller = _videoController;
+    if (controller == null) return;
+    _videoStarting = true;
+    try {
+      await controller.play();
+    } catch (error, stackTrace) {
+      _reportVideoFailure(error, stackTrace);
+      _videoUnavailable = true;
+      _requestTransition();
+    }
+  }
+
+  void _handleVideoChanged() {
+    if (_videoController?.value.isCompleted ?? false) {
+      _requestTransition();
+    }
+  }
+
+  void _requestTransition() {
+    if (_completionStarted) return;
+    if (!_blackReached) {
+      _videoFinishedPending = true;
+      return;
+    }
+    unawaited(_completeTransition());
+  }
+
+  Future<void> _completeTransition() async {
+    if (_completionStarted) return;
+    _completionStarted = true;
+    if (mounted) setState(() {});
+    await _disposeVideoController(waitForDispose: _videoInitialized);
+    if (!mounted) return;
+
+    try {
+      await widget.onVideoFinished();
+    } catch (error, stackTrace) {
+      FlutterError.reportError(
+        FlutterErrorDetails(
+          exception: error,
+          stack: stackTrace,
+          library: 'map transition',
+          context: ErrorDescription(
+            'while loading the destination map "${widget.nextMapName}"',
+          ),
+        ),
+      );
+      if (mounted) {
+        setState(
+          () => _mapLoadError =
+              'Could not load "${widget.nextMapName}". Return to the room and try again.',
+        );
+      }
+      return;
+    }
+
+    if (!mounted) return;
+    await _blackController.reverse();
+    if (mounted) widget.onTransitionFinished();
+  }
+
+  Future<void> _disposeVideoController({bool waitForDispose = true}) async {
+    final controller = _videoController;
+    if (controller == null) return;
+    _videoController = null;
+    controller.removeListener(_handleVideoChanged);
+    final disposal = controller.dispose();
+    if (waitForDispose) {
+      await disposal;
+    } else {
+      unawaited(
+        disposal.catchError((Object error, StackTrace stackTrace) {
+          _reportVideoFailure(error, stackTrace);
+        }),
+      );
+    }
+  }
+
+  void _reportVideoFailure(Object error, StackTrace stackTrace) {
+    FlutterError.reportError(
+      FlutterErrorDetails(
+        exception: error,
+        stack: stackTrace,
+        library: 'map transition',
+        context: ErrorDescription(
+          'while loading or playing ${widget.videoPath}',
+        ),
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final controller = _videoController;
+    final showVideo =
+        _blackReached &&
+        _videoReady &&
+        !_completionStarted &&
+        controller != null;
+
+    return Stack(
+      fit: StackFit.expand,
+      children: [
+        if (showVideo)
+          ColoredBox(
+            color: Colors.black,
+            child: Center(
+              child: AspectRatio(
+                aspectRatio: controller.value.aspectRatio,
+                child: VideoPlayer(controller),
+              ),
+            ),
+          ),
+        if (!_blackReached || !_videoReady || _completionStarted)
+          IgnorePointer(
+            child: FadeTransition(
+              opacity: _blackController,
+              child: const ColoredBox(color: Colors.black),
+            ),
+          ),
+        if (_blackReached && !_completionStarted)
+          Positioned(
+            top: 0,
+            right: 0,
+            child: SafeArea(
+              child: Padding(
+                padding: const EdgeInsets.all(12),
+                child: TextButton(
+                  onPressed: _requestTransition,
+                  style: TextButton.styleFrom(
+                    foregroundColor: Colors.white,
+                    backgroundColor: Colors.black54,
+                  ),
+                  child: const Text('Skip'),
+                ),
+              ),
+            ),
+          ),
+        if (_completionStarted && _mapLoadError == null)
+          const Center(child: CircularProgressIndicator(color: Colors.white)),
+        if (_mapLoadError case final error?)
+          ColoredBox(
+            color: Colors.black,
+            child: Center(
+              child: Padding(
+                padding: const EdgeInsets.all(24),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Text(
+                      error,
+                      textAlign: TextAlign.center,
+                      style: const TextStyle(color: Colors.white),
+                    ),
+                    const SizedBox(height: 16),
+                    TextButton(
+                      onPressed: widget.onTransitionFinished,
+                      child: const Text('Return to room'),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+      ],
+    );
+  }
+}

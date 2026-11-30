@@ -1,3 +1,5 @@
+import 'package:flame/components.dart';
+import 'package:flame_tiled/flame_tiled.dart' hide Text;
 import 'package:codenect_project/data/tutorial_data.dart';
 import 'package:codenect_project/room_game.dart';
 import 'package:codenect_project/ui/exit_blocked_popup.dart';
@@ -35,6 +37,49 @@ void main() {
     expect(exited, isTrue);
   });
 
+  test('a completed exit starts one configured transition and locks input', () {
+    final transition = MapTransitionConfig(
+      videoPath: 'assets/videos/cutscene.mp4',
+      nextMapName: 'town',
+      spawnPoint: const Offset(12, 34),
+    );
+    final game = RoomGame();
+    game.overlays.addEntry(
+      'mapTransition',
+      (context, game) => const SizedBox(),
+    );
+    game.completedLessons.value = Set<int>.from(
+      allLessons.map((lesson) => lesson.number),
+    );
+
+    game.interact('exit', transition: transition);
+    game.interact('exit');
+    game.setMovementDirection(Vector2(1, 0));
+
+    expect(game.activeTransition, same(transition));
+    expect(game.isMapTransitionActive, isTrue);
+    expect(game.inputLocked.value, isTrue);
+    expect(game.uiOpen.value, isTrue);
+    expect(game.movementDirection.length, 0);
+    expect(game.overlays.activeOverlays, ['mapTransition']);
+  });
+
+  test(
+    'town map assets and its spawn marker load from the bundled map',
+    () async {
+      final game = RoomGame();
+      final tiled = await game.loadMap('town');
+      final map = tiled.tileMap.map;
+
+      expect(RoomGame.playerSpawnFromMap(map), Vector2(340.5, 387.25));
+      expect(RoomGame.collisionBoundsFromMap(map), hasLength(334));
+      expect(
+        map.layers.whereType<ObjectGroup>().every((layer) => !layer.visible),
+        isTrue,
+      );
+    },
+  );
+
   test('overlay helpers keep uiOpen true until the last overlay is hidden', () {
     final game = RoomGame();
     game.overlays.addEntry('computer', (context, game) => const SizedBox());
@@ -47,6 +92,27 @@ void main() {
     expect(game.uiOpen.value, isTrue);
     game.hideOverlay('trail');
     expect(game.uiOpen.value, isFalse);
+  });
+
+  test('movement input is blocked while an overlay is open', () {
+    final game = RoomGame();
+    game.overlays.addEntry('computer', (context, game) => const SizedBox());
+    game.overlays.addEntry('intro', (context, game) => const SizedBox());
+
+    game.inputLocked.value = true;
+    game.setMovementDirection(Vector2(1, 0));
+    expect(game.movementDirection.length, 0);
+    game.interact('computer_interact');
+    expect(game.overlays.isActive('computer'), isFalse);
+
+    game.inputLocked.value = false;
+    game.showOverlay('intro');
+    game.setMovementDirection(Vector2(1, 0));
+    expect(game.movementDirection.length, 0);
+
+    game.hideOverlay('intro');
+    game.setMovementDirection(Vector2(1, 0));
+    expect(game.movementDirection.x, 1);
   });
 
   test('an incomplete tutorial blocks the exit with an overlay', () {
