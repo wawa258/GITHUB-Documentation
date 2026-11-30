@@ -1,63 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
 
+import '../data/tutorial_data.dart';
 import 'computer_widgets.dart';
-
-class LessonData {
-  const LessonData({
-    required this.number,
-    required this.part,
-    required this.title,
-    required this.points,
-    required this.code,
-    required this.output,
-  });
-
-  final int number;
-  final String part;
-  final String title;
-  final List<List<TextSpan>> points;
-  final String code;
-  final String output;
-}
-
-final lesson1 = LessonData(
-  number: 1,
-  part: 'PART 1: ORCHARD & POND',
-  title: 'LESSON 1: HELLO, C!',
-  points: [
-    [
-      const TextSpan(text: 'Every C program starts running at '),
-      const TextSpan(
-        text: 'main()',
-        style: TextStyle(color: Colors.white, fontWeight: FontWeight.w900),
-      ),
-      const TextSpan(text: '.'),
-    ],
-    [
-      const TextSpan(
-        text: '#include',
-        style: TextStyle(color: Colors.white, fontWeight: FontWeight.w900),
-      ),
-      const TextSpan(text: ' pulls in a library.'),
-    ],
-    [
-      const TextSpan(
-        text: 'printf',
-        style: TextStyle(color: Colors.white, fontWeight: FontWeight.w900),
-      ),
-      const TextSpan(text: ' prints text to the screen.'),
-    ],
-    [const TextSpan(text: 'Statements end with a semicolon.')],
-  ],
-  code:
-      '#include <stdio.h>\n\n'
-      'int main(void) {\n'
-      '    printf("Hello, World!\\n");\n'
-      '    return 0;\n'
-      '}',
-  output: 'Hello, World!',
-);
 
 class LessonScreen extends StatelessWidget {
   const LessonScreen({
@@ -67,7 +12,7 @@ class LessonScreen extends StatelessWidget {
     required this.onTakeTest,
   });
 
-  final LessonData lesson;
+  final TutorialLesson lesson;
   final VoidCallback onBack;
   final VoidCallback onTakeTest;
 
@@ -107,11 +52,12 @@ class LessonScreen extends StatelessWidget {
                                 height: 42,
                                 child: ComputerHeader(
                                   rightLabel: '/ LESSON ${lesson.number}',
+                                  onBack: onBack,
                                 ),
                               ),
                               const SizedBox(height: 8),
                               Text(
-                                lesson.part,
+                                partLabelFor(lesson.number),
                                 style: const TextStyle(
                                   color: ComputerColors.purpleLight,
                                   fontSize: 9,
@@ -121,7 +67,7 @@ class LessonScreen extends StatelessWidget {
                               ),
                               const SizedBox(height: 5),
                               Text(
-                                lesson.title,
+                                lesson.heading,
                                 style: GoogleFonts.pressStart2p(
                                   color: ComputerColors.yellow,
                                   fontSize: 14,
@@ -188,7 +134,7 @@ class LessonScreen extends StatelessWidget {
 class _LearnPanel extends StatelessWidget {
   const _LearnPanel({required this.lesson});
 
-  final LessonData lesson;
+  final TutorialLesson lesson;
 
   @override
   Widget build(BuildContext context) {
@@ -233,13 +179,28 @@ class _LearnPanel extends StatelessWidget {
                         ),
                         Expanded(
                           child: RichText(
+                            maxLines: 2,
+                            overflow: TextOverflow.ellipsis,
                             text: TextSpan(
                               style: const TextStyle(
                                 color: Color(0xFFD8CEF8),
                                 fontSize: 13,
                                 height: 1.3,
                               ),
-                              children: lesson.points[index],
+                              children: [
+                                for (final segment in parseBold(
+                                  lesson.points[index],
+                                ))
+                                  TextSpan(
+                                    text: segment.text,
+                                    style: segment.bold
+                                        ? const TextStyle(
+                                            color: Colors.white,
+                                            fontWeight: FontWeight.w900,
+                                          )
+                                        : null,
+                                  ),
+                              ],
                             ),
                           ),
                         ),
@@ -260,7 +221,7 @@ class _LearnPanel extends StatelessWidget {
 class _ExamplePanel extends StatelessWidget {
   const _ExamplePanel({required this.lesson});
 
-  final LessonData lesson;
+  final TutorialLesson lesson;
 
   @override
   Widget build(BuildContext context) {
@@ -304,9 +265,10 @@ class _ExamplePanel extends StatelessWidget {
               ),
               const SizedBox(height: 7),
               Container(
-                height: 34,
-                padding: const EdgeInsets.symmetric(horizontal: 10),
-                alignment: Alignment.centerLeft,
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 10,
+                  vertical: 6,
+                ),
                 decoration: BoxDecoration(
                   border: Border.all(
                     color: ComputerColors.purpleBorder,
@@ -314,6 +276,7 @@ class _ExamplePanel extends StatelessWidget {
                   ),
                 ),
                 child: Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     const Text(
                       'OUTPUT',
@@ -325,13 +288,15 @@ class _ExamplePanel extends StatelessWidget {
                       ),
                     ),
                     const SizedBox(width: 10),
-                    Text(
-                      lesson.output,
-                      style: const TextStyle(
-                        color: ComputerColors.green,
-                        fontFamily: 'monospace',
-                        fontSize: 10,
-                        fontWeight: FontWeight.w700,
+                    Expanded(
+                      child: Text(
+                        lesson.output,
+                        style: const TextStyle(
+                          color: ComputerColors.green,
+                          fontFamily: 'monospace',
+                          fontSize: 10,
+                          fontWeight: FontWeight.w700,
+                        ),
                       ),
                     ),
                   ],

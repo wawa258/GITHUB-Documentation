@@ -57,4 +57,17 @@ void main() {
     expect(game.player.position.y, closeTo(159.514, 0.0001));
     expect(game.collisionBounds, hasLength(15));
   });
+
+  test(
+    'camera fits and centers the room using the actual map dimensions',
+    () async {
+      final game = RoomGame();
+      await game.onLoad();
+      game.onGameResize(Vector2(640, 360));
+
+      expect(game.camera.viewfinder.position.x, closeTo(160, 0.0001));
+      expect(game.camera.viewfinder.position.y, closeTo(160, 0.0001));
+      expect(game.camera.viewfinder.zoom, closeTo(1.125, 0.0001));
+    },
+  );
 }

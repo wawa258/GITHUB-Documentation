@@ -38,80 +38,257 @@ class ComputerGridPainter extends CustomPainter {
   bool shouldRepaint(covariant CustomPainter oldDelegate) => false;
 }
 
-class ComputerHeader extends StatelessWidget {
-  const ComputerHeader({super.key, required this.rightLabel});
-
-  final String rightLabel;
+class BrandTile extends StatelessWidget {
+  const BrandTile({super.key});
 
   @override
   Widget build(BuildContext context) {
-    return Row(
-      children: [
-        Container(
-          width: 28,
-          height: 28,
-          alignment: Alignment.center,
-          decoration: BoxDecoration(
-            color: ComputerColors.purpleLight,
-            border: Border.all(color: const Color(0xFFC4B5FD), width: 1),
-          ),
-          child: const Text(
-            '<>',
-            style: TextStyle(
-              color: ComputerColors.purpleBackground,
-              fontFamily: 'monospace',
-              fontWeight: FontWeight.w900,
-              fontSize: 13,
+    return SizedBox(
+      width: 28,
+      height: 28,
+      child: DecoratedBox(
+        decoration: BoxDecoration(
+          color: ComputerColors.purpleLight,
+          border: Border.all(color: const Color(0xFFC4B5FD), width: 1),
+        ),
+        child: Center(
+          child: FittedBox(
+            fit: BoxFit.scaleDown,
+            child: const Text(
+              '<>',
+              style: TextStyle(
+                color: ComputerColors.purpleBackground,
+                fontFamily: 'monospace',
+                fontWeight: FontWeight.w900,
+                fontSize: 13,
+              ),
             ),
           ),
         ),
-        const SizedBox(width: 8),
-        const Text(
-          'CODENECT',
-          style: TextStyle(
-            color: Colors.white,
-            fontSize: 14,
-            fontWeight: FontWeight.w900,
-            letterSpacing: 1,
+      ),
+    );
+  }
+}
+
+class BackTile extends StatefulWidget {
+  const BackTile({
+    super.key,
+    required this.onPressed,
+    this.hitTargetOffset = Offset.zero,
+  });
+
+  final VoidCallback onPressed;
+  final Offset hitTargetOffset;
+
+  @override
+  State<BackTile> createState() => _BackTileState();
+}
+
+class _BackTileState extends State<BackTile> {
+  final LayerLink _layerLink = LayerLink();
+  OverlayEntry? _hitTargetEntry;
+  bool _isSchedulingHitTarget = false;
+  bool _isHighlighted = false;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (_hitTargetEntry != null || _isSchedulingHitTarget) return;
+
+    _isSchedulingHitTarget = true;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      _isSchedulingHitTarget = false;
+      if (!mounted) return;
+
+      final overlay = Overlay.maybeOf(context, rootOverlay: true);
+      if (overlay == null) return;
+
+      _hitTargetEntry = OverlayEntry(
+        builder: (context) => Positioned.fill(
+          child: Stack(
+            children: [
+              Positioned(
+                left: 0,
+                top: 0,
+                child: CompositedTransformFollower(
+                  link: _layerLink,
+                  showWhenUnlinked: false,
+                  targetAnchor: Alignment.center,
+                  followerAnchor: Alignment.center,
+                  offset: widget.hitTargetOffset,
+                  child: Semantics(
+                    button: true,
+                    label: 'Back',
+                    child: Material(
+                      color: Colors.transparent,
+                      child: InkWell(
+                        onTap: widget.onPressed,
+                        mouseCursor: SystemMouseCursors.click,
+                        onHighlightChanged: (highlighted) {
+                          setState(() => _isHighlighted = highlighted);
+                        },
+                        child: const SizedBox(width: 44, height: 44),
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            ],
           ),
         ),
-        const SizedBox(width: 8),
-        Text(
-          rightLabel,
-          style: const TextStyle(
-            color: ComputerColors.purpleLight,
-            fontSize: 9,
-            fontWeight: FontWeight.w700,
-            letterSpacing: 0.5,
+      );
+      overlay.insert(_hitTargetEntry!);
+    });
+  }
+
+  @override
+  void dispose() {
+    _hitTargetEntry?.remove();
+    _hitTargetEntry?.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return CompositedTransformTarget(
+      link: _layerLink,
+      child: SizedBox(
+        width: 28,
+        height: 28,
+        child: ExcludeSemantics(
+          child: DecoratedBox(
+            decoration: BoxDecoration(
+              color: _isHighlighted
+                  ? const Color(0xFF9B78E2)
+                  : ComputerColors.purpleLight,
+              border: Border.all(color: const Color(0xFFC4B5FD), width: 1),
+            ),
+            child: const CustomPaint(
+              painter: _BackChevronPainter(),
+              child: SizedBox.expand(),
+            ),
           ),
         ),
-        const Spacer(),
-        const Text(
-          'PLAYER_01',
-          style: TextStyle(
-            color: Color(0xFFE9E3FF),
-            fontSize: 9,
-            fontWeight: FontWeight.w700,
-            letterSpacing: 0.8,
-          ),
-        ),
-        const SizedBox(width: 10),
-        Container(
-          width: 36,
-          height: 36,
-          alignment: Alignment.center,
-          decoration: BoxDecoration(
-            color: ComputerColors.purpleBackground,
-            border: Border.all(color: ComputerColors.purpleBorder, width: 2),
-          ),
-          // TODO: Add sun/theme action.
-          child: const Icon(
-            Icons.wb_sunny_outlined,
-            color: ComputerColors.purpleLight,
-            size: 20,
-          ),
-        ),
-      ],
+      ),
+    );
+  }
+}
+
+class _BackChevronPainter extends CustomPainter {
+  const _BackChevronPainter();
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final paint = Paint()
+      ..color = ComputerColors.purpleBackground
+      ..strokeWidth = size.shortestSide * 0.16
+      ..strokeCap = StrokeCap.round
+      ..strokeJoin = StrokeJoin.round
+      ..style = PaintingStyle.stroke;
+    final path = Path()
+      ..moveTo(size.width * 0.64, size.height * 0.23)
+      ..lineTo(size.width * 0.34, size.height * 0.5)
+      ..lineTo(size.width * 0.64, size.height * 0.77);
+    canvas.drawPath(path, paint);
+  }
+
+  @override
+  bool shouldRepaint(covariant _BackChevronPainter oldDelegate) => false;
+}
+
+class ComputerHeader extends StatelessWidget {
+  const ComputerHeader({super.key, required this.rightLabel, this.onBack});
+
+  final String rightLabel;
+  final VoidCallback? onBack;
+
+  @override
+  Widget build(BuildContext context) {
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final compact = constraints.maxWidth < 500;
+        final gap = compact ? 4.0 : 8.0;
+
+        Widget fittedLabel(String text, TextStyle style, double width) {
+          return SizedBox(
+            width: width,
+            child: FittedBox(
+              fit: BoxFit.scaleDown,
+              alignment: Alignment.centerLeft,
+              child: Text(text, style: style),
+            ),
+          );
+        }
+
+        return Row(
+          children: [
+            SizedBox(
+              width: compact ? 24 : 28,
+              height: compact ? 24 : 28,
+              child: onBack == null
+                  ? const BrandTile()
+                  : BackTile(
+                      onPressed: onBack!,
+                      hitTargetOffset: compact
+                          ? const Offset(-6, 0)
+                          : Offset.zero,
+                    ),
+            ),
+            SizedBox(width: gap),
+            fittedLabel(
+              'CODENECT',
+              TextStyle(
+                color: Colors.white,
+                fontSize: compact ? 11 : 14,
+                fontWeight: FontWeight.w900,
+                letterSpacing: compact ? 0.4 : 1,
+              ),
+              compact ? 64 : 90,
+            ),
+            SizedBox(width: gap),
+            fittedLabel(
+              rightLabel,
+              TextStyle(
+                color: ComputerColors.purpleLight,
+                fontSize: compact ? 7 : 9,
+                fontWeight: FontWeight.w700,
+                letterSpacing: compact ? 0 : 0.5,
+              ),
+              compact ? 90 : 140,
+            ),
+            const Spacer(),
+            fittedLabel(
+              'PLAYER_01',
+              TextStyle(
+                color: const Color(0xFFE9E3FF),
+                fontSize: compact ? 7 : 9,
+                fontWeight: FontWeight.w700,
+                letterSpacing: compact ? 0 : 0.8,
+              ),
+              compact ? 48 : 65,
+            ),
+            SizedBox(width: gap),
+            Container(
+              width: compact ? 28 : 36,
+              height: compact ? 28 : 36,
+              alignment: Alignment.center,
+              decoration: BoxDecoration(
+                color: ComputerColors.purpleBackground,
+                border: Border.all(
+                  color: ComputerColors.purpleBorder,
+                  width: 2,
+                ),
+              ),
+              // TODO: Add sun/theme action.
+              child: Icon(
+                Icons.wb_sunny_outlined,
+                color: ComputerColors.purpleLight,
+                size: compact ? 16 : 20,
+              ),
+            ),
+          ],
+        );
+      },
     );
   }
 }
@@ -124,7 +301,7 @@ class PixelYellowButton extends StatelessWidget {
   });
 
   final String label;
-  final VoidCallback onPressed;
+  final VoidCallback? onPressed;
 
   @override
   Widget build(BuildContext context) {
@@ -139,6 +316,8 @@ class PixelYellowButton extends StatelessWidget {
         style: ElevatedButton.styleFrom(
           backgroundColor: ComputerColors.yellow,
           foregroundColor: ComputerColors.purpleBackground,
+          disabledBackgroundColor: ComputerColors.yellow,
+          disabledForegroundColor: ComputerColors.purpleBackground,
           elevation: 0,
           padding: EdgeInsets.zero,
           shape: const RoundedRectangleBorder(borderRadius: BorderRadius.zero),

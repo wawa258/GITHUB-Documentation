@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:math' as math;
 
 import 'package:flame/cache.dart';
@@ -6,11 +7,20 @@ import 'package:flame/components.dart';
 import 'package:flame/game.dart';
 import 'package:flame/sprite.dart';
 import 'package:flame_tiled/flame_tiled.dart' hide Text;
+import 'package:flutter/foundation.dart'
+    show TargetPlatform, defaultTargetPlatform, kIsWeb;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
+import 'app_display_settings.dart';
+import 'data/tutorial_data.dart';
 import 'ui/computer_screen.dart';
+import 'ui/exit_blocked_popup.dart';
 import 'ui/lesson_screen.dart';
+import 'ui/test_screen.dart';
+import 'ui/trail_screen.dart';
+
+const int kLessonsRequiredToExit = 9;
 
 const double playerFootHitboxX = 9;
 const double playerFootHitboxY = 24;
@@ -60,10 +70,12 @@ class _RoomScreenState extends State<RoomScreen> {
     debugLabel: 'Room movement controls',
   );
   final Set<LogicalKeyboardKey> _pressedKeys = {};
+  late final Future<void> _roomDisplayModeFuture;
 
   @override
   void initState() {
     super.initState();
+    _roomDisplayModeFuture = _enterRoomDisplayMode();
     _game = RoomGame(
       initialOutfit: widget.initialOutfit,
       onExitTown: () => Navigator.of(context).maybePop(),
@@ -75,167 +87,239 @@ class _RoomScreenState extends State<RoomScreen> {
 
   @override
   void dispose() {
+    unawaited(_restoreDisplayMode());
     _keyboardFocusNode.dispose();
     super.dispose();
   }
 
+  Future<void> _enterRoomDisplayMode() async {
+    if (kIsWeb) return;
+    if (defaultTargetPlatform == TargetPlatform.android ||
+        defaultTargetPlatform == TargetPlatform.iOS) {
+      await SystemChrome.setPreferredOrientations(appPreferredOrientations);
+    }
+    if (defaultTargetPlatform == TargetPlatform.android) {
+      await SystemChrome.setEnabledSystemUIMode(SystemUiMode.immersiveSticky);
+    }
+  }
+
+  Future<void> _restoreDisplayMode() async {
+    await _roomDisplayModeFuture;
+    if (kIsWeb) return;
+    if (defaultTargetPlatform == TargetPlatform.android ||
+        defaultTargetPlatform == TargetPlatform.iOS) {
+      await SystemChrome.setPreferredOrientations(appPreferredOrientations);
+    }
+    if (defaultTargetPlatform == TargetPlatform.android) {
+      await SystemChrome.setEnabledSystemUIMode(appSystemUiMode);
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
+    final platform = defaultTargetPlatform;
+    final showKeyboardHint =
+        kIsWeb ||
+        platform == TargetPlatform.windows ||
+        platform == TargetPlatform.macOS ||
+        platform == TargetPlatform.linux;
+
     return Scaffold(
-      body: SafeArea(
-        child: Focus(
-          focusNode: _keyboardFocusNode,
-          onKeyEvent: _handleKeyEvent,
-          onFocusChange: (hasFocus) {
-            if (!hasFocus) {
-              _pressedKeys.clear();
-              _updateKeyboardMovement();
-            }
-          },
-          child: Column(
-            children: [
-              Padding(
-                padding: const EdgeInsets.all(12),
-                child: DecoratedBox(
-                  decoration: const BoxDecoration(color: Color(0xCC0D0620)),
-                  child: Padding(
-                    padding: const EdgeInsets.symmetric(horizontal: 8),
-                    child: Row(
-                      children: [
-                        IconButton(
-                          tooltip: 'Return to lobby',
-                          onPressed: () => Navigator.of(context).maybePop(),
-                          icon: const Icon(Icons.arrow_back),
-                        ),
-                        Expanded(
-                          child: Text(
-                            'PHASE 1 - START OF ADVENTURE',
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: Theme.of(context).textTheme.titleSmall,
-                          ),
-                        ),
-                        Flexible(
-                          child: Text(
-                            'WASD / arrows - ${widget.playerName.toUpperCase()}',
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: Theme.of(context).textTheme.bodySmall,
-                          ),
-                        ),
-                        IconButton(
-                          tooltip: 'Swap body, hair, and back layers',
-                          onPressed: () {
-                            _game.toggleOutfit();
-                          },
-                          icon: const Icon(Icons.face_retouching_natural),
-                        ),
-                        IconButton(
-                          tooltip: 'Toggle collision debug (C)',
-                          onPressed: _game.toggleCollisionDebug,
-                          icon: const Icon(Icons.grid_on),
-                        ),
-                      ],
+      backgroundColor: Colors.black,
+      resizeToAvoidBottomInset: false,
+      body: Focus(
+        focusNode: _keyboardFocusNode,
+        onKeyEvent: _handleKeyEvent,
+        onFocusChange: (hasFocus) {
+          if (!hasFocus) {
+            _pressedKeys.clear();
+            _updateKeyboardMovement();
+          }
+        },
+        child: Stack(
+          fit: StackFit.expand,
+          children: [
+            Positioned.fill(
+              child: GameWidget(
+                game: _game,
+                overlayBuilderMap: {
+                  'computer': (context, game) => ComputerScreen(
+                    onLeave: () {
+                      _game.hideOverlay('computer');
+                      if (!_game.uiOpen.value) {
+                        _game.resumeEngine();
+                      }
+                    },
+                    onStart: () {
+                      // TODO: Show tutorial-complete messaging or a
+                      // "REVIEW TUTORIAL" label here.
+                      _game.hideOverlay('computer');
+                      _game.showOverlay('trail');
+                    },
+                  ),
+                  'trail': (context, game) => ValueListenableBuilder<Set<int>>(
+                    valueListenable: _game.completedLessons,
+                    builder: (context, completed, child) => TrailScreen(
+                      completed: completed,
+                      onOpenLesson: (number) {
+                        _game.currentLesson.value = number;
+                        _game.hideOverlay('trail');
+                        _game.showOverlay('lesson');
+                      },
+                      onClose: () {
+                        _game.hideOverlay('trail');
+                        _game.showOverlay('computer');
+                      },
                     ),
+                  ),
+                  'exitBlocked': (context, game) => ExitBlockedPopup(
+                    completedCount: _game.completedLessons.value.length,
+                    onClose: () {
+                      _game.hideOverlay('exitBlocked');
+                      if (!_game.uiOpen.value) {
+                        _game.resumeEngine();
+                      }
+                    },
+                  ),
+                  'test': (context, game) => ValueListenableBuilder<int>(
+                    valueListenable: _game.currentLesson,
+                    builder: (context, number, child) {
+                      final lesson = lessonByNumber(number);
+                      if (lesson == null) {
+                        throw StateError(
+                          'No tutorial lesson with number $number',
+                        );
+                      }
+                      return TestScreen(
+                        lesson: lesson,
+                        onExit: () {
+                          _game.hideOverlay('test');
+                          _game.showOverlay('lesson');
+                        },
+                        onPassed: (score) {
+                          _game.completeLessonTest(
+                            lessonNumber: lesson.number,
+                            score: score,
+                          );
+                        },
+                      );
+                    },
+                  ),
+                  'lesson': (context, game) => ValueListenableBuilder<int>(
+                    valueListenable: _game.currentLesson,
+                    builder: (context, number, child) {
+                      void onBack() {
+                        _game.hideOverlay('lesson');
+                        _game.showOverlay('trail');
+                      }
+
+                      final lesson = lessonByNumber(number);
+                      if (lesson == null) {
+                        throw StateError(
+                          'No tutorial lesson with number $number',
+                        );
+                      }
+                      return LessonScreen(
+                        lesson: lesson,
+                        onBack: onBack,
+                        onTakeTest: () {
+                          _game.hideOverlay('lesson');
+                          _game.showOverlay('test');
+                        },
+                      );
+                    },
+                  ),
+                },
+              ),
+            ),
+            Positioned(
+              top: 0,
+              left: 0,
+              child: SafeArea(
+                child: Padding(
+                  padding: const EdgeInsets.all(8),
+                  child: _RoomFloatingButton(
+                    tooltip: 'Return to lobby',
+                    icon: Icons.arrow_back,
+                    onPressed: () => Navigator.of(context).maybePop(),
                   ),
                 ),
               ),
-              Expanded(
-                child: LayoutBuilder(
-                  builder: (context, constraints) {
-                    final roomSize = math.min(
-                      constraints.maxWidth,
-                      constraints.maxHeight,
-                    );
-                    return Center(
-                      child: SizedBox(
-                        width: roomSize,
-                        height: roomSize,
-                        child: Stack(
-                          fit: StackFit.expand,
-                          children: [
-                            GameWidget(
-                              game: _game,
-                              overlayBuilderMap: {
-                                'computer': (context, game) => ComputerScreen(
-                                  onLeave: () {
-                                    _game.overlays.remove('computer');
-                                    _game.resumeEngine();
-                                  },
-                                  onStart: () {
-                                    _game.overlays.remove('computer');
-                                    _game.overlays.add('lesson');
-                                  },
-                                ),
-                                'lesson': (context, game) => LessonScreen(
-                                  lesson: lesson1,
-                                  onBack: () {
-                                    _game.overlays.remove('lesson');
-                                    // TODO: Point this at the trail/lesson-list
-                                    // screen when it is added.
-                                    _game.overlays.add('computer');
-                                  },
-                                  onTakeTest: () {
-                                    // TODO: Open the Lesson 1 test screen.
-                                    debugPrint('TODO: Open the Lesson 1 test');
-                                  },
-                                ),
-                              },
-                            ),
-                            Positioned(
-                              right: 24,
-                              bottom: 90,
-                              child: ValueListenableBuilder<String?>(
-                                valueListenable: _game.nearZone,
-                                builder: (context, zone, child) {
-                                  if (zone == null) {
-                                    return const SizedBox.shrink();
-                                  }
-                                  final label = zone == 'computer_interact'
-                                      ? 'USE'
-                                      : 'EXIT';
-                                  return ElevatedButton(
-                                    onPressed: () => _game.interact(zone),
-                                    style: ElevatedButton.styleFrom(
-                                      backgroundColor: const Color(0xFFFFC933),
-                                      foregroundColor: const Color(0xFF150B34),
-                                      minimumSize: const Size(96, 48),
-                                      shape: const RoundedRectangleBorder(
-                                        borderRadius: BorderRadius.zero,
-                                      ),
-                                    ),
-                                    child: Text(
-                                      label,
-                                      style: const TextStyle(
-                                        fontWeight: FontWeight.bold,
-                                        letterSpacing: 1.5,
-                                      ),
-                                    ),
-                                  );
-                                },
-                              ),
-                            ),
-                            Positioned(
-                              bottom: 12,
-                              left: 12,
-                              child: _VirtualJoystick(
-                                onDirectionChanged: _game.setMovementDirection,
-                              ),
-                            ),
-                            const Positioned(
-                              bottom: 20,
-                              right: 16,
-                              child: _WASDHint(),
-                            ),
-                          ],
+            ),
+            Positioned(
+              top: 0,
+              right: 0,
+              child: SafeArea(
+                child: Padding(
+                  padding: const EdgeInsets.all(8),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      _RoomFloatingButton(
+                        tooltip: 'Swap body, hair, and back layers',
+                        icon: Icons.face_retouching_natural,
+                        onPressed: _game.toggleOutfit,
+                      ),
+                      const SizedBox(width: 8),
+                      _RoomFloatingButton(
+                        tooltip: 'Toggle collision debug (C)',
+                        icon: Icons.grid_on,
+                        onPressed: _game.toggleCollisionDebug,
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+            Positioned(
+              left: 0,
+              bottom: 0,
+              child: SafeArea(
+                child: Padding(
+                  padding: const EdgeInsets.all(12),
+                  child: _VirtualJoystick(
+                    onDirectionChanged: _game.setMovementDirection,
+                  ),
+                ),
+              ),
+            ),
+            Positioned(
+              right: 12,
+              bottom: 88,
+              child: SafeArea(
+                child: AnimatedBuilder(
+                  animation: Listenable.merge([_game.nearZone, _game.uiOpen]),
+                  builder: (context, child) {
+                    final zone = _game.nearZone.value;
+                    if (zone == null || _game.uiOpen.value) {
+                      return const SizedBox.shrink();
+                    }
+                    final label = zone == 'computer_interact' ? 'USE' : 'EXIT';
+                    return ElevatedButton(
+                      onPressed: () => _game.interact(zone),
+                      style: ElevatedButton.styleFrom(
+                        backgroundColor: const Color(0xFFFFC933),
+                        foregroundColor: const Color(0xFF150B34),
+                        minimumSize: const Size(96, 48),
+                        shape: const RoundedRectangleBorder(
+                          borderRadius: BorderRadius.zero,
+                        ),
+                      ),
+                      child: Text(
+                        label,
+                        style: const TextStyle(
+                          fontWeight: FontWeight.bold,
+                          letterSpacing: 1.5,
                         ),
                       ),
                     );
                   },
                 ),
               ),
-            ],
-          ),
+            ),
+            if (showKeyboardHint)
+              const Positioned(bottom: 12, right: 12, child: _WASDHint()),
+          ],
         ),
       ),
     );
@@ -259,6 +343,7 @@ class _RoomScreenState extends State<RoomScreen> {
     }
 
     if (event.logicalKey == LogicalKeyboardKey.keyE && event is KeyDownEvent) {
+      if (_game.uiOpen.value) return KeyEventResult.handled;
       final zone = _game.nearZone.value;
       if (zone != null) {
         _game.interact(zone);
@@ -397,6 +482,40 @@ class _VirtualJoystickState extends State<_VirtualJoystick> {
   }
 }
 
+class _RoomFloatingButton extends StatelessWidget {
+  const _RoomFloatingButton({
+    required this.tooltip,
+    required this.icon,
+    required this.onPressed,
+  });
+
+  final String tooltip;
+  final IconData icon;
+  final VoidCallback onPressed;
+
+  @override
+  Widget build(BuildContext context) {
+    return Tooltip(
+      message: tooltip,
+      child: Material(
+        color: const Color(0xCC0D0620),
+        child: InkWell(
+          onTap: onPressed,
+          child: Container(
+            width: 44,
+            height: 44,
+            alignment: Alignment.center,
+            decoration: BoxDecoration(
+              border: Border.all(color: const Color(0xFF8F6BFF), width: 1),
+            ),
+            child: Icon(icon, size: 22, color: Colors.white),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
 class _WASDHint extends StatelessWidget {
   const _WASDHint();
 
@@ -478,6 +597,14 @@ class RoomGame extends FlameGame with HasCollisionDetection {
   final PlayerOutfit initialOutfit;
   final VoidCallback? onExitTown;
   final ValueNotifier<String?> nearZone = ValueNotifier<String?>(null);
+  final ValueNotifier<bool> uiOpen = ValueNotifier<bool>(false);
+  final ValueNotifier<int> currentLesson = ValueNotifier<int>(1);
+  final ValueNotifier<Set<int>> completedLessons = ValueNotifier<Set<int>>(
+    <int>{},
+  );
+  final ValueNotifier<Map<int, int>> lessonTestScores =
+      ValueNotifier<Map<int, int>>(<int, int>{});
+  final Set<String> _activeUiOverlays = <String>{};
   final Vector2 _movementDirection = Vector2.zero();
   final Images _spriteImages = Images(prefix: 'assets/sprites/');
   List<Rect> _collisionBounds = const [];
@@ -496,6 +623,29 @@ class RoomGame extends FlameGame with HasCollisionDetection {
   Vector2 get movementDirection => _movementDirection.clone();
 
   List<Rect> get collisionBounds => List.unmodifiable(_collisionBounds);
+
+  bool get canExit => completedLessons.value.length >= kLessonsRequiredToExit;
+
+  void showOverlay(String name) {
+    overlays.add(name);
+    _activeUiOverlays.add(name);
+    uiOpen.value = _activeUiOverlays.isNotEmpty;
+  }
+
+  void hideOverlay(String name) {
+    overlays.remove(name);
+    _activeUiOverlays.remove(name);
+    uiOpen.value = _activeUiOverlays.isNotEmpty;
+  }
+
+  void completeLessonTest({required int lessonNumber, required int score}) {
+    final wasAlreadyComplete = canExit;
+    lessonTestScores.value = {...lessonTestScores.value, lessonNumber: score};
+    completedLessons.value = {...completedLessons.value, lessonNumber};
+
+    hideOverlay('test');
+    showOverlay(!wasAlreadyComplete && canExit ? 'computer' : 'trail');
+  }
 
   void setMovementDirection(Vector2 direction) {
     if (direction.length2 == 0) {
@@ -516,15 +666,22 @@ class RoomGame extends FlameGame with HasCollisionDetection {
   }
 
   void interact(String zone) {
+    if (uiOpen.value) return;
+
     if (zone == 'computer_interact') {
       pauseEngine();
-      overlays.add('computer');
+      showOverlay('computer');
     } else if (zone == 'exit') {
-      if (onExitTown != null) {
-        onExitTown!();
+      if (canExit) {
+        if (onExitTown != null) {
+          onExitTown!();
+        } else {
+          nearZone.value = null;
+          resumeEngine();
+        }
       } else {
-        nearZone.value = null;
-        resumeEngine();
+        pauseEngine();
+        showOverlay('exitBlocked');
       }
     }
   }
@@ -699,9 +856,10 @@ class RoomGame extends FlameGame with HasCollisionDetection {
     }
     camera.viewfinder
       ..position = _mapSize / 2
-      ..zoom =
-          math.min(_viewportSize.x / _mapSize.x, _viewportSize.y / _mapSize.y) *
-          0.9;
+      ..zoom = math.min(
+        _viewportSize.x / _mapSize.x,
+        _viewportSize.y / _mapSize.y,
+      );
   }
 }
 
@@ -752,18 +910,21 @@ class Player extends PositionComponent with CollisionCallbacks {
     _backSprite = SpriteAnimationComponent(
       animation: _animation(_sheets.back, 0, walking: false),
       size: Vector2.all(_tileSize),
+      paint: Paint()..filterQuality = FilterQuality.none,
       priority: 0,
       playing: false,
     );
     _bodySprite = SpriteAnimationComponent(
       animation: _animation(_sheets.body, 0, walking: false),
       size: Vector2.all(_tileSize),
+      paint: Paint()..filterQuality = FilterQuality.none,
       priority: 1,
       playing: false,
     );
     _hairSprite = SpriteAnimationComponent(
       animation: _animation(_sheets.hair, 0, walking: false),
       size: Vector2.all(_tileSize),
+      paint: Paint()..filterQuality = FilterQuality.none,
       priority: 2,
       playing: false,
     );
