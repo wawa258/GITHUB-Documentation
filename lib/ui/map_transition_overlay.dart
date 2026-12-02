@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:flutter/foundation.dart' show ValueListenable;
 import 'package:flutter/material.dart';
 import 'package:video_player/video_player.dart';
 
@@ -9,6 +10,8 @@ class MapTransitionOverlay extends StatefulWidget {
     required this.nextMapName,
     required this.onVideoFinished,
     required this.onTransitionFinished,
+    this.pauseMenuOpen,
+    this.pauseMenuReady,
     super.key,
   });
 
@@ -16,6 +19,8 @@ class MapTransitionOverlay extends StatefulWidget {
   final String nextMapName;
   final Future<void> Function() onVideoFinished;
   final VoidCallback onTransitionFinished;
+  final ValueListenable<bool>? pauseMenuOpen;
+  final ValueNotifier<bool>? pauseMenuReady;
 
   @override
   State<MapTransitionOverlay> createState() => _MapTransitionOverlayState();
@@ -37,10 +42,12 @@ class _MapTransitionOverlayState extends State<MapTransitionOverlay>
   @override
   void initState() {
     super.initState();
+    widget.pauseMenuReady?.value = false;
     _blackController = AnimationController(
       vsync: this,
       duration: const Duration(milliseconds: 350),
     );
+    widget.pauseMenuOpen?.addListener(_handlePauseMenuChanged);
     final controller = VideoPlayerController.asset(widget.videoPath);
     _videoController = controller;
     controller.addListener(_handleVideoChanged);
@@ -49,7 +56,18 @@ class _MapTransitionOverlayState extends State<MapTransitionOverlay>
   }
 
   @override
+  void didUpdateWidget(covariant MapTransitionOverlay oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.pauseMenuOpen != widget.pauseMenuOpen) {
+      oldWidget.pauseMenuOpen?.removeListener(_handlePauseMenuChanged);
+      widget.pauseMenuOpen?.addListener(_handlePauseMenuChanged);
+      _handlePauseMenuChanged();
+    }
+  }
+
+  @override
   void dispose() {
+    widget.pauseMenuOpen?.removeListener(_handlePauseMenuChanged);
     final controller = _videoController;
     if (controller != null) {
       controller.removeListener(_handleVideoChanged);
@@ -66,7 +84,10 @@ class _MapTransitionOverlayState extends State<MapTransitionOverlay>
       await controller.setLooping(false);
       if (!mounted || _completionStarted) return;
       setState(() => _videoReady = true);
-      if (_blackReached) unawaited(_startVideo());
+      if (_blackReached) {
+        widget.pauseMenuReady?.value = true;
+        unawaited(_startVideo());
+      }
     } catch (error, stackTrace) {
       _reportVideoFailure(error, stackTrace);
       _videoUnavailable = true;
@@ -86,17 +107,26 @@ class _MapTransitionOverlayState extends State<MapTransitionOverlay>
     if (_videoUnavailable || _videoFinishedPending) {
       _requestTransition();
     } else if (_videoReady) {
+      widget.pauseMenuReady?.value = true;
       unawaited(_startVideo());
     }
   }
 
   Future<void> _startVideo() async {
-    if (_videoStarting || _completionStarted || !_videoReady) return;
+    if (_videoStarting ||
+        _completionStarted ||
+        !_videoReady ||
+        (widget.pauseMenuOpen?.value ?? false)) {
+      return;
+    }
     final controller = _videoController;
     if (controller == null) return;
     _videoStarting = true;
     try {
       await controller.play();
+      if (widget.pauseMenuOpen?.value ?? false) {
+        await _pauseVideo(controller);
+      }
     } catch (error, stackTrace) {
       _reportVideoFailure(error, stackTrace);
       _videoUnavailable = true;
@@ -106,7 +136,31 @@ class _MapTransitionOverlayState extends State<MapTransitionOverlay>
 
   void _handleVideoChanged() {
     if (_videoController?.value.isCompleted ?? false) {
+      if (widget.pauseMenuOpen?.value ?? false) {
+        _videoFinishedPending = true;
+      } else {
+        _requestTransition();
+      }
+    }
+  }
+
+  void _handlePauseMenuChanged() {
+    final controller = _videoController;
+    if (controller == null || !_videoReady || _completionStarted) return;
+    if (widget.pauseMenuOpen?.value ?? false) {
+      unawaited(_pauseVideo(controller));
+    } else if (_videoFinishedPending) {
       _requestTransition();
+    } else if (_blackReached) {
+      unawaited(_startVideo());
+    }
+  }
+
+  Future<void> _pauseVideo(VideoPlayerController controller) async {
+    try {
+      await controller.pause();
+    } catch (error, stackTrace) {
+      _reportVideoFailure(error, stackTrace);
     }
   }
 
@@ -122,6 +176,7 @@ class _MapTransitionOverlayState extends State<MapTransitionOverlay>
   Future<void> _completeTransition() async {
     if (_completionStarted) return;
     _completionStarted = true;
+    widget.pauseMenuReady?.value = false;
     if (mounted) setState(() {});
     await _disposeVideoController(waitForDispose: _videoInitialized);
     if (!mounted) return;
@@ -215,7 +270,7 @@ class _MapTransitionOverlayState extends State<MapTransitionOverlay>
         if (_blackReached && !_completionStarted)
           Positioned(
             top: 0,
-            right: 0,
+            left: 0,
             child: SafeArea(
               child: Padding(
                 padding: const EdgeInsets.all(12),

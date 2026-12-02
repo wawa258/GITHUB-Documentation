@@ -5,6 +5,8 @@ import 'package:path/path.dart' as p;
 import 'package:sqflite/sqflite.dart' as sqflite;
 import 'package:sqflite_common_ffi_web/sqflite_ffi_web.dart';
 
+import '../models/game_flow_progress.dart';
+import '../models/l1_t1_progress.dart';
 import 'game_progress_service.dart';
 
 class OfflineGameProgressStore implements GameProgressStore {
@@ -17,6 +19,8 @@ class OfflineGameProgressStore implements GameProgressStore {
   static const guestUserId = '__guest__';
   static const _databaseName = 'codenect_game_progress.db';
   static const _tableName = 'game_progress';
+  static const _taskTableName = 'task_progress';
+  static const _gameFlowTableName = 'game_flow_progress';
 
   static final OfflineGameProgressStore instance = OfflineGameProgressStore();
 
@@ -48,12 +52,11 @@ class OfflineGameProgressStore implements GameProgressStore {
         (kIsWeb
             ? _databaseName
             : p.join(await sqflite.getDatabasesPath(), _databaseName));
-    final factory =
-        _databaseFactoryOverride ?? sqflite.databaseFactory;
+    final factory = _databaseFactoryOverride ?? sqflite.databaseFactory;
     return factory.openDatabase(
       path,
       options: sqflite.OpenDatabaseOptions(
-        version: 1,
+        version: 4,
         onCreate: (database, version) async {
           await database.execute('''
             CREATE TABLE $_tableName (
@@ -65,10 +68,62 @@ class OfflineGameProgressStore implements GameProgressStore {
               updated_at TEXT NOT NULL
             )
           ''');
+          await _createTaskProgressTable(database);
+          await _createGameFlowTable(database);
+        },
+        onUpgrade: (database, oldVersion, newVersion) async {
+          if (oldVersion < 2) {
+            await _createTaskProgressTable(database);
+          }
+          if (oldVersion < 3) {
+            await _createGameFlowTable(database);
+          }
+          if (oldVersion >= 3 && oldVersion < 4) {
+            await database.execute(
+              'ALTER TABLE $_gameFlowTableName ADD COLUMN '
+              'intro_dialogue_seen INTEGER NOT NULL DEFAULT 1',
+            );
+            await database.execute(
+              'ALTER TABLE $_gameFlowTableName ADD COLUMN '
+              'tutorial_choice_made INTEGER NOT NULL DEFAULT 1',
+            );
+            await database.execute(
+              'ALTER TABLE $_gameFlowTableName ADD COLUMN '
+              'tutorial_skipped INTEGER NOT NULL DEFAULT 0',
+            );
+          }
         },
       ),
     );
   }
+
+  static Future<void> _createTaskProgressTable(
+    sqflite.DatabaseExecutor database,
+  ) => database.execute('''
+    CREATE TABLE $_taskTableName (
+      user_id TEXT PRIMARY KEY NOT NULL,
+      completed INTEGER NOT NULL,
+      intro_seen INTEGER NOT NULL,
+      score INTEGER NOT NULL,
+      attempts INTEGER NOT NULL,
+      updated_at TEXT NOT NULL
+    )
+  ''');
+
+  static Future<void> _createGameFlowTable(
+    sqflite.DatabaseExecutor database,
+  ) => database.execute('''
+    CREATE TABLE $_gameFlowTableName (
+      user_id TEXT PRIMARY KEY NOT NULL,
+      tutorial_completed INTEGER NOT NULL,
+      bus_video_seen INTEGER NOT NULL,
+      intro_dialogue_seen INTEGER NOT NULL DEFAULT 0,
+      tutorial_choice_made INTEGER NOT NULL DEFAULT 0,
+      tutorial_skipped INTEGER NOT NULL DEFAULT 0,
+      last_map_name TEXT,
+      updated_at TEXT NOT NULL
+    )
+  ''');
 
   @override
   Future<GameProgress> load(String userId) async {
@@ -102,11 +157,136 @@ class OfflineGameProgressStore implements GameProgressStore {
   Future<void> clear(String userId) async {
     _validateUserId(userId);
     final database = await _database;
-    await database.delete(
-      _tableName,
+    await database.transaction((transaction) async {
+      await transaction.delete(
+        _tableName,
+        where: 'user_id = ?',
+        whereArgs: [userId],
+      );
+      await transaction.delete(
+        _taskTableName,
+        where: 'user_id = ?',
+        whereArgs: [userId],
+      );
+      await transaction.delete(
+        _gameFlowTableName,
+        where: 'user_id = ?',
+        whereArgs: [userId],
+      );
+    });
+  }
+
+  Future<L1T1Progress> loadL1T1(String userId) async {
+    _validateUserId(userId);
+    final database = await _database;
+    final rows = await database.query(
+      _taskTableName,
       where: 'user_id = ?',
       whereArgs: [userId],
+      limit: 1,
     );
+    if (rows.isEmpty) return L1T1Progress.initial;
+    final row = rows.first;
+    final completed = row['completed'];
+    final introSeen = row['intro_seen'];
+    final score = row['score'];
+    final attempts = row['attempts'];
+    if (completed is! int ||
+        introSeen is! int ||
+        score is! int ||
+        attempts is! int ||
+        (completed != 0 && completed != 1) ||
+        (introSeen != 0 && introSeen != 1) ||
+        score < 0 ||
+        attempts < 0) {
+      throw const FormatException('Stored L1-T1 progress is invalid.');
+    }
+    return L1T1Progress(
+      completed: completed == 1,
+      introSeen: introSeen == 1,
+      score: score,
+      attempts: attempts,
+    );
+  }
+
+  Future<void> saveL1T1(String userId, L1T1Progress progress) async {
+    _validateUserId(userId);
+    final database = await _database;
+    await database.insert(_taskTableName, {
+      'user_id': userId,
+      'completed': progress.completed ? 1 : 0,
+      'intro_seen': progress.introSeen ? 1 : 0,
+      'score': progress.score,
+      'attempts': progress.attempts,
+      'updated_at': DateTime.now().toUtc().toIso8601String(),
+    }, conflictAlgorithm: sqflite.ConflictAlgorithm.replace);
+  }
+
+  Future<GameFlowProgress> loadGameFlowProgress(String userId) async {
+    _validateUserId(userId);
+    final database = await _database;
+    final rows = await database.query(
+      _gameFlowTableName,
+      where: 'user_id = ?',
+      whereArgs: [userId],
+      limit: 1,
+    );
+    if (rows.isEmpty) return GameFlowProgress.initial;
+
+    final row = rows.first;
+    final tutorialCompleted = row['tutorial_completed'];
+    final busVideoSeen = row['bus_video_seen'];
+    final introDialogueSeen = row['intro_dialogue_seen'];
+    final tutorialChoiceMade = row['tutorial_choice_made'];
+    final tutorialSkipped = row['tutorial_skipped'];
+    final lastMapName = row['last_map_name'];
+    if (tutorialCompleted is! int ||
+        busVideoSeen is! int ||
+        introDialogueSeen is! int ||
+        tutorialChoiceMade is! int ||
+        tutorialSkipped is! int ||
+        (tutorialCompleted != 0 && tutorialCompleted != 1) ||
+        (busVideoSeen != 0 && busVideoSeen != 1) ||
+        (introDialogueSeen != 0 && introDialogueSeen != 1) ||
+        (tutorialChoiceMade != 0 && tutorialChoiceMade != 1) ||
+        (tutorialSkipped != 0 && tutorialSkipped != 1) ||
+        (lastMapName != null &&
+            (lastMapName is! String || lastMapName.trim().isEmpty))) {
+      throw const FormatException('Stored game-flow progress is invalid.');
+    }
+    return GameFlowProgress(
+      tutorialCompleted: tutorialCompleted == 1,
+      busVideoSeen: busVideoSeen == 1,
+      introDialogueSeen: introDialogueSeen == 1,
+      tutorialChoiceMade: tutorialChoiceMade == 1,
+      tutorialSkipped: tutorialSkipped == 1,
+      lastMapName: lastMapName as String?,
+    );
+  }
+
+  Future<void> saveGameFlowProgress(
+    String userId,
+    GameFlowProgress progress,
+  ) async {
+    _validateUserId(userId);
+    if (progress.lastMapName != null && progress.lastMapName!.trim().isEmpty) {
+      throw ArgumentError.value(
+        progress.lastMapName,
+        'lastMapName',
+        'Must be null or a non-empty map name.',
+      );
+    }
+    final database = await _database;
+    await database.insert(_gameFlowTableName, {
+      'user_id': userId,
+      'tutorial_completed': progress.tutorialCompleted ? 1 : 0,
+      'bus_video_seen': progress.busVideoSeen ? 1 : 0,
+      'intro_dialogue_seen': progress.introDialogueSeen ? 1 : 0,
+      'tutorial_choice_made': progress.tutorialChoiceMade ? 1 : 0,
+      'tutorial_skipped': progress.tutorialSkipped ? 1 : 0,
+      'last_map_name': progress.lastMapName,
+      'updated_at': DateTime.now().toUtc().toIso8601String(),
+    }, conflictAlgorithm: sqflite.ConflictAlgorithm.replace);
   }
 
   Future<void> close() async {
@@ -148,18 +328,14 @@ class OfflineGameProgressStore implements GameProgressStore {
     GameProgress progress,
   ) async {
     final data = progress.toMap();
-    await executor.insert(
-      _tableName,
-      {
-        'user_id': userId,
-        'level': data['level'],
-        'experience': data['experience'],
-        'points': data['points'],
-        'completed_quest_ids': jsonEncode(data['completedQuestIds']),
-        'updated_at': DateTime.now().toUtc().toIso8601String(),
-      },
-      conflictAlgorithm: sqflite.ConflictAlgorithm.replace,
-    );
+    await executor.insert(_tableName, {
+      'user_id': userId,
+      'level': data['level'],
+      'experience': data['experience'],
+      'points': data['points'],
+      'completed_quest_ids': jsonEncode(data['completedQuestIds']),
+      'updated_at': DateTime.now().toUtc().toIso8601String(),
+    }, conflictAlgorithm: sqflite.ConflictAlgorithm.replace);
   }
 
   void _validateUserId(String userId) {

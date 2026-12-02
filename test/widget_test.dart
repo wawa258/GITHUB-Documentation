@@ -8,6 +8,8 @@ import 'package:codenect_project/services/game_progress_service.dart';
 import 'package:codenect_project/sign_up_page.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:sqflite/sqflite.dart' as sqflite;
+import 'package:sqflite_common_ffi/sqflite_ffi.dart' as ffi;
 
 Widget authAppWithRoutes() => MaterialApp(
   home: const LoginPage(),
@@ -48,6 +50,11 @@ class _MemoryProgressStore implements GameProgressStore {
 }
 
 void main() {
+  setUpAll(() {
+    ffi.sqfliteFfiInit();
+    sqflite.databaseFactory = ffi.databaseFactoryFfi;
+  });
+
   testWidgets(
     'loading screen renders the Codenect SVG with progress feedback',
     (tester) async {

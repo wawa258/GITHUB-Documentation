@@ -183,7 +183,13 @@ class _LobbyScreenState extends State<LobbyScreen> {
   void _openGame() {
     Navigator.of(context).push(
       MaterialPageRoute(
-        builder: (_) => RoomScreen(playerName: widget.player.name),
+        builder: (_) => RoomScreen(
+          playerName: widget.player.name,
+          initialOutfit: widget.player.male
+              ? PlayerOutfit.male
+              : PlayerOutfit.female,
+          userId: widget.userId,
+        ),
       ),
     );
   }

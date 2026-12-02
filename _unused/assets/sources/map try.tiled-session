@@ -1,0 +1,154 @@
+{
+    "activeFile": "",
+    "expandedProjectPaths": [
+        "codenect/assets/images",
+        "codenect",
+        ".",
+        "codenect/assets/images/maps",
+        "codenect/assets"
+    ],
+    "file.lastUsedOpenFilter": "All Files (*)",
+    "fileStates": {
+        "0-.tsx": {
+            "scaleInDock": 1,
+            "scaleInEditor": 1
+        },
+        "Building.tsx": {
+            "scaleInDock": 0.33,
+            "scaleInEditor": 1
+        },
+        "Claire.tsx": {
+            "scaleInDock": 1,
+            "scaleInEditor": 1
+        },
+        "Clerigo.tsx": {
+            "scaleInDock": 1,
+            "scaleInEditor": 1
+        },
+        "MAIN PLAYER.tsx": {
+            "scaleInDock": 1,
+            "scaleInEditor": 1
+        },
+        "Male 02-4.tsx": {
+            "scaleInDock": 1,
+            "scaleInEditor": 1
+        },
+        "Soldier 01-1.tsx": {
+            "scaleInDock": 1,
+            "scaleInEditor": 1
+        },
+        "Tiles.tsx": {
+            "scaleInDock": 1,
+            "scaleInEditor": 1
+        },
+        "Tree-Sheet.tsx": {
+            "scaleInDock": 1,
+            "scaleInEditor": 1
+        },
+        "[A]Water6_pipo.tsx": {
+            "scaleInDock": 1,
+            "scaleInEditor": 1
+        },
+        "[Base]BaseChip_pipo.tsx": {
+            "scaleInDock": 1,
+            "scaleInEditor": 1
+        },
+        "codenect/assets/images/maps/0-ufeff_tiles.tsx": {
+            "scaleInDock": 1,
+            "scaleInEditor": 1
+        },
+        "codenect/assets/images/maps/0-ufeff_tiles_v2.tsx": {
+            "scaleInDock": 1.5,
+            "scaleInEditor": 1
+        },
+        "codenect/assets/images/maps/Free Modern Pack ( Dev Essentials ).tsx": {
+            "scaleInDock": 1,
+            "scaleInEditor": 1
+        },
+        "codenect/assets/images/maps/Male 01-1.tsx": {
+            "scaleInDock": 1,
+            "scaleInEditor": 1
+        },
+        "codenect/assets/images/maps/Male 02-2.tsx": {
+            "scaleInDock": 1,
+            "scaleInEditor": 1
+        },
+        "codenect/assets/images/maps/Male 04-1.tsx": {
+            "scaleInDock": 1,
+            "scaleInEditor": 1
+        },
+        "codenect/assets/images/maps/Soldier 01-1.tsx": {
+            "scaleInDock": 1
+        },
+        "codenect/assets/images/maps/[A]Water6_pipo.tsx": {
+            "scaleInDock": 1
+        },
+        "codenect/assets/images/maps/[Base]BaseChip_pipo.tsx": {
+            "scaleInDock": 1,
+            "scaleInEditor": 1
+        },
+        "codenect/assets/images/maps/map1.tmx": {
+            "scale": 0.75,
+            "selectedLayer": -1,
+            "viewCenter": {
+                "x": 466,
+                "y": 285.99999999999994
+            }
+        },
+        "codenect/assets/images/maps/samplemap.tsx": {
+            "scaleInDock": 1,
+            "scaleInEditor": 0.75
+        },
+        "first map.tmx": {
+            "scale": 0.75,
+            "selectedLayer": 0,
+            "viewCenter": {
+                "x": 643.3333333333334,
+                "y": 195.33333333333326
+            }
+        },
+        "map1.tmx": {
+            "scale": 0.6719270833333333,
+            "selectedLayer": 0,
+            "viewCenter": {
+                "x": 480.70692194403534,
+                "y": 320.71932408340444
+            }
+        }
+    },
+    "frame.defaultDuration": 100,
+    "last.imagePath": "C:/Users/gonza/Desktop/CODENECT PROJECT/Pipoya RPG Tileset 32x32/Pipoya RPG Tileset 32x32",
+    "map.height": 25,
+    "map.lastUsedFormat": "tmx",
+    "map.width": 40,
+    "openFiles": [
+        "codenect/assets/images/maps/Free Modern Pack ( Dev Essentials ).tsx",
+        "codenect/assets/images/maps/[Base]BaseChip_pipo.tsx",
+        "codenect/assets/images/maps/0-ufeff_tiles_v2.tsx",
+        "codenect/assets/images/maps/0-ufeff_tiles.tsx",
+        "Building.tsx",
+        "Tiles.tsx",
+        "Tree-Sheet.tsx",
+        "Claire.tsx",
+        "Clerigo.tsx",
+        "MAIN PLAYER.tsx",
+        "Male 02-4.tsx",
+        "[Base]BaseChip_pipo.tsx"
+    ],
+    "project": "map try.tiled-project",
+    "recentFiles": [
+        "codenect/assets/images/maps/Free Modern Pack ( Dev Essentials ).tsx",
+        "codenect/assets/images/maps/[Base]BaseChip_pipo.tsx",
+        "codenect/assets/images/maps/0-ufeff_tiles_v2.tsx",
+        "codenect/assets/images/maps/0-ufeff_tiles.tsx",
+        "Building.tsx",
+        "Tiles.tsx",
+        "Tree-Sheet.tsx",
+        "Claire.tsx",
+        "Clerigo.tsx",
+        "MAIN PLAYER.tsx",
+        "Male 02-4.tsx",
+        "[Base]BaseChip_pipo.tsx"
+    ],
+    "tileset.lastUsedFormat": "tsx"
+}

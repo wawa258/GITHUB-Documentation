@@ -7,10 +7,12 @@ class ComputerScreen extends StatelessWidget {
   const ComputerScreen({
     super.key,
     required this.onStart,
+    required this.onSkip,
     required this.onLeave,
   });
 
   final VoidCallback onStart;
+  final VoidCallback onSkip;
   final VoidCallback onLeave;
 
   @override
@@ -68,7 +70,7 @@ class ComputerScreen extends StatelessWidget {
                                 child: Row(
                                   children: [
                                     Expanded(
-                                      flex: 35,
+                                      flex: 40,
                                       child: PixelYellowButton(
                                         label: 'START TUTORIAL',
                                         onPressed: onStart,
@@ -76,7 +78,15 @@ class ComputerScreen extends StatelessWidget {
                                     ),
                                     const SizedBox(width: 12),
                                     Expanded(
-                                      flex: 12,
+                                      flex: 24,
+                                      child: RetroOutlinedButton(
+                                        label: 'Skip tutorial',
+                                        onPressed: onSkip,
+                                      ),
+                                    ),
+                                    const SizedBox(width: 12),
+                                    Expanded(
+                                      flex: 36,
                                       child: RetroOutlinedButton(
                                         label: 'Leave computer',
                                         onPressed: onLeave,

@@ -1,0 +1,84 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<map version="1.10" tiledversion="1.12.2" orientation="orthogonal" renderorder="right-down" width="10" height="10" tilewidth="32" tileheight="32" infinite="0" nextlayerid="10" nextobjectid="33">
+ <tileset firstgid="1" source="[Base]BaseChip_pipo.tsx"/>
+ <tileset firstgid="1065" source="tilesets/Female 06-2.tsx"/>
+ <tileset firstgid="1077" source="../../../OfficeComputer_Carpet_pipo_style.tsx"/>
+ <layer id="1" name="wall, floor" width="10" height="10">
+  <data encoding="csv">
+675,675,675,675,675,675,675,675,675,675,
+513,514,514,514,514,514,514,514,514,515,
+521,522,522,522,522,522,522,522,522,523,
+727,727,727,727,727,727,727,727,727,727,
+727,727,727,727,727,727,727,727,727,727,
+727,727,727,727,727,727,727,727,727,727,
+727,727,727,727,727,727,727,727,727,727,
+727,727,727,727,727,727,727,727,727,727,
+727,727,727,727,727,727,727,727,727,727,
+727,727,727,727,727,727,727,727,727,727
+</data>
+ </layer>
+ <layer id="2" name="Tile Layer 2" width="10" height="10">
+  <data encoding="csv">
+0,0,0,0,0,0,0,0,0,0,
+0,697,596,697,0,0,697,596,697,0,
+0,705,604,705,0,0,705,604,705,0,
+0,0,0,1197,1198,1199,1200,0,0,0,
+0,0,0,1205,1206,1207,1208,0,0,0,
+0,0,0,1213,1214,1215,1216,0,0,0,
+0,0,0,0,0,0,0,0,0,0,
+0,0,0,0,0,0,0,0,0,0,
+0,0,0,0,0,0,0,0,0,0,
+0,0,0,0,1221,1223,0,0,0,0
+</data>
+ </layer>
+ <layer id="5" name="Tile Layer 4" width="10" height="10">
+  <data encoding="csv">
+0,0,0,0,0,0,0,0,0,0,
+0,0,0,0,0,0,0,0,0,0,
+1077,1114,0,0,0,0,0,0,0,1115,
+1085,1122,0,0,0,0,1124,0,0,1123,
+0,0,0,0,0,0,0,0,0,0,
+0,0,0,0,0,0,0,0,0,0,
+0,0,0,0,0,0,0,0,0,0,
+0,0,0,0,0,0,0,0,0,0,
+1125,0,0,0,0,0,0,0,0,1126,
+1133,0,0,0,0,0,0,0,0,1134
+</data>
+ </layer>
+ <layer id="4" name="PC" width="10" height="10">
+  <data encoding="csv">
+0,0,0,0,0,0,0,0,0,0,
+0,0,0,0,0,0,0,0,0,0,
+0,0,0,0,1083,1084,0,0,0,0,
+0,0,0,0,1091,1092,0,0,0,0,
+0,0,0,0,0,0,0,0,0,0,
+0,0,0,0,0,0,0,0,0,0,
+0,0,0,0,0,0,0,0,0,0,
+0,0,0,0,0,0,0,0,0,0,
+0,0,0,0,0,0,0,0,0,0,
+0,0,0,0,0,0,0,0,0,0
+</data>
+ </layer>
+ <objectgroup id="3" name="girl">
+  <object id="30" gid="1068" x="174" y="180.667" width="32" height="32"/>
+ </objectgroup>
+ <objectgroup id="9" name="player">
+  <object id="31" name="spawn_point" x="161.167" y="285">
+   <point/>
+  </object>
+ </objectgroup>
+ <objectgroup id="6" name="collision">
+  <object id="20" x="7" y="93" width="50" height="31.5"/>
+  <object id="21" x="57" y="79.5" width="234.5" height="15"/>
+  <object id="22" x="132.182" y="94.9091" width="55.4545" height="28.9091"/>
+  <object id="23" x="198.364" y="103.818" width="19.8182" height="20.1818"/>
+  <object id="24" x="291.455" y="94.5455" width="28.3636" height="30.7273"/>
+  <object id="25" x="296.727" y="300.364" width="15.6364" height="15.8182"/>
+  <object id="26" x="8" y="300" width="17.2727" height="17.2727"/>
+ </objectgroup>
+ <objectgroup id="7" name="interactions">
+  <object id="27" name="INTERACT_NPC" x="171" y="155.667" width="44.3333" height="38.3333"/>
+  <object id="28" name="PC T1L1" x="132" y="123.667" width="55.6667" height="9.66667"/>
+  <object id="29" name="exit_room1" x="130.833" y="312.333" width="59" height="16.6667"/>
+ </objectgroup>
+</map>

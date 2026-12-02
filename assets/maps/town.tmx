@@ -1,11 +1,12 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<map version="1.10" tiledversion="1.12.2" orientation="orthogonal" renderorder="right-down" width="50" height="50" tilewidth="32" tileheight="32" infinite="0" nextlayerid="13" nextobjectid="353">
- <tileset firstgid="1" source="../../MAP1/[Base]BaseChip_pipo.tsx"/>
- <tileset firstgid="1065" source="../../town_tileset.tsx"/>
- <tileset firstgid="1257" source="../../town_tileset (1).tsx"/>
- <tileset firstgid="1449" source="../../Male 01-2.tsx"/>
- <tileset firstgid="1461" source="town_extras_tileset.tsx"/>
- <tileset firstgid="1605" source="../../MAP1/Tiles.tsx"/>
+<map version="1.10" tiledversion="1.12.2" orientation="orthogonal" renderorder="right-down" width="50" height="50" tilewidth="32" tileheight="32" infinite="0" nextlayerid="14" nextobjectid="361">
+ <tileset firstgid="1" source="tilesets/base_chip.tsx"/>
+ <tileset firstgid="1065" source="tilesets/town_tileset.tsx"/>
+ <tileset firstgid="1257" source="tilesets/town_tileset_1.tsx"/>
+ <tileset firstgid="1449" source="tilesets/male_01-2.tsx"/>
+ <tileset firstgid="1461" source="tilesets/town_extras.tsx"/>
+ <tileset firstgid="1605" source="tilesets/metro_tiles.tsx"/>
+ <tileset firstgid="1713" source="tilesets/task_room_office.tsx"/>
  <layer id="9" name="Tile Layer 9" width="50" height="50">
   <data encoding="csv">
 0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,
@@ -34,7 +35,7 @@
 0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,
 0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,
 0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,
-0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,
+0,1863,1864,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,
 0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,
 0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,
 0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,
@@ -836,6 +837,16 @@
   <object id="352" name="player_spawn" x="340.5" y="387.25">
    <point/>
   </object>
+ </objectgroup>
+ <objectgroup id="13" name="doors">
+  <object id="353" name="door_1" x="481.75" y="896" width="30" height="6.25"/>
+  <object id="354" name="door_2" x="481" y="1151.25" width="29.75" height="5"/>
+  <object id="355" name="door_3" x="640.25" y="1407.75" width="31.5" height="6"/>
+  <object id="356" name="door_4" x="896.727" y="1404" width="30.7273" height="7.45455"/>
+  <object id="357" name="player_door" x="1088.13" y="895" width="31.25" height="5.125"/>
+  <object id="358" name="clinic_door" x="1340.63" y="829.625" width="38.5" height="6.875"/>
+  <object id="359" name="school_door" x="1147.82" y="222.727" width="40.5455" height="6.72727"/>
+  <object id="360" name="library_door" x="993.091" y="383.455" width="29.6364" height="6.18182"/>
  </objectgroup>
  <layer id="5" name="house" width="50" height="50">
   <data encoding="csv">

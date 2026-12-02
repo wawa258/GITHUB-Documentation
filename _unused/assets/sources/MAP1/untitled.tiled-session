@@ -1,0 +1,307 @@
+{
+    "activeFile": "C:/Users/gonza/Desktop/CODENECT PROJECT/codenect_project/assets/maps/town.tmx",
+    "expandedProjectPaths": [
+        "."
+    ],
+    "fileStates": {
+        "": {
+            "scaleInDock": 1
+        },
+        "0-ufeff_tiles_v2.tsx": {
+            "scaleInDock": 1,
+            "scaleInEditor": 1
+        },
+        "Building.tsx": {
+            "scaleInDock": 1,
+            "scaleInEditor": 1
+        },
+        "C:/Users/gonza/Desktop/CODENECT PROJECT/CodeNect_Larger_Furniture_Atlas.tsx": {
+            "scaleInDock": 1,
+            "scaleInEditor": 1
+        },
+        "C:/Users/gonza/Desktop/CODENECT PROJECT/CodeNect_Small_Pokemon_Furniture_Sprites.tsx": {
+            "scaleInDock": 2,
+            "scaleInEditor": 1
+        },
+        "C:/Users/gonza/Desktop/CODENECT PROJECT/CodeNect_Tiled_32px_Furniture_Atlas.tsx": {
+            "scaleInDock": 1,
+            "scaleInEditor": 1
+        },
+        "C:/Users/gonza/Desktop/CODENECT PROJECT/Male 01-2.tsx": {
+            "scaleInDock": 2,
+            "scaleInEditor": 1
+        },
+        "C:/Users/gonza/Desktop/CODENECT PROJECT/OfficeComputer_Carpet_pipo_style.tsx": {
+            "scaleInDock": 1,
+            "scaleInEditor": 1
+        },
+        "C:/Users/gonza/Desktop/CODENECT PROJECT/Pixel Art Interior Furniture Tileset.tsx": {
+            "scaleInDock": 1,
+            "scaleInEditor": 1
+        },
+        "C:/Users/gonza/Desktop/CODENECT PROJECT/Pixel Art RPG Interior Tileset.tsx": {
+            "scaleInDock": 1,
+            "scaleInEditor": 1
+        },
+        "C:/Users/gonza/Desktop/CODENECT PROJECT/a_clean_flat_pixel_art_sprite_sheet_image_a_til.tsx": {
+            "scaleInDock": 1,
+            "scaleInEditor": 1
+        },
+        "C:/Users/gonza/Desktop/CODENECT PROJECT/carpet.tsx": {
+            "scaleInDock": 1,
+            "scaleInEditor": 1
+        },
+        "C:/Users/gonza/Desktop/CODENECT PROJECT/codenect/map/Male 01-2.tsx": {
+            "dynamicWrapping": false,
+            "scaleInDock": 2,
+            "scaleInEditor": 1
+        },
+        "C:/Users/gonza/Desktop/CODENECT PROJECT/codenect/map/Room_1 for task 1.tmx": {
+            "expandedObjectLayers": [
+                3
+            ],
+            "scale": 2,
+            "selectedLayer": 2,
+            "viewCenter": {
+                "x": 160,
+                "y": 171.25
+            }
+        },
+        "C:/Users/gonza/Desktop/CODENECT PROJECT/codenect/map/[A]Water1_pipo.tsx": {
+            "scaleInDock": 1,
+            "scaleInEditor": 1
+        },
+        "C:/Users/gonza/Desktop/CODENECT PROJECT/codenect/map/room.tmx": {
+            "expandedObjectLayers": [
+                4
+            ],
+            "scale": 2,
+            "selectedLayer": 4,
+            "viewCenter": {
+                "x": 160,
+                "y": 159.75
+            }
+        },
+        "C:/Users/gonza/Desktop/CODENECT PROJECT/codenect/map/town.tmx": {
+            "expandedObjectLayers": [
+                12,
+                13,
+                10
+            ],
+            "scale": 0.75,
+            "selectedLayer": 11,
+            "viewCenter": {
+                "x": 562.6666666666666,
+                "y": 1191.3333333333333
+            }
+        },
+        "C:/Users/gonza/Desktop/CODENECT PROJECT/codenect/map/town_extras_tileset.tsx": {
+            "scaleInDock": 2,
+            "scaleInEditor": 1
+        },
+        "C:/Users/gonza/Desktop/CODENECT PROJECT/codenect_project/MAP1/Tiles.tsx": {
+            "dynamicWrapping": true,
+            "scaleInDock": 1
+        },
+        "C:/Users/gonza/Desktop/CODENECT PROJECT/codenect_project/MAP1/[Base]BaseChip_pipo.tsx": {
+            "dynamicWrapping": true,
+            "scaleInDock": 1
+        },
+        "C:/Users/gonza/Desktop/CODENECT PROJECT/codenect_project/MAP1/spritesheet.tsx": {
+            "scaleInDock": 1
+        },
+        "C:/Users/gonza/Desktop/CODENECT PROJECT/codenect_project/Male 01-2.tsx": {
+            "scaleInDock": 1
+        },
+        "C:/Users/gonza/Desktop/CODENECT PROJECT/codenect_project/OfficeComputer_Carpet_pipo_style.tsx": {
+            "scaleInDock": 1
+        },
+        "C:/Users/gonza/Desktop/CODENECT PROJECT/codenect_project/assets/maps/room.tmx": {
+            "expandedObjectLayers": [
+                6,
+                4,
+                9
+            ],
+            "scale": 2,
+            "selectedLayer": -1,
+            "viewCenter": {
+                "x": 167.5,
+                "y": 108.25
+            }
+        },
+        "C:/Users/gonza/Desktop/CODENECT PROJECT/codenect_project/assets/maps/room.tmx#Male 01-2": {
+            "scaleInDock": 1
+        },
+        "C:/Users/gonza/Desktop/CODENECT PROJECT/codenect_project/assets/maps/room.tmx#OfficeComputer_Carpet_pipo_style": {
+            "scaleInDock": 1
+        },
+        "C:/Users/gonza/Desktop/CODENECT PROJECT/codenect_project/assets/maps/room.tmx#[Base]BaseChip_pipo": {
+            "scaleInDock": 1
+        },
+        "C:/Users/gonza/Desktop/CODENECT PROJECT/codenect_project/assets/maps/room.tmx#spritesheet": {
+            "scaleInDock": 1
+        },
+        "C:/Users/gonza/Desktop/CODENECT PROJECT/codenect_project/assets/maps/town.tmx": {
+            "scale": 0.25,
+            "selectedLayer": 0,
+            "viewCenter": {
+                "x": 484,
+                "y": 526
+            }
+        },
+        "C:/Users/gonza/Desktop/CODENECT PROJECT/codenect_project/assets/maps/town_extras_tileset.tsx": {
+            "scaleInDock": 1
+        },
+        "C:/Users/gonza/Desktop/CODENECT PROJECT/codenect_project/town_tileset (1).tsx": {
+            "dynamicWrapping": true,
+            "scaleInDock": 1
+        },
+        "C:/Users/gonza/Desktop/CODENECT PROJECT/codenect_project/town_tileset.tsx": {
+            "dynamicWrapping": true,
+            "scaleInDock": 1
+        },
+        "C:/Users/gonza/Desktop/CODENECT PROJECT/interiors_demo.tsx": {
+            "scaleInDock": 1,
+            "scaleInEditor": 1
+        },
+        "C:/Users/gonza/Desktop/CODENECT PROJECT/itchio-pxl-retro-computer-icons-set-110.tsx": {
+            "scaleInDock": 1,
+            "scaleInEditor": 1
+        },
+        "C:/Users/gonza/Desktop/CODENECT PROJECT/preview_with_grid.tsx": {
+            "scaleInDock": 1,
+            "scaleInEditor": 1
+        },
+        "C:/Users/gonza/Desktop/CODENECT PROJECT/town_tileset (1).tsx": {
+            "dynamicWrapping": false,
+            "scaleInDock": 0.75,
+            "scaleInEditor": 1
+        },
+        "C:/Users/gonza/Desktop/CODENECT PROJECT/town_tileset.tsx": {
+            "dynamicWrapping": false,
+            "scaleInDock": 0.75,
+            "scaleInEditor": 1
+        },
+        "C:/Users/gonza/Desktop/CODENECT PROJECT/untitled.tmx": {
+            "scale": 2.529375,
+            "selectedLayer": 3,
+            "viewCenter": {
+                "x": 159.92092908327155,
+                "y": 159.92092908327155
+            }
+        },
+        "C:/Users/gonza/Downloads/town_map.tmx": {
+            "scale": 0.8729980468749999,
+            "selectedLayer": 0,
+            "viewCenter": {
+                "x": 512.0286369483753,
+                "y": 384.3078471950333
+            }
+        },
+        "C:/Users/gonza/Downloads/town_map.tmx#town_tileset": {
+            "scaleInDock": 1
+        },
+        "CodeNect_Small_Pokemon_Furniture_Sprites.tsx": {
+            "scaleInDock": 1,
+            "scaleInEditor": 3
+        },
+        "Free Modern Pack ( Dev Essentials ).tsx": {
+            "scaleInDock": 1,
+            "scaleInEditor": 1
+        },
+        "Tiles.tsx": {
+            "dynamicWrapping": false,
+            "scaleInDock": 1,
+            "scaleInEditor": 1
+        },
+        "[Base]BaseChip_pipo.tsx": {
+            "dynamicWrapping": false,
+            "scaleInDock": 1,
+            "scaleInEditor": 1
+        },
+        "computer_left.tsx": {
+            "scaleInDock": 1,
+            "scaleInEditor": 1
+        },
+        "dirt_void.tsx": {
+            "scaleInDock": 1,
+            "scaleInEditor": 1
+        },
+        "itchio-pxl-retro-computer-icons-set-110.tsx": {
+            "scaleInDock": 1,
+            "scaleInEditor": 1
+        },
+        "land_forest.tsx": {
+            "scaleInDock": 1,
+            "scaleInEditor": 1
+        },
+        "laptop_front.tsx": {
+            "scaleInDock": 1,
+            "scaleInEditor": 4
+        },
+        "laptop_left.tsx": {
+            "scaleInDock": 1,
+            "scaleInEditor": 1
+        },
+        "odk_spin.tsx": {
+            "scaleInDock": 1,
+            "scaleInEditor": 1
+        },
+        "office_desk_front.tsx": {
+            "scaleInDock": 1,
+            "scaleInEditor": 1
+        },
+        "office_desk_left.tsx": {
+            "scaleInDock": 1,
+            "scaleInEditor": 1
+        },
+        "spritesheet.tsx": {
+            "scaleInDock": 1,
+            "scaleInEditor": 1
+        }
+    },
+    "last.imagePath": "C:/Users/gonza/Desktop/CODENECT PROJECT/PIPOYA FREE RPG Character Sprites 32x32/PIPOYA FREE RPG Character Sprites 32x32/Female",
+    "map.height": 10,
+    "map.lastUsedFormat": "tmx",
+    "map.width": 10,
+    "openFiles": [
+        "C:/Users/gonza/Desktop/CODENECT PROJECT/codenect/map/room.tmx",
+        "Tiles.tsx",
+        "Building.tsx",
+        "office_desk_front.tsx",
+        "office_desk_left.tsx",
+        "computer_left.tsx",
+        "[Base]BaseChip_pipo.tsx",
+        "itchio-pxl-retro-computer-icons-set-110.tsx",
+        "C:/Users/gonza/Desktop/CODENECT PROJECT/Male 01-2.tsx",
+        "C:/Users/gonza/Desktop/CODENECT PROJECT/OfficeComputer_Carpet_pipo_style.tsx",
+        "C:/Users/gonza/Desktop/CODENECT PROJECT/codenect/map/town.tmx",
+        "C:/Users/gonza/Desktop/CODENECT PROJECT/town_tileset.tsx",
+        "C:/Users/gonza/Desktop/CODENECT PROJECT/town_tileset (1).tsx",
+        "C:/Users/gonza/Desktop/CODENECT PROJECT/codenect/map/Male 01-2.tsx",
+        "C:/Users/gonza/Desktop/CODENECT PROJECT/codenect/map/town_extras_tileset.tsx",
+        "C:/Users/gonza/Desktop/CODENECT PROJECT/codenect/map/[A]Water1_pipo.tsx",
+        "C:/Users/gonza/Desktop/CODENECT PROJECT/codenect_project/assets/maps/room.tmx",
+        "C:/Users/gonza/Desktop/CODENECT PROJECT/codenect_project/assets/maps/town.tmx"
+    ],
+    "project": "untitled.tiled-project",
+    "recentFiles": [
+        "C:/Users/gonza/Desktop/CODENECT PROJECT/codenect/map/room.tmx",
+        "Tiles.tsx",
+        "Building.tsx",
+        "office_desk_front.tsx",
+        "office_desk_left.tsx",
+        "computer_left.tsx",
+        "[Base]BaseChip_pipo.tsx",
+        "itchio-pxl-retro-computer-icons-set-110.tsx",
+        "C:/Users/gonza/Desktop/CODENECT PROJECT/Male 01-2.tsx",
+        "C:/Users/gonza/Desktop/CODENECT PROJECT/OfficeComputer_Carpet_pipo_style.tsx",
+        "C:/Users/gonza/Desktop/CODENECT PROJECT/codenect/map/town.tmx",
+        "C:/Users/gonza/Desktop/CODENECT PROJECT/town_tileset.tsx"
+    ],
+    "tileset.lastUsedFormat": "tsx",
+    "tileset.tileSize": {
+        "height": 32,
+        "width": 32
+    }
+}

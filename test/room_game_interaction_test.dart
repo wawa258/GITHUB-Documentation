@@ -1,12 +1,22 @@
 import 'package:flame/components.dart';
 import 'package:flame_tiled/flame_tiled.dart' hide Text;
 import 'package:codenect_project/data/tutorial_data.dart';
+import 'package:codenect_project/data/map_object_ids.dart';
+import 'package:codenect_project/data/l1_t1_dialogue.dart';
+import 'package:codenect_project/data/intro_dialogue.dart' as intro_data;
+import 'package:codenect_project/models/game_flow_progress.dart';
+import 'package:codenect_project/models/l1_t1_progress.dart';
 import 'package:codenect_project/room_game.dart';
+import 'package:codenect_project/services/game_state.dart';
+import 'package:codenect_project/services/offline_game_progress_store.dart';
 import 'package:codenect_project/ui/exit_blocked_popup.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 
 void main() {
+  setUpAll(sqfliteFfiInit);
+
   test('exit requires all tutorial lessons to be completed', () {
     final game = RoomGame();
 
@@ -24,44 +34,84 @@ void main() {
     expect(game.canExit, isTrue);
   });
 
-  test('a completed tutorial allows the existing exit callback', () {
-    var exited = false;
-    final game = RoomGame(onExitTown: () => exited = true);
-    game.completedLessons.value = Set<int>.from(
-      allLessons.map((lesson) => lesson.number),
+  test('the HUD exposes and persists the existing L1-T1 score', () async {
+    final store = OfflineGameProgressStore(
+      databaseFactory: databaseFactoryFfi,
+      databasePath: inMemoryDatabasePath,
     );
+    addTearDown(store.close);
+    final state = GameState(userId: 'hud-score-test', store: store);
+    final game = RoomGame(gameState: state);
 
-    game.interact('exit');
+    await game.saveLevelOneProgress(
+      const L1T1Progress(score: 1000, attempts: 1),
+    );
+    await game.persistProgress();
 
-    expect(game.canExit, isTrue);
-    expect(exited, isTrue);
+    expect(game.l1T1Score.value, 1000);
+    expect((await state.loadL1T1()).score, 1000);
   });
 
-  test('a completed exit starts one configured transition and locks input', () {
-    final transition = MapTransitionConfig(
-      videoPath: 'assets/videos/cutscene.mp4',
-      nextMapName: 'town',
-      spawnPoint: const Offset(12, 34),
+  test(
+    'a completed tutorial exit starts one bus transition and locks input',
+    () async {
+      final transition = MapTransitionConfig(
+        videoPath: 'assets/videos/cutscene.mp4',
+        nextMapName: MapNames.town,
+      );
+      final game = RoomGame(exitTransition: transition);
+      game.overlays.addEntry(
+        'mapTransition',
+        (context, game) => const SizedBox(),
+      );
+      await game.onLoad();
+      game.completedLessons.value = Set<int>.from(
+        allLessons.map((lesson) => lesson.number),
+      );
+
+      game.interact(MapObjectIds.tutorialExit);
+      game.interact(MapObjectIds.tutorialExit);
+      game.setMovementDirection(Vector2(1, 0));
+
+      expect(game.activeTransition?.videoPath, transition.videoPath);
+      expect(game.activeTransition?.nextMapName, MapNames.town);
+      expect(game.activeTransition?.spawnObjectName, MapObjectIds.townSpawn);
+      expect(game.activeTransition?.marksBusVideoSeen, isTrue);
+      expect(game.isMapTransitionActive, isTrue);
+      expect(game.inputLocked.value, isTrue);
+      expect(game.uiOpen.value, isTrue);
+      expect(game.movementDirection.length, 0);
+      expect(game.overlays.activeOverlays, ['mapTransition']);
+    },
+  );
+
+  test('a previously seen bus video is skipped on tutorial replay', () async {
+    final store = OfflineGameProgressStore(
+      databaseFactory: databaseFactoryFfi,
+      databasePath: inMemoryDatabasePath,
     );
-    final game = RoomGame();
+    addTearDown(store.close);
+    final state = GameState(userId: 'seen-bus-test', store: store);
+    await state.saveGameFlowProgress(
+      const GameFlowProgress(
+        tutorialCompleted: true,
+        busVideoSeen: true,
+        lastMapName: MapNames.tutorialRoom,
+      ),
+    );
+    final game = RoomGame(gameState: state);
     game.overlays.addEntry(
-      'mapTransition',
+      'doorTransition',
       (context, game) => const SizedBox(),
     );
-    game.completedLessons.value = Set<int>.from(
-      allLessons.map((lesson) => lesson.number),
-    );
+    await game.onLoad();
 
-    game.interact('exit', transition: transition);
-    game.interact('exit');
-    game.setMovementDirection(Vector2(1, 0));
+    game.interact(MapObjectIds.tutorialExit);
 
-    expect(game.activeTransition, same(transition));
-    expect(game.isMapTransitionActive, isTrue);
+    expect(game.activeTransition, isNull);
+    expect(game.isMapTransitionActive, isFalse);
+    expect(game.overlays.isActive('doorTransition'), isTrue);
     expect(game.inputLocked.value, isTrue);
-    expect(game.uiOpen.value, isTrue);
-    expect(game.movementDirection.length, 0);
-    expect(game.overlays.activeOverlays, ['mapTransition']);
   });
 
   test(
@@ -71,12 +121,585 @@ void main() {
       final tiled = await game.loadMap('town');
       final map = tiled.tileMap.map;
 
-      expect(RoomGame.playerSpawnFromMap(map), Vector2(340.5, 387.25));
+      expect(
+        RoomGame.playerSpawnFromMap(map, mapName: 'town.tmx'),
+        Vector2(340.5, 387.25),
+      );
+      expect(
+        RoomGame.townDoor1SpawnPointFromMap(map),
+        const Offset(480.75, 910.25),
+      );
+      expect(
+        RoomGame.townDoorSpawnPointFromMap(
+          map,
+          doorName: MapObjectIds.playerDoor,
+        ),
+        const Offset(1087.755, 908.125),
+      );
       expect(RoomGame.collisionBoundsFromMap(map), hasLength(334));
       expect(
         map.layers.whereType<ObjectGroup>().every((layer) => !layer.visible),
         isTrue,
       );
+    },
+  );
+
+  test(
+    'the default screen starts in room.tmx with its spawn and PC triggers',
+    () async {
+      expect(const RoomScreen().startAtTown, isFalse);
+
+      final game = RoomGame();
+      final tiled = await game.loadMap('room');
+      final map = tiled.tileMap.map;
+      final spawn = RoomGame.playerSpawnFromMap(
+        map,
+        objectName: 'spawn_point',
+        mapName: 'room.tmx',
+      );
+      final interactions = game
+          .interactZonesFromMap(map, mapName: 'room')
+          .map((zone) => zone.action)
+          .toSet();
+
+      expect(spawn.x, closeTo(77.4491, 0.0001));
+      expect(spawn.y, closeTo(146.293, 0.0001));
+      expect(
+        interactions,
+        containsAll([MapObjectIds.tutorialExit, MapObjectIds.tutorialPc]),
+      );
+      expect(
+        map.layers.whereType<ObjectGroup>().every((layer) => !layer.visible),
+        isTrue,
+      );
+    },
+  );
+
+  test(
+    'spawn validation includes the map filename and chosen object name',
+    () async {
+      final game = RoomGame();
+      final tiled = await game.loadMap('town');
+      final map = tiled.tileMap.map;
+
+      expect(
+        () => RoomGame.playerSpawnFromMap(
+          map,
+          objectName: 'missing_spawn',
+          mapName: 'broken_room.tmx',
+        ),
+        throwsA(
+          isA<StateError>().having(
+            (error) => error.message,
+            'message',
+            allOf(
+              contains('broken_room.tmx'),
+              contains('missing_spawn'),
+              contains('found 0'),
+            ),
+          ),
+        ),
+      );
+    },
+  );
+
+  test(
+    'L1-T1 room loads its collision, spawn, Mia and normalized triggers',
+    () async {
+      final game = RoomGame();
+      final tiled = await game.loadMap('Room_1 for task 1');
+      final map = tiled.tileMap.map;
+      final interactions = game
+          .interactZonesFromMap(map, mapName: 'Room_1 for task 1')
+          .map((zone) => zone.action)
+          .toSet();
+
+      expect(
+        RoomGame.playerSpawnFromMap(
+          map,
+          objectName: 'spawn_point',
+          mapName: 'Room_1 for task 1.tmx',
+        ),
+        Vector2(161.167, 285),
+      );
+      expect(RoomGame.miaPositionFromMap(map), Vector2(174, 180.667));
+      expect(RoomGame.collisionBoundsFromMap(map), hasLength(8));
+      expect(map.tilesets.map((tileset) => tileset.source), [
+        'tilesets/base_chip.tsx',
+        'tilesets/task_room_female.tsx',
+        'tilesets/task_room_office.tsx',
+      ]);
+      expect(map.tilesets.map((tileset) => tileset.tileWidth), [32, 32, 32]);
+      expect(map.tilesets.map((tileset) => tileset.tileHeight), [32, 32, 32]);
+      expect(map.tilesets.map((tileset) => tileset.image?.source), [
+        'base_chip.png',
+        'female_06-2.png',
+        'office_carpet.png',
+      ]);
+      expect(
+        RoomGame.collisionBoundsFromMap(map),
+        contains(const Rect.fromLTWH(174, 180.667, 32, 32)),
+      );
+      expect(
+        RoomGame.miaCollisionBoundsFromMap(map),
+        const Rect.fromLTWH(174, 180.667, 32, 32),
+      );
+      expect(
+        interactions,
+        containsAll([
+          MapObjectIds.miaExit,
+          MapObjectIds.miaPc,
+          MapObjectIds.miaNpc,
+        ]),
+      );
+      expect(
+        map.layers.whereType<ObjectGroup>().every((layer) => !layer.visible),
+        isTrue,
+      );
+    },
+  );
+
+  test(
+    'town stubs show a locked message without starting a transition',
+    () async {
+      final game = RoomGame(startAtTown: true);
+      await game.onLoad();
+
+      for (final door in [
+        'door_2',
+        'door_3',
+        'door_4',
+        MapObjectIds.playerDoor,
+        'school_door',
+        'library_door',
+        'clinic_door',
+      ]) {
+        game.interact(door);
+
+        expect(game.lockedDoorMessage.value, 'This door is locked for now.');
+        expect(game.inputLocked.value, isFalse);
+        expect(game.overlays.isActive('doorTransition'), isFalse);
+      }
+    },
+  );
+
+  test(
+    'taking the tutorial shows its objective and keeps the exit gated',
+    () async {
+      final store = OfflineGameProgressStore(
+        databaseFactory: databaseFactoryFfi,
+        databasePath: inMemoryDatabasePath,
+      );
+      addTearDown(store.close);
+      final state = GameState(userId: 'tutorial-take-test', store: store);
+      final game = RoomGame(gameState: state);
+      game.overlays.addEntry('intro', (context, game) => const SizedBox());
+      game.overlays.addEntry(
+        'tutorialChoice',
+        (context, game) => const SizedBox(),
+      );
+      game.overlays.addEntry('computer', (context, game) => const SizedBox());
+      game.overlays.addEntry(
+        'exitBlocked',
+        (context, game) => const SizedBox(),
+      );
+      await game.onLoad();
+
+      game.inputLocked.value = true;
+      await game.finishInitialDialogue();
+      await game.handleTutorialChoice(
+        intro_data.IntroDialogueChoiceAction.takeTutorial,
+      );
+
+      final progress = await state.loadGameFlowProgress();
+      expect(progress.introDialogueSeen, isTrue);
+      expect(progress.tutorialChoiceMade, isTrue);
+      expect(progress.tutorialSkipped, isFalse);
+      expect(progress.tutorialCompleted, isFalse);
+      expect(game.objectiveHint.value, intro_data.tutorialGoToComputerHint);
+      expect(game.tutorialPcMarkerVisible.value, isTrue);
+
+      game.interact(MapObjectIds.tutorialExit);
+      expect(
+        game.lockedDoorMessage.value,
+        intro_data.tutorialExitBlockedMessage,
+      );
+      expect(game.overlays.isActive('mapTransition'), isFalse);
+
+      game.interact(MapObjectIds.tutorialPc);
+      expect(game.overlays.isActive('computer'), isTrue);
+    },
+  );
+
+  test('intro and pending choice resume once across reloads', () async {
+    final store = OfflineGameProgressStore(
+      databaseFactory: databaseFactoryFfi,
+      databasePath: inMemoryDatabasePath,
+    );
+    addTearDown(store.close);
+    final state = GameState(
+      userId: 'tutorial-choice-reload-test',
+      store: store,
+    );
+
+    RoomGame createGame() {
+      final game = RoomGame(gameState: state);
+      game.overlays.addEntry('intro', (context, game) => const SizedBox());
+      game.overlays.addEntry(
+        'tutorialChoice',
+        (context, game) => const SizedBox(),
+      );
+      return game;
+    }
+
+    final newGame = createGame();
+    await newGame.onLoad();
+    newGame.update(0);
+    newGame.showInitialPrompt();
+    expect(newGame.overlays.isActive('intro'), isTrue);
+    expect(newGame.overlays.isActive('tutorialChoice'), isFalse);
+
+    await newGame.finishInitialDialogue();
+    expect(newGame.overlays.isActive('tutorialChoice'), isTrue);
+    final pendingChoiceProgress = await state.loadGameFlowProgress();
+    expect(pendingChoiceProgress.introDialogueSeen, isTrue);
+    expect(pendingChoiceProgress.tutorialChoiceMade, isFalse);
+
+    final reloadedChoice = createGame();
+    await reloadedChoice.onLoad();
+    reloadedChoice.update(0);
+    reloadedChoice.showInitialPrompt();
+    expect(reloadedChoice.overlays.isActive('intro'), isFalse);
+    expect(reloadedChoice.overlays.isActive('tutorialChoice'), isTrue);
+    await reloadedChoice.handleTutorialChoice(
+      intro_data.IntroDialogueChoiceAction.takeTutorial,
+    );
+    expect(reloadedChoice.controlsLocked, isFalse);
+
+    final returningGame = createGame();
+    await returningGame.onLoad();
+    returningGame.update(0);
+    returningGame.showInitialPrompt();
+    expect(returningGame.overlays.isActive('intro'), isFalse);
+    expect(returningGame.overlays.isActive('tutorialChoice'), isFalse);
+  });
+
+  test('tutorial skip buttons open the existing confirmation dialog', () async {
+    final store = OfflineGameProgressStore(
+      databaseFactory: databaseFactoryFfi,
+      databasePath: inMemoryDatabasePath,
+    );
+    addTearDown(store.close);
+    final state = GameState(
+      userId: 'tutorial-computer-skip-test',
+      store: store,
+    );
+    final game = RoomGame(gameState: state);
+    game.overlays.addEntry('computer', (context, game) => const SizedBox());
+    game.overlays.addEntry('trail', (context, game) => const SizedBox());
+    game.overlays.addEntry(
+      'tutorialChoice',
+      (context, game) => const SizedBox(),
+    );
+    await game.onLoad();
+
+    game.showOverlay('computer');
+    game.openTutorialSkipConfirmation();
+
+    expect(game.overlays.isActive('computer'), isFalse);
+    expect(game.overlays.isActive('tutorialChoice'), isTrue);
+    expect(
+      game.activeTutorialChoice.value,
+      intro_data.tutorialSkipConfirmationStep,
+    );
+    await game.handleTutorialChoice(
+      intro_data.IntroDialogueChoiceAction.goBack,
+    );
+    expect(game.activeTutorialChoice.value, intro_data.tutorialChoiceStep);
+  });
+
+  test(
+    'skipping is confirmed, persisted, and leaves tutorial PC usable',
+    () async {
+      final store = OfflineGameProgressStore(
+        databaseFactory: databaseFactoryFfi,
+        databasePath: inMemoryDatabasePath,
+      );
+      addTearDown(store.close);
+      final state = GameState(userId: 'tutorial-skip-test', store: store);
+      final transition = const MapTransitionConfig(
+        videoPath: 'assets/videos/town_bus_night_drive_sound.mp4',
+        nextMapName: MapNames.town,
+        spawnObjectName: MapObjectIds.townSpawn,
+      );
+      final game = RoomGame(gameState: state, exitTransition: transition);
+      game.overlays.addEntry('intro', (context, game) => const SizedBox());
+      game.overlays.addEntry(
+        'tutorialChoice',
+        (context, game) => const SizedBox(),
+      );
+      game.overlays.addEntry('computer', (context, game) => const SizedBox());
+      game.overlays.addEntry(
+        'mapTransition',
+        (context, game) => const SizedBox(),
+      );
+      await game.onLoad();
+
+      game.inputLocked.value = true;
+      await game.finishInitialDialogue();
+      await game.handleTutorialChoice(
+        intro_data.IntroDialogueChoiceAction.requestSkip,
+      );
+      expect(
+        game.activeTutorialChoice.value,
+        intro_data.tutorialSkipConfirmationStep,
+      );
+      await game.handleTutorialChoice(
+        intro_data.IntroDialogueChoiceAction.goBack,
+      );
+      expect(game.activeTutorialChoice.value, intro_data.tutorialChoiceStep);
+      await game.handleTutorialChoice(
+        intro_data.IntroDialogueChoiceAction.requestSkip,
+      );
+      await game.handleTutorialChoice(
+        intro_data.IntroDialogueChoiceAction.confirmSkip,
+      );
+
+      final progress = await state.loadGameFlowProgress();
+      expect(progress.introDialogueSeen, isTrue);
+      expect(progress.tutorialChoiceMade, isTrue);
+      expect(progress.tutorialSkipped, isTrue);
+      expect(progress.tutorialCompleted, isTrue);
+      expect(game.objectiveHint.value, intro_data.tutorialHeadOutHint);
+      expect(game.tutorialPcMarkerVisible.value, isFalse);
+      expect(game.completedLessons.value, isEmpty);
+      expect(game.lessonTestScores.value, isEmpty);
+
+      game.interact(MapObjectIds.tutorialPc);
+      expect(game.overlays.isActive('computer'), isTrue);
+      game.hideOverlay('computer');
+      game.interact(MapObjectIds.tutorialExit);
+      expect(game.activeTransition?.videoPath, transition.videoPath);
+      expect(game.activeTransition?.marksBusVideoSeen, isTrue);
+    },
+  );
+
+  test('room exit and town doors start the existing fade transition', () async {
+    final homeGame = RoomGame(
+      exitTransition: const MapTransitionConfig(
+        videoPath: 'assets/videos/town_bus_night_drive_sound.mp4',
+        nextMapName: MapNames.town,
+        spawnObjectName: MapObjectIds.townSpawn,
+        marksBusVideoSeen: true,
+      ),
+    );
+    homeGame.overlays.addEntry(
+      'mapTransition',
+      (context, game) => const SizedBox(),
+    );
+    await homeGame.onLoad();
+    homeGame.completedLessons.value = Set<int>.from(
+      allLessons.map((lesson) => lesson.number),
+    );
+
+    homeGame.interact(MapObjectIds.tutorialExit);
+    expect(homeGame.inputLocked.value, isTrue);
+    expect(homeGame.overlays.isActive('mapTransition'), isTrue);
+
+    final townGame = RoomGame(startAtTown: true);
+    townGame.overlays.addEntry(
+      'doorTransition',
+      (context, game) => const SizedBox(),
+    );
+    await townGame.onLoad();
+    townGame.interact('door_1');
+
+    expect(townGame.inputLocked.value, isTrue);
+    expect(townGame.overlays.isActive('doorTransition'), isTrue);
+  });
+
+  test('PC actions are exact and scoped to their current map', () async {
+    final tutorialGame = RoomGame();
+    tutorialGame.overlays.addEntry(
+      'computer',
+      (context, game) => const SizedBox(),
+    );
+    tutorialGame.overlays.addEntry(
+      'puzzle',
+      (context, game) => const SizedBox(),
+    );
+    await tutorialGame.onLoad();
+    tutorialGame.interact(MapObjectIds.miaPc);
+    expect(tutorialGame.overlays.isActive('puzzle'), isFalse);
+    tutorialGame.interact(MapObjectIds.tutorialPc);
+    expect(tutorialGame.overlays.isActive('computer'), isTrue);
+
+    final store = OfflineGameProgressStore(
+      databaseFactory: databaseFactoryFfi,
+      databasePath: inMemoryDatabasePath,
+    );
+    addTearDown(store.close);
+    final state = GameState(userId: 'mia-room-test', store: store);
+    await state.saveGameFlowProgress(
+      const GameFlowProgress(
+        tutorialCompleted: true,
+        busVideoSeen: true,
+        lastMapName: MapNames.miaRoom,
+      ),
+    );
+    final requestedPuzzles = <String>[];
+    final requestedDialogue = <String>[];
+    final miaGame = RoomGame(
+      gameState: state,
+      onPuzzleRequested: requestedPuzzles.add,
+      onDialogueRequested: requestedDialogue.add,
+    );
+    miaGame.overlays.addEntry('puzzle', (context, game) => const SizedBox());
+    miaGame.overlays.addEntry(
+      'miaDialogue',
+      (context, game) => const SizedBox(),
+    );
+    await miaGame.onLoad();
+    expect(miaGame.activeMapName, MapNames.miaRoom);
+
+    miaGame.interact(MapObjectIds.miaNpc);
+    expect(requestedDialogue, ['mia']);
+    expect(miaGame.overlays.isActive('miaDialogue'), isTrue);
+    await miaGame.finishMiaDialogue();
+    miaGame.closePuzzle();
+    miaGame.interact(MapObjectIds.miaPc);
+    expect(requestedPuzzles, ['l1-t1']);
+    expect(miaGame.overlays.isActive('puzzle'), isTrue);
+  });
+
+  test(
+    'Mia room entry stays playable and dialogue does not launch the puzzle',
+    () async {
+      final store = OfflineGameProgressStore(
+        databaseFactory: databaseFactoryFfi,
+        databasePath: inMemoryDatabasePath,
+      );
+      addTearDown(store.close);
+      final state = GameState(userId: 'mia-room-flow-test', store: store);
+      await state.saveGameFlowProgress(
+        const GameFlowProgress(
+          tutorialCompleted: true,
+          busVideoSeen: true,
+          lastMapName: MapNames.miaRoom,
+        ),
+      );
+      final game = RoomGame(gameState: state);
+      game.overlays.addEntry(
+        'doorTransition',
+        (context, game) => const SizedBox(),
+      );
+      game.overlays.addEntry(
+        'miaDialogue',
+        (context, game) => const SizedBox(),
+      );
+      game.overlays.addEntry('puzzle', (context, game) => const SizedBox());
+      await game.onLoad();
+
+      game.onGameResize(Vector2.all(640));
+      expect(game.camera.viewfinder.position, Vector2.all(160));
+      expect(game.camera.viewfinder.zoom, lessThan(2));
+      final playerBottomScreen =
+          320 +
+          (game.player.position.y + game.player.size.y - 160) *
+              game.camera.viewfinder.zoom;
+      expect(playerBottomScreen, lessThan(640 - 16));
+
+      game.startDoorTransition(
+        MapNames.miaRoom,
+        spawnObjectName: MapObjectIds.spawnPoint,
+      );
+      game.finishDoorTransition();
+
+      expect(game.activeMapName, MapNames.miaRoom);
+      expect(game.overlays.isActive('miaDialogue'), isFalse);
+      expect(game.overlays.isActive('puzzle'), isFalse);
+      expect(game.controlsLocked, isFalse);
+      game.setMovementDirection(Vector2(1, 0));
+      expect(game.movementDirection.x, 1);
+      game.setMovementDirection(Vector2.zero());
+
+      game.interact(MapObjectIds.miaPc);
+      expect(game.lockedDoorMessage.value, l1T1TalkToMiaFirstMessage);
+      expect(game.overlays.isActive('puzzle'), isFalse);
+
+      game.interact(MapObjectIds.miaNpc);
+      expect(game.activeDialogue, hasLength(11));
+      expect(game.overlays.isActive('miaDialogue'), isTrue);
+      await game.finishMiaDialogue();
+      expect(game.levelOneProgress.introSeen, isTrue);
+      expect(game.overlays.isActive('puzzle'), isFalse);
+      expect(game.controlsLocked, isFalse);
+      expect(game.objectiveHint.value, l1T1GoToComputerHint);
+      expect(game.taskPcMarkerVisible.value, isTrue);
+
+      game.interact(MapObjectIds.miaPc);
+      expect(game.overlays.isActive('puzzle'), isTrue);
+      game.closePuzzle();
+      expect(game.controlsLocked, isFalse);
+
+      game.interact(MapObjectIds.miaNpc);
+      expect(game.controlsLocked, isTrue);
+      game.closeTaskOverlayForInterruption();
+      expect(game.overlays.isActive('miaDialogue'), isFalse);
+      expect(game.controlsLocked, isFalse);
+
+      final returningGame = RoomGame(gameState: state);
+      returningGame.overlays.addEntry(
+        'miaDialogue',
+        (context, game) => const SizedBox(),
+      );
+      returningGame.overlays.addEntry(
+        'puzzle',
+        (context, game) => const SizedBox(),
+      );
+      await returningGame.onLoad();
+      expect(returningGame.levelOneProgress.introSeen, isTrue);
+      expect(returningGame.overlays.isActive('miaDialogue'), isFalse);
+      expect(returningGame.overlays.isActive('puzzle'), isFalse);
+      expect(returningGame.objectiveHint.value, l1T1GoToComputerHint);
+    },
+  );
+
+  test(
+    'completed L1-T1 only shows its completion message and closing line',
+    () async {
+      final store = OfflineGameProgressStore(
+        databaseFactory: databaseFactoryFfi,
+        databasePath: inMemoryDatabasePath,
+      );
+      addTearDown(store.close);
+      final state = GameState(userId: 'completed-mia-test', store: store);
+      await state.saveGameFlowProgress(
+        const GameFlowProgress(
+          tutorialCompleted: true,
+          busVideoSeen: true,
+          lastMapName: MapNames.miaRoom,
+        ),
+      );
+      final game = RoomGame(gameState: state);
+      game.overlays.addEntry('puzzle', (context, game) => const SizedBox());
+      game.overlays.addEntry(
+        'miaDialogue',
+        (context, game) => const SizedBox(),
+      );
+      await game.onLoad();
+      await game.saveLevelOneProgress(
+        const L1T1Progress(completed: true, introSeen: true, score: 100),
+      );
+      game.closePuzzle();
+
+      game.interact(MapObjectIds.miaPc);
+      expect(game.lockedDoorMessage.value, l1T1TaskAlreadyCompletedMessage);
+      expect(game.overlays.isActive('puzzle'), isFalse);
+
+      game.interact(MapObjectIds.miaNpc);
+      expect(game.activeDialogue, hasLength(1));
+      expect(game.activeDialogue!.single, l1T1ClosingDialogue);
     },
   );
 
@@ -94,7 +717,7 @@ void main() {
     expect(game.uiOpen.value, isFalse);
   });
 
-  test('movement input is blocked while an overlay is open', () {
+  test('movement and interactions are blocked while an overlay is open', () {
     final game = RoomGame();
     game.overlays.addEntry('computer', (context, game) => const SizedBox());
     game.overlays.addEntry('intro', (context, game) => const SizedBox());
@@ -102,7 +725,7 @@ void main() {
     game.inputLocked.value = true;
     game.setMovementDirection(Vector2(1, 0));
     expect(game.movementDirection.length, 0);
-    game.interact('computer_interact');
+    game.interact(MapObjectIds.tutorialPc);
     expect(game.overlays.isActive('computer'), isFalse);
 
     game.inputLocked.value = false;
@@ -115,16 +738,17 @@ void main() {
     expect(game.movementDirection.x, 1);
   });
 
-  test('an incomplete tutorial blocks the exit with an overlay', () {
+  test('an incomplete tutorial blocks its exit with an overlay', () async {
     final game = RoomGame();
     game.overlays.addEntry('exitBlocked', (context, game) => const SizedBox());
+    await game.onLoad();
 
-    game.interact('exit');
+    game.interact(MapObjectIds.tutorialExit);
 
     expect(game.canExit, isFalse);
     expect(game.overlays.isActive('exitBlocked'), isTrue);
     expect(game.uiOpen.value, isTrue);
-    game.interact('exit');
+    game.interact(MapObjectIds.tutorialExit);
     expect(game.overlays.activeOverlays, ['exitBlocked']);
   });
 

@@ -10,12 +10,16 @@ class TrailScreen extends StatelessWidget {
     super.key,
     required this.completed,
     required this.onOpenLesson,
+    required this.onSkip,
     required this.onClose,
+    this.onPause,
   });
 
   final Set<int> completed;
   final void Function(int) onOpenLesson;
+  final VoidCallback onSkip;
   final VoidCallback onClose;
+  final VoidCallback? onPause;
 
   int? get _nextLesson {
     for (final part in tutorialParts) {
@@ -35,14 +39,14 @@ class TrailScreen extends StatelessWidget {
     return PopScope<void>(
       canPop: false,
       onPopInvokedWithResult: (didPop, result) {
-        if (!didPop) onClose();
+        if (!didPop && onPause == null) onClose();
       },
       child: Focus(
         autofocus: true,
         onKeyEvent: (node, event) {
           if (event is KeyDownEvent &&
               event.logicalKey == LogicalKeyboardKey.escape) {
-            onClose();
+            (onPause ?? onClose)();
             return KeyEventResult.handled;
           }
           return KeyEventResult.ignored;
@@ -126,13 +130,30 @@ class TrailScreen extends StatelessWidget {
                                   const SizedBox(height: 10),
                                   SizedBox(
                                     height: 56,
-                                    child: PixelYellowButton(
-                                      label: _nextLesson == null
-                                          ? 'ALL LESSONS DONE'
-                                          : 'START LESSON $_nextLesson',
-                                      onPressed: _nextLesson == null
-                                          ? null
-                                          : () => onOpenLesson(_nextLesson!),
+                                    child: Row(
+                                      children: [
+                                        Expanded(
+                                          flex: 35,
+                                          child: RetroOutlinedButton(
+                                            label: 'Skip tutorial',
+                                            onPressed: onSkip,
+                                          ),
+                                        ),
+                                        const SizedBox(width: 12),
+                                        Expanded(
+                                          flex: 65,
+                                          child: PixelYellowButton(
+                                            label: _nextLesson == null
+                                                ? 'ALL LESSONS DONE'
+                                                : 'START LESSON $_nextLesson',
+                                            onPressed: _nextLesson == null
+                                                ? null
+                                                : () => onOpenLesson(
+                                                    _nextLesson!,
+                                                  ),
+                                          ),
+                                        ),
+                                      ],
                                     ),
                                   ),
                                 ],

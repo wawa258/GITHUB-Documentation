@@ -13,11 +13,13 @@ class TestScreen extends StatefulWidget {
     required this.lesson,
     required this.onPassed,
     required this.onExit,
+    this.onPause,
   });
 
   final TutorialLesson lesson;
   final void Function(int score) onPassed;
   final VoidCallback onExit;
+  final VoidCallback? onPause;
 
   @override
   State<TestScreen> createState() => _TestScreenState();
@@ -104,14 +106,14 @@ class _TestScreenState extends State<TestScreen> {
     return PopScope<void>(
       canPop: false,
       onPopInvokedWithResult: (didPop, result) {
-        if (!didPop) widget.onExit();
+        if (!didPop && widget.onPause == null) widget.onExit();
       },
       child: Focus(
         autofocus: true,
         onKeyEvent: (node, event) {
           if (event is KeyDownEvent &&
               event.logicalKey == LogicalKeyboardKey.escape) {
-            widget.onExit();
+            (widget.onPause ?? widget.onExit)();
             return KeyEventResult.handled;
           }
           return KeyEventResult.ignored;

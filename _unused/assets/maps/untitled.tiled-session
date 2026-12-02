@@ -1,0 +1,98 @@
+{
+    "activeFile": "town.tmx",
+    "expandedProjectPaths": [
+        "."
+    ],
+    "fileStates": {
+        "C:/Users/gonza/Desktop/CODENECT PROJECT/OfficeComputer_Carpet_pipo_style.tsx": {
+            "scaleInDock": 1
+        },
+        "C:/Users/gonza/Desktop/CODENECT PROJECT/codenect_project/MAP1/Tiles.tsx": {
+            "scaleInDock": 1
+        },
+        "C:/Users/gonza/Desktop/CODENECT PROJECT/codenect_project/MAP1/[Base]BaseChip_pipo.tsx": {
+            "scaleInDock": 1
+        },
+        "C:/Users/gonza/Desktop/CODENECT PROJECT/codenect_project/MAP1/spritesheet.tsx": {
+            "scaleInDock": 1
+        },
+        "C:/Users/gonza/Desktop/CODENECT PROJECT/codenect_project/Male 01-2.tsx": {
+            "scaleInDock": 1
+        },
+        "C:/Users/gonza/Desktop/CODENECT PROJECT/codenect_project/OfficeComputer_Carpet_pipo_style.tsx": {
+            "scaleInDock": 1
+        },
+        "C:/Users/gonza/Desktop/CODENECT PROJECT/codenect_project/assets/sources/MAP1/spritesheet.tsx": {
+            "scaleInDock": 1
+        },
+        "C:/Users/gonza/Desktop/CODENECT PROJECT/codenect_project/town_tileset (1).tsx": {
+            "scaleInDock": 1
+        },
+        "C:/Users/gonza/Desktop/CODENECT PROJECT/codenect_project/town_tileset.tsx": {
+            "scaleInDock": 1
+        },
+        "Female 06-2.tsx": {
+            "scaleInDock": 1
+        },
+        "Male 01-2.tsx": {
+            "scaleInDock": 1
+        },
+        "Room_1 for task 1.tmx": {
+            "expandedObjectLayers": [
+                7,
+                6
+            ],
+            "scale": 1.5,
+            "selectedLayer": 4,
+            "viewCenter": {
+                "x": 65.33333333333331,
+                "y": 196.33333333333331
+            }
+        },
+        "Tiles.tsx": {
+            "scaleInDock": 1
+        },
+        "[Base]BaseChip_pipo.tsx": {
+            "scaleInDock": 1,
+            "scaleInEditor": 1
+        },
+        "room.tmx": {
+            "scale": 1.6268749999999998,
+            "selectedLayer": 0,
+            "viewCenter": {
+                "x": 159.81559738762968,
+                "y": 253.55359200922015
+            }
+        },
+        "town.tmx": {
+            "scale": 0.75,
+            "selectedLayer": 0,
+            "viewCenter": {
+                "x": 561.3333333333333,
+                "y": 1179.3333333333333
+            }
+        },
+        "town_extras_tileset.tsx": {
+            "scaleInDock": 1
+        },
+        "town_tileset.tsx": {
+            "scaleInDock": 1
+        }
+    },
+    "last.externalTilesetPath": "C:/Users/gonza/Desktop/CODENECT PROJECT/codenect_project/assets/maps",
+    "last.imagePath": "C:/Users/gonza/Desktop/CODENECT PROJECT/codenect_project/assets/maps",
+    "openFiles": [
+        "room.tmx",
+        "Room_1 for task 1.tmx",
+        "town.tmx",
+        "[Base]BaseChip_pipo.tsx"
+    ],
+    "project": "untitled.tiled-project",
+    "recentFiles": [
+        "room.tmx",
+        "Room_1 for task 1.tmx",
+        "[Base]BaseChip_pipo.tsx",
+        "town.tmx"
+    ],
+    "tileset.lastUsedFormat": "tsx"
+}

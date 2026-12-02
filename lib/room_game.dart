@@ -1,9 +1,13 @@
 import 'dart:async' as async;
 import 'dart:math' as math;
+import 'dart:ui' as ui;
 
 import 'package:flame/cache.dart';
 import 'package:flame/collisions.dart';
+import 'package:flame/camera.dart' show FixedResolutionViewport, MaxViewport;
 import 'package:flame/components.dart';
+import 'package:flame/effects.dart' show ReadOnlyPositionProvider;
+import 'package:flame/experimental.dart' show Rectangle;
 import 'package:flame/game.dart';
 import 'package:flame/sprite.dart';
 import 'package:flame_tiled/flame_tiled.dart' hide Text;
@@ -13,15 +17,27 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import 'app_display_settings.dart';
+import 'data/l1_t1_dialogue.dart';
+import 'data/l1_t1_puzzle_data.dart';
+import 'data/map_object_ids.dart';
 import 'data/intro_dialogue.dart' as intro_data;
 import 'data/tutorial_data.dart';
+import 'data/game_hud_strings.dart';
 import 'ui/computer_screen.dart';
+import 'ui/door_transition.dart';
 import 'ui/exit_blocked_popup.dart';
+import 'ui/game_hud.dart';
+import 'ui/game_pause_menu.dart';
 import 'ui/intro_dialogue.dart';
+import 'ui/mia_dialogue_screen.dart';
 import 'ui/lesson_screen.dart';
+import 'ui/puzzle_screen.dart';
 import 'ui/map_transition_overlay.dart';
 import 'ui/test_screen.dart';
 import 'ui/trail_screen.dart';
+import 'models/game_flow_progress.dart';
+import 'models/l1_t1_progress.dart';
+import 'services/game_state.dart';
 
 const int kLessonsRequiredToExit = 9;
 
@@ -35,11 +51,15 @@ class MapTransitionConfig {
     required this.videoPath,
     required this.nextMapName,
     this.spawnPoint,
+    this.spawnObjectName,
+    this.marksBusVideoSeen = false,
   });
 
   final String videoPath;
   final String nextMapName;
   final Offset? spawnPoint;
+  final String? spawnObjectName;
+  final bool marksBusVideoSeen;
 }
 
 class PlayerOutfit {
@@ -70,23 +90,38 @@ class RoomScreen extends StatefulWidget {
     super.key,
     this.playerName = 'Player',
     this.initialOutfit = PlayerOutfit.male,
+    this.userId = '__guest__',
+    this.gameState,
+    this.startAtTown = false,
+    this.onPuzzleRequested,
+    this.onDialogueRequested,
+    this.showHudDuringPuzzle = false,
+    this.showHudDuringVideo = false,
     this.exitTransition = const MapTransitionConfig(
       videoPath: 'assets/videos/town_bus_night_drive_sound.mp4',
-      nextMapName: 'town',
-      spawnPoint: Offset(340.5, 387.25),
+      nextMapName: MapNames.town,
+      spawnObjectName: MapObjectIds.townSpawn,
+      marksBusVideoSeen: true,
     ),
   });
 
   final String playerName;
   final PlayerOutfit initialOutfit;
+  final String userId;
+  final GameState? gameState;
+  final bool startAtTown;
   final MapTransitionConfig exitTransition;
+  final void Function(String puzzleId)? onPuzzleRequested;
+  final void Function(String dialogueId)? onDialogueRequested;
+  final bool showHudDuringPuzzle;
+  final bool showHudDuringVideo;
 
   @override
   State<RoomScreen> createState() => _RoomScreenState();
 }
 
 class _RoomScreenState extends State<RoomScreen>
-    with SingleTickerProviderStateMixin {
+    with SingleTickerProviderStateMixin, WidgetsBindingObserver {
   late final RoomGame _game;
   late final AnimationController _roomFadeController;
   late final CurvedAnimation _roomFadeCurve;
@@ -94,18 +129,29 @@ class _RoomScreenState extends State<RoomScreen>
     debugLabel: 'Room movement controls',
   );
   final Set<LogicalKeyboardKey> _pressedKeys = {};
+  final GlobalKey<_VirtualJoystickState> _joystickKey =
+      GlobalKey<_VirtualJoystickState>();
   late final Future<void> _roomDisplayModeFuture;
   async.Timer? _introDelayTimer;
   bool _showBlackCover = true;
+  bool _pauseMenuIsOpen = false;
+  bool _allowPop = false;
+  bool _resumeEngineAfterPauseMenu = false;
+  bool _inputLockedBeforePauseMenu = false;
 
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
     _roomDisplayModeFuture = _enterRoomDisplayMode();
     _game = RoomGame(
       initialOutfit: widget.initialOutfit,
       exitTransition: widget.exitTransition,
-    )..inputLocked.value = true;
+      startAtTown: widget.startAtTown,
+      gameState: widget.gameState ?? GameState(userId: widget.userId),
+      onPuzzleRequested: widget.onPuzzleRequested,
+      onDialogueRequested: widget.onDialogueRequested,
+    )..inputLocked.value = !widget.startAtTown;
     _roomFadeController = AnimationController(
       vsync: this,
       duration: const Duration(milliseconds: kFadeInMs),
@@ -116,14 +162,18 @@ class _RoomScreenState extends State<RoomScreen>
       curve: Curves.easeIn,
       reverseCurve: Curves.easeOut,
     );
-    _game.introSequenceStarted.addListener(_beginRoomFade);
+    if (!widget.startAtTown) {
+      _game.introSequenceStarted.addListener(_beginRoomFade);
+    }
     WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (widget.startAtTown && mounted) _roomFadeController.reverse();
       if (mounted) _keyboardFocusNode.requestFocus();
     });
   }
 
   @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
     async.unawaited(_restoreDisplayMode());
     _introDelayTimer?.cancel();
     _game.introSequenceStarted.removeListener(_beginRoomFade);
@@ -133,6 +183,87 @@ class _RoomScreenState extends State<RoomScreen>
       ..dispose();
     _keyboardFocusNode.dispose();
     super.dispose();
+  }
+
+  void _togglePauseMenu() {
+    if (_showBlackCover ||
+        _game.isDoorTransitionActive ||
+        (_game.isMapTransitionActive && !_game.mapTransitionReady.value)) {
+      return;
+    }
+    if (_pauseMenuIsOpen) {
+      _closePauseMenu();
+    } else {
+      _openPauseMenu();
+    }
+  }
+
+  void _openPauseMenu() {
+    if (_pauseMenuIsOpen ||
+        _showBlackCover ||
+        _game.isDoorTransitionActive ||
+        (_game.isMapTransitionActive && !_game.mapTransitionReady.value)) {
+      return;
+    }
+    _resumeEngineAfterPauseMenu = !_game.paused;
+    _inputLockedBeforePauseMenu = _game.inputLocked.value;
+    _clearHeldMovement();
+    _game.inputLocked.value = true;
+    _game.pauseMenuOpen.value = true;
+    if (!_game.paused) _game.pauseEngine();
+    setState(() => _pauseMenuIsOpen = true);
+  }
+
+  void _closePauseMenu() {
+    if (!_pauseMenuIsOpen) return;
+    _clearHeldMovement();
+    _game.pauseMenuOpen.value = false;
+    _game.inputLocked.value = _inputLockedBeforePauseMenu;
+    setState(() => _pauseMenuIsOpen = false);
+    if (_resumeEngineAfterPauseMenu && !_game.uiOpen.value) {
+      _game.resumeEngine();
+    }
+  }
+
+  void _clearHeldMovement() {
+    _pressedKeys.clear();
+    _joystickKey.currentState?.clearMovement();
+    _game.setMovementDirection(Vector2.zero());
+  }
+
+  Future<void> _leaveGame() async {
+    await _game.persistProgress();
+    if (!mounted) return;
+    _allowPop = true;
+    setState(() {});
+    await WidgetsBinding.instance.endOfFrame;
+    if (mounted) Navigator.of(context).pop();
+  }
+
+  Future<void> _showSettings() => showGameSettingsDialog(context);
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed) {
+      if (_pauseMenuIsOpen) {
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          if (mounted && _pauseMenuIsOpen && !_game.paused) {
+            _game.pauseEngine();
+          }
+        });
+      }
+      return;
+    }
+    if (state == AppLifecycleState.inactive ||
+        state == AppLifecycleState.hidden ||
+        state == AppLifecycleState.paused) {
+      _pressedKeys.clear();
+      if (_pauseMenuIsOpen) {
+        _game.pauseEngine();
+        return;
+      }
+      _game.closeTaskOverlayForInterruption();
+    }
   }
 
   void _beginRoomFade() {
@@ -148,8 +279,8 @@ class _RoomScreenState extends State<RoomScreen>
     _introDelayTimer = async.Timer(
       const Duration(milliseconds: kIntroDelayMs),
       () {
-        if (!mounted || !_game.introShown || !_game.inputLocked.value) return;
-        _game.showOverlay('intro');
+        if (!mounted || !_game.inputLocked.value) return;
+        _game.showInitialPrompt();
       },
     );
   }
@@ -186,275 +317,256 @@ class _RoomScreenState extends State<RoomScreen>
         platform == TargetPlatform.macOS ||
         platform == TargetPlatform.linux;
 
-    return Scaffold(
-      backgroundColor: Colors.black,
-      resizeToAvoidBottomInset: false,
-      body: Focus(
-        focusNode: _keyboardFocusNode,
-        onKeyEvent: _handleKeyEvent,
-        onFocusChange: (hasFocus) {
-          if (!hasFocus) {
-            _pressedKeys.clear();
-            _updateKeyboardMovement();
-          }
-        },
-        child: Stack(
-          fit: StackFit.expand,
-          children: [
-            Positioned.fill(
-              child: GameWidget(
-                game: _game,
-                overlayBuilderMap: {
-                  'intro': (context, game) => IntroDialogue(
-                    pages: intro_data.introPages,
-                    onFinished: () {
-                      _game.hideOverlay('intro');
-                      _game.setMovementDirection(Vector2.zero());
-                      _game.inputLocked.value = false;
-                    },
-                  ),
-                  'mapTransition': (context, game) {
-                    final transition = _game.activeTransition;
-                    if (transition == null) {
-                      throw StateError(
-                        'A map transition overlay requires an active transition.',
-                      );
-                    }
-                    return MapTransitionOverlay(
-                      videoPath: transition.videoPath,
-                      nextMapName: transition.nextMapName,
-                      onVideoFinished: _game.loadTransitionDestination,
-                      onTransitionFinished: _game.finishMapTransition,
-                    );
-                  },
-                  'computer': (context, game) => ComputerScreen(
-                    onLeave: () {
-                      _game.hideOverlay('computer');
-                      if (!_game.uiOpen.value) {
-                        _game.resumeEngine();
-                      }
-                    },
-                    onStart: () {
-                      // TODO: Show tutorial-complete messaging or a
-                      // "REVIEW TUTORIAL" label here.
-                      _game.hideOverlay('computer');
-                      _game.showOverlay('trail');
-                    },
-                  ),
-                  'trail': (context, game) => ValueListenableBuilder<Set<int>>(
-                    valueListenable: _game.completedLessons,
-                    builder: (context, completed, child) => TrailScreen(
-                      completed: completed,
-                      onOpenLesson: (number) {
-                        _game.currentLesson.value = number;
-                        _game.hideOverlay('trail');
-                        _game.showOverlay('lesson');
-                      },
-                      onClose: () {
-                        _game.hideOverlay('trail');
-                        _game.showOverlay('computer');
-                      },
+    return PopScope<void>(
+      canPop: _allowPop,
+      onPopInvokedWithResult: (didPop, result) {
+        if (!didPop && !_allowPop) _togglePauseMenu();
+      },
+      child: Scaffold(
+        backgroundColor: Colors.black,
+        resizeToAvoidBottomInset: false,
+        body: Focus(
+          focusNode: _keyboardFocusNode,
+          onKeyEvent: _handleKeyEvent,
+          onFocusChange: (hasFocus) {
+            if (!hasFocus) {
+              _pressedKeys.clear();
+              _updateKeyboardMovement();
+            }
+          },
+          child: Stack(
+            fit: StackFit.expand,
+            children: [
+              Positioned.fill(
+                child: GameWidget(
+                  game: _game,
+                  overlayBuilderMap: {
+                    'intro': (context, game) => IntroDialogue(
+                      pages: intro_data.introPages,
+                      onFinished: _game.finishInitialDialogue,
+                      onPause: _togglePauseMenu,
+                      pauseMenuOpen: _game.pauseMenuOpen,
                     ),
-                  ),
-                  'exitBlocked': (context, game) => ExitBlockedPopup(
-                    completedCount: _game.completedLessons.value.length,
-                    onClose: () {
-                      _game.hideOverlay('exitBlocked');
-                      if (!_game.uiOpen.value) {
-                        _game.resumeEngine();
-                      }
-                    },
-                  ),
-                  'test': (context, game) => ValueListenableBuilder<int>(
-                    valueListenable: _game.currentLesson,
-                    builder: (context, number, child) {
-                      final lesson = lessonByNumber(number);
-                      if (lesson == null) {
+                    'tutorialChoice': (context, game) =>
+                        ValueListenableBuilder<
+                          intro_data.IntroDialogueChoiceStep?
+                        >(
+                          valueListenable: _game.activeTutorialChoice,
+                          builder: (context, step, child) {
+                            if (step == null) {
+                              throw StateError(
+                                'A tutorial choice overlay requires an active choice.',
+                              );
+                            }
+                            return IntroDialogueChoice(
+                              step: step,
+                              onSelected: _game.handleTutorialChoice,
+                              onPause: _togglePauseMenu,
+                            );
+                          },
+                        ),
+                    'mapTransition': (context, game) {
+                      final transition = _game.activeTransition;
+                      if (transition == null) {
                         throw StateError(
-                          'No tutorial lesson with number $number',
+                          'A map transition overlay requires an active transition.',
                         );
                       }
-                      return TestScreen(
-                        lesson: lesson,
-                        onExit: () {
-                          _game.hideOverlay('test');
-                          _game.showOverlay('lesson');
-                        },
-                        onPassed: (score) {
-                          _game.completeLessonTest(
-                            lessonNumber: lesson.number,
-                            score: score,
-                          );
-                        },
+                      return MapTransitionOverlay(
+                        videoPath: transition.videoPath,
+                        nextMapName: transition.nextMapName,
+                        pauseMenuOpen: _game.pauseMenuOpen,
+                        pauseMenuReady: _game.mapTransitionReady,
+                        onVideoFinished: _game.loadTransitionDestination,
+                        onTransitionFinished: _game.finishMapTransition,
                       );
                     },
-                  ),
-                  'lesson': (context, game) => ValueListenableBuilder<int>(
-                    valueListenable: _game.currentLesson,
-                    builder: (context, number, child) {
-                      void onBack() {
-                        _game.hideOverlay('lesson');
+                    'doorTransition': (context, game) => DoorTransition(
+                      onFadeOut: _game.loadDoorDestination,
+                      onFinished: _game.finishDoorTransition,
+                    ),
+                    'miaDialogue': (context, game) {
+                      final lines = _game.activeDialogue;
+                      if (lines == null) {
+                        throw StateError(
+                          'Mia dialogue requires an active dialogue script.',
+                        );
+                      }
+                      return MiaDialogueScreen(
+                        lines: lines,
+                        onFinished: _game.finishMiaDialogue,
+                        onCancel: _game.cancelMiaDialogue,
+                        onPause: _togglePauseMenu,
+                      );
+                    },
+                    'puzzle': (context, game) => PuzzleScreen(
+                      data: l1T1Puzzle,
+                      progress: _game.levelOneProgress,
+                      onProgressChanged: _game.saveLevelOneProgress,
+                      onDone: _game.closePuzzle,
+                      onPause: _togglePauseMenu,
+                    ),
+                    'computer': (context, game) => ComputerScreen(
+                      onLeave: () {
+                        _game.hideOverlay('computer');
+                        if (!_game.uiOpen.value) {
+                          _game.resumeEngine();
+                        }
+                      },
+                      onSkip: _game.openTutorialSkipConfirmation,
+                      onStart: () {
+                        // TODO: Show tutorial-complete messaging or a
+                        // "REVIEW TUTORIAL" label here.
+                        _game.hideOverlay('computer');
                         _game.showOverlay('trail');
-                      }
-
-                      final lesson = lessonByNumber(number);
-                      if (lesson == null) {
-                        throw StateError(
-                          'No tutorial lesson with number $number',
-                        );
-                      }
-                      return LessonScreen(
-                        lesson: lesson,
-                        onBack: onBack,
-                        onTakeTest: () {
-                          _game.hideOverlay('lesson');
-                          _game.showOverlay('test');
-                        },
-                      );
-                    },
-                  ),
-                },
-              ),
-            ),
-            Positioned(
-              top: 0,
-              left: 0,
-              child: AnimatedBuilder(
-                animation: _game.uiOpen,
-                builder: (context, child) => Offstage(
-                  offstage: _game.isMapTransitionActive,
-                  child: IgnorePointer(
-                    ignoring:
-                        _game.isIntroActive || _game.isMapTransitionActive,
-                    child: child,
-                  ),
-                ),
-                child: SafeArea(
-                  child: Padding(
-                    padding: const EdgeInsets.all(8),
-                    child: _RoomFloatingButton(
-                      tooltip: 'Return to lobby',
-                      icon: Icons.arrow_back,
-                      onPressed: () => Navigator.of(context).maybePop(),
+                      },
                     ),
-                  ),
-                ),
-              ),
-            ),
-            Positioned(
-              top: 0,
-              right: 0,
-              child: AnimatedBuilder(
-                animation: _game.uiOpen,
-                builder: (context, child) => Offstage(
-                  offstage: _game.isMapTransitionActive,
-                  child: IgnorePointer(
-                    ignoring:
-                        _game.isIntroActive || _game.isMapTransitionActive,
-                    child: child,
-                  ),
-                ),
-                child: SafeArea(
-                  child: Padding(
-                    padding: const EdgeInsets.all(8),
-                    child: _RoomFloatingButton(
-                      tooltip: 'Swap body, hair, and back layers',
-                      icon: Icons.face_retouching_natural,
-                      onPressed: _game.toggleOutfit,
-                    ),
-                  ),
-                ),
-              ),
-            ),
-            Positioned(
-              left: 0,
-              bottom: 0,
-              child: AnimatedBuilder(
-                animation: Listenable.merge([_game.inputLocked, _game.uiOpen]),
-                builder: (context, child) {
-                  final locked = _game.inputLocked.value;
-                  final uiOpen = _game.uiOpen.value;
-                  return Offstage(
-                    offstage: uiOpen,
-                    child: IgnorePointer(
-                      ignoring: locked || uiOpen,
-                      child: AnimatedOpacity(
-                        opacity: locked ? 0 : 1,
-                        duration: const Duration(milliseconds: kHudFadeMs),
-                        child: child,
-                      ),
-                    ),
-                  );
-                },
-                child: SafeArea(
-                  child: Padding(
-                    padding: const EdgeInsets.all(12),
-                    child: _VirtualJoystick(
-                      onDirectionChanged: _game.setMovementDirection,
-                    ),
-                  ),
-                ),
-              ),
-            ),
-            Positioned(
-              right: 12,
-              bottom: 88,
-              child: SafeArea(
-                child: AnimatedBuilder(
-                  animation: Listenable.merge([
-                    _game.nearZone,
-                    _game.uiOpen,
-                    _game.inputLocked,
-                  ]),
-                  builder: (context, child) {
-                    final zone = _game.nearZone.value;
-                    if (zone == null) return const SizedBox.shrink();
-                    final locked = _game.inputLocked.value;
-                    final uiOpen = _game.uiOpen.value;
-                    final label = zone == 'computer_interact' ? 'USE' : 'EXIT';
-                    return Offstage(
-                      offstage: uiOpen,
-                      child: IgnorePointer(
-                        ignoring: locked || uiOpen,
-                        child: AnimatedOpacity(
-                          opacity: locked ? 0 : 1,
-                          duration: const Duration(milliseconds: kHudFadeMs),
-                          child: ElevatedButton(
-                            onPressed: () => _game.interact(zone),
-                            style: ElevatedButton.styleFrom(
-                              backgroundColor: const Color(0xFFFFC933),
-                              foregroundColor: const Color(0xFF150B34),
-                              minimumSize: const Size(96, 48),
-                              shape: const RoundedRectangleBorder(
-                                borderRadius: BorderRadius.zero,
-                              ),
-                            ),
-                            child: Text(
-                              label,
-                              style: const TextStyle(
-                                fontWeight: FontWeight.bold,
-                                letterSpacing: 1.5,
-                              ),
-                            ),
+                    'trail': (context, game) =>
+                        ValueListenableBuilder<Set<int>>(
+                          valueListenable: _game.completedLessons,
+                          builder: (context, completed, child) => TrailScreen(
+                            completed: completed,
+                            onSkip: _game.openTutorialSkipConfirmation,
+                            onPause: _togglePauseMenu,
+                            onOpenLesson: (number) {
+                              _game.currentLesson.value = number;
+                              _game.hideOverlay('trail');
+                              _game.showOverlay('lesson');
+                            },
+                            onClose: () {
+                              _game.hideOverlay('trail');
+                              _game.showOverlay('computer');
+                            },
                           ),
                         ),
-                      ),
-                    );
+                    'exitBlocked': (context, game) => ExitBlockedPopup(
+                      completedCount: _game.completedLessons.value.length,
+                      onClose: () {
+                        _game.hideOverlay('exitBlocked');
+                        if (!_game.uiOpen.value) {
+                          _game.resumeEngine();
+                        }
+                      },
+                    ),
+                    'test': (context, game) => ValueListenableBuilder<int>(
+                      valueListenable: _game.currentLesson,
+                      builder: (context, number, child) {
+                        final lesson = lessonByNumber(number);
+                        if (lesson == null) {
+                          throw StateError(
+                            'No tutorial lesson with number $number',
+                          );
+                        }
+                        return TestScreen(
+                          lesson: lesson,
+                          onExit: () {
+                            _game.hideOverlay('test');
+                            _game.showOverlay('lesson');
+                          },
+                          onPassed: (score) {
+                            _game.completeLessonTest(
+                              lessonNumber: lesson.number,
+                              score: score,
+                            );
+                          },
+                          onPause: _togglePauseMenu,
+                        );
+                      },
+                    ),
+                    'lesson': (context, game) => ValueListenableBuilder<int>(
+                      valueListenable: _game.currentLesson,
+                      builder: (context, number, child) {
+                        void onBack() {
+                          _game.hideOverlay('lesson');
+                          _game.showOverlay('trail');
+                        }
+
+                        final lesson = lessonByNumber(number);
+                        if (lesson == null) {
+                          throw StateError(
+                            'No tutorial lesson with number $number',
+                          );
+                        }
+                        return LessonScreen(
+                          lesson: lesson,
+                          onBack: onBack,
+                          onTakeTest: () {
+                            _game.hideOverlay('lesson');
+                            _game.showOverlay('test');
+                          },
+                        );
+                      },
+                    ),
                   },
                 ),
               ),
-            ),
-            if (showKeyboardHint)
               Positioned(
-                bottom: 12,
-                right: 12,
+                top: 0,
+                left: 0,
+                right: 0,
+                child: AnimatedBuilder(
+                  animation: _game.uiOpen,
+                  builder: (context, child) {
+                    final hudHidden =
+                        (_game.isPuzzleOverlayActive &&
+                            !widget.showHudDuringPuzzle) ||
+                        (_game.isMapTransitionActive &&
+                            !widget.showHudDuringVideo);
+                    return Offstage(
+                      offstage: hudHidden,
+                      child: Padding(
+                        padding: const EdgeInsets.only(right: 68),
+                        child: child,
+                      ),
+                    );
+                  },
+                  child: GameHud(
+                    score: _game.l1T1Score,
+                    scoreReady: _game.scoreReady,
+                    avatarImages: _game.avatarImages,
+                    hint: _game.objectiveHint,
+                  ),
+                ),
+              ),
+              Positioned(
+                top: 0,
+                right: 0,
+                child: SafeArea(
+                  child: Padding(
+                    padding: const EdgeInsets.all(8),
+                    child: AnimatedBuilder(
+                      animation: Listenable.merge([
+                        _game.uiOpen,
+                        _game.mapTransitionReady,
+                      ]),
+                      builder: (context, child) => IgnorePointer(
+                        ignoring:
+                            _showBlackCover ||
+                            _game.isDoorTransitionActive ||
+                            (_game.isMapTransitionActive &&
+                                !_game.mapTransitionReady.value),
+                        child: child,
+                      ),
+                      child: _RoomFloatingButton(
+                        tooltip: GameHudStrings.menuTooltip,
+                        icon: Icons.menu,
+                        onPressed: _togglePauseMenu,
+                        size: 52,
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+              Positioned(
+                left: 0,
+                bottom: 0,
                 child: AnimatedBuilder(
                   animation: Listenable.merge([
                     _game.inputLocked,
                     _game.uiOpen,
                   ]),
                   builder: (context, child) {
-                    final locked = _game.inputLocked.value;
+                    final locked = _game.controlsLocked;
                     final uiOpen = _game.uiOpen.value;
                     return Offstage(
                       offstage: uiOpen,
@@ -468,21 +580,151 @@ class _RoomScreenState extends State<RoomScreen>
                       ),
                     );
                   },
-                  child: const _WASDHint(),
-                ),
-              ),
-            if (_showBlackCover)
-              Positioned.fill(
-                child: IgnorePointer(
-                  child: AnimatedBuilder(
-                    animation: _roomFadeCurve,
-                    builder: (context, child) =>
-                        Opacity(opacity: _roomFadeCurve.value, child: child),
-                    child: const ColoredBox(color: Colors.black),
+                  child: SafeArea(
+                    child: Padding(
+                      padding: const EdgeInsets.all(12),
+                      child: _VirtualJoystick(
+                        key: _joystickKey,
+                        onDirectionChanged: _game.setMovementDirection,
+                      ),
+                    ),
                   ),
                 ),
               ),
-          ],
+              Positioned(
+                right: 12,
+                bottom: 88,
+                child: SafeArea(
+                  child: AnimatedBuilder(
+                    animation: Listenable.merge([
+                      _game.nearZone,
+                      _game.uiOpen,
+                      _game.inputLocked,
+                      _game.lockedDoorMessage,
+                    ]),
+                    builder: (context, child) {
+                      final zone = _game.nearZone.value;
+                      final message = _game.lockedDoorMessage.value;
+                      if (zone == null && message == null) {
+                        return const SizedBox.shrink();
+                      }
+                      final locked = _game.controlsLocked;
+                      final uiOpen = _game.uiOpen.value;
+                      final label = switch (zone) {
+                        MapObjectIds.tutorialPc ||
+                        MapObjectIds.miaPc => 'INTERACT',
+                        MapObjectIds.miaNpc => 'TALK',
+                        MapObjectIds.door1 => 'ENTER',
+                        MapObjectIds.playerDoor ||
+                        MapObjectIds.door2 ||
+                        MapObjectIds.door3 ||
+                        MapObjectIds.door4 ||
+                        MapObjectIds.schoolDoor ||
+                        MapObjectIds.libraryDoor ||
+                        MapObjectIds.clinicDoor => 'LOCKED',
+                        MapObjectIds.tutorialExit ||
+                        MapObjectIds.miaExit => 'EXIT',
+                        _ => 'INTERACT',
+                      };
+                      return Offstage(
+                        offstage: uiOpen || (zone == null && message == null),
+                        child: IgnorePointer(
+                          ignoring: locked || uiOpen,
+                          child: AnimatedOpacity(
+                            opacity: locked ? 0 : 1,
+                            duration: const Duration(milliseconds: kHudFadeMs),
+                            child: Column(
+                              mainAxisSize: MainAxisSize.min,
+                              crossAxisAlignment: CrossAxisAlignment.end,
+                              children: [
+                                if (zone != null)
+                                  ElevatedButton(
+                                    onPressed: () => _game.interact(zone),
+                                    style: ElevatedButton.styleFrom(
+                                      backgroundColor: const Color(0xFFFFC933),
+                                      foregroundColor: const Color(0xFF150B34),
+                                      minimumSize: const Size(96, 48),
+                                      shape: const RoundedRectangleBorder(
+                                        borderRadius: BorderRadius.zero,
+                                      ),
+                                    ),
+                                    child: Text(
+                                      label,
+                                      style: const TextStyle(
+                                        fontWeight: FontWeight.bold,
+                                        letterSpacing: 1.5,
+                                      ),
+                                    ),
+                                  ),
+                                if (message != null)
+                                  Padding(
+                                    padding: const EdgeInsets.only(top: 6),
+                                    child: Text(
+                                      message,
+                                      textAlign: TextAlign.right,
+                                      style: const TextStyle(
+                                        color: Colors.white,
+                                        backgroundColor: Color(0xDD120A26),
+                                      ),
+                                    ),
+                                  ),
+                              ],
+                            ),
+                          ),
+                        ),
+                      );
+                    },
+                  ),
+                ),
+              ),
+              if (showKeyboardHint)
+                Positioned(
+                  bottom: 12,
+                  right: 12,
+                  child: AnimatedBuilder(
+                    animation: Listenable.merge([
+                      _game.inputLocked,
+                      _game.uiOpen,
+                    ]),
+                    builder: (context, child) {
+                      final locked = _game.controlsLocked;
+                      final uiOpen = _game.uiOpen.value;
+                      return Offstage(
+                        offstage: uiOpen,
+                        child: IgnorePointer(
+                          ignoring: locked || uiOpen,
+                          child: AnimatedOpacity(
+                            opacity: locked ? 0 : 1,
+                            duration: const Duration(milliseconds: kHudFadeMs),
+                            child: child,
+                          ),
+                        ),
+                      );
+                    },
+                    child: const _WASDHint(),
+                  ),
+                ),
+              if (_showBlackCover)
+                Positioned.fill(
+                  child: IgnorePointer(
+                    child: AnimatedBuilder(
+                      animation: _roomFadeCurve,
+                      builder: (context, child) =>
+                          Opacity(opacity: _roomFadeCurve.value, child: child),
+                      child: const ColoredBox(color: Colors.black),
+                    ),
+                  ),
+                ),
+              if (_pauseMenuIsOpen)
+                Positioned.fill(
+                  child: GamePauseMenu(
+                    onContinue: _closePauseMenu,
+                    onSettings: _showSettings,
+                    onBackToLobby: _leaveGame,
+                  ),
+                ),
+            ],
+          ),
         ),
       ),
     );
@@ -500,8 +742,13 @@ class _RoomScreenState extends State<RoomScreen>
   };
 
   KeyEventResult _handleKeyEvent(FocusNode node, KeyEvent event) {
+    if (event.logicalKey == LogicalKeyboardKey.escape &&
+        event is KeyDownEvent) {
+      _togglePauseMenu();
+      return KeyEventResult.handled;
+    }
     if (event.logicalKey == LogicalKeyboardKey.keyE && event is KeyDownEvent) {
-      if (_game.inputLocked.value || _game.uiOpen.value) {
+      if (_game.controlsLocked) {
         return KeyEventResult.handled;
       }
       final zone = _game.nearZone.value;
@@ -513,7 +760,7 @@ class _RoomScreenState extends State<RoomScreen>
 
     final key = event.logicalKey;
     if (!_movementKeys.contains(key)) return KeyEventResult.ignored;
-    if (_game.inputLocked.value || _game.uiOpen.value) {
+    if (_game.controlsLocked) {
       _pressedKeys.clear();
       _game.setMovementDirection(Vector2.zero());
       return KeyEventResult.handled;
@@ -532,7 +779,7 @@ class _RoomScreenState extends State<RoomScreen>
   }
 
   void _updateKeyboardMovement() {
-    if (_game.inputLocked.value || _game.uiOpen.value) {
+    if (_game.controlsLocked) {
       _pressedKeys.clear();
       _game.setMovementDirection(Vector2.zero());
       return;
@@ -560,7 +807,7 @@ class _RoomScreenState extends State<RoomScreen>
 }
 
 class _VirtualJoystick extends StatefulWidget {
-  const _VirtualJoystick({required this.onDirectionChanged});
+  const _VirtualJoystick({super.key, required this.onDirectionChanged});
 
   final ValueChanged<Vector2> onDirectionChanged;
 
@@ -573,8 +820,18 @@ class _VirtualJoystickState extends State<_VirtualJoystick> {
   static const _knobSize = 48.0;
   static const _travel = (_size - _knobSize) / 2;
   Offset _offset = Offset.zero;
+  bool _isDragging = false;
+  bool _blockedUntilRelease = false;
+
+  void clearMovement() {
+    _blockedUntilRelease = _isDragging;
+    if (_offset != Offset.zero) setState(() => _offset = Offset.zero);
+    widget.onDirectionChanged(Vector2.zero());
+  }
 
   void _updateDirection(Offset localPosition) {
+    if (_blockedUntilRelease) return;
+    _isDragging = true;
     final delta = localPosition - const Offset(_size / 2, _size / 2);
     final limitedDelta = delta.distance > _travel
         ? delta / delta.distance * _travel
@@ -591,6 +848,8 @@ class _VirtualJoystickState extends State<_VirtualJoystick> {
   }
 
   void _stopMoving() {
+    _isDragging = false;
+    _blockedUntilRelease = false;
     setState(() => _offset = Offset.zero);
     widget.onDirectionChanged(Vector2.zero());
   }
@@ -657,11 +916,13 @@ class _RoomFloatingButton extends StatelessWidget {
     required this.tooltip,
     required this.icon,
     required this.onPressed,
+    this.size = 48,
   });
 
   final String tooltip;
   final IconData icon;
   final VoidCallback onPressed;
+  final double size;
 
   @override
   Widget build(BuildContext context) {
@@ -672,8 +933,8 @@ class _RoomFloatingButton extends StatelessWidget {
         child: InkWell(
           onTap: onPressed,
           child: Container(
-            width: 44,
-            height: 44,
+            width: size,
+            height: size,
             alignment: Alignment.center,
             decoration: BoxDecoration(
               border: Border.all(color: const Color(0xFF8F6BFF), width: 1),
@@ -762,35 +1023,60 @@ class RoomGame extends FlameGame with HasCollisionDetection {
     this.initialOutfit = PlayerOutfit.male,
     this.onExitTown,
     this.exitTransition,
+    this.startAtTown = false,
+    this.gameState,
+    this.onPuzzleRequested,
+    this.onDialogueRequested,
   }) {
     debugMode = false;
   }
 
   static const _imageDirectory = 'assets/maps/';
   static const _tileSize = 32.0;
-  static const _baseLayerNames = {'floor', 'Tile Layer 2', 'design', 'wall'};
-  static const _townTilesetSources = {
-    '../../MAP1/[Base]BaseChip_pipo.tsx': 'base_chip.tsx',
-    '../../town_tileset.tsx': 'town_tileset.tsx',
-    '../../town_tileset (1).tsx': 'town_tileset_1.tsx',
-    '../../Male 01-2.tsx': 'male_01-2.tsx',
-    'town_extras_tileset.tsx': 'town_extras.tsx',
-    '../../MAP1/Tiles.tsx': 'metro_tiles.tsx',
+  static const _doorExitGap = 8.0;
+  static const _roomCameraFitPadding = 1.1;
+  static const _homeMapName = MapNames.tutorialRoom;
+  static const _taskRoomMapName = MapNames.miaRoom;
+  static const _legacyLayeredHomeMapName = 'player_home';
+  // Resolve the current TMX's old source paths to the bundled tileset copies.
+  static const _roomTilesetSourceAliases = <String, String>{
+    '[Base]BaseChip_pipo.tsx': 'tilesets/base_chip.tsx',
+    'tilesets/Female 06-2.tsx': 'tilesets/task_room_female.tsx',
+    '../../../OfficeComputer_Carpet_pipo_style.tsx':
+        'tilesets/task_room_office.tsx',
   };
-
+  static const _miaSpritePath = 'assets/maps/tilesets/female_06-2.png';
+  static const townCameraTilesWide = 15;
+  static const townCameraTilesHigh = 10;
+  static const _baseLayerNames = {'floor', 'Tile Layer 2', 'design', 'wall'};
   final PlayerOutfit initialOutfit;
   final VoidCallback? onExitTown;
   final MapTransitionConfig? exitTransition;
+  final bool startAtTown;
+  final GameState? gameState;
+  final void Function(String puzzleId)? onPuzzleRequested;
+  final void Function(String dialogueId)? onDialogueRequested;
   final ValueNotifier<String?> nearZone = ValueNotifier<String?>(null);
+  final ValueNotifier<String?> lockedDoorMessage = ValueNotifier<String?>(null);
   final ValueNotifier<bool> uiOpen = ValueNotifier<bool>(false);
   final ValueNotifier<bool> inputLocked = ValueNotifier<bool>(false);
   final ValueNotifier<bool> introSequenceStarted = ValueNotifier<bool>(false);
+  final ValueNotifier<intro_data.IntroDialogueChoiceStep?>
+  activeTutorialChoice = ValueNotifier<intro_data.IntroDialogueChoiceStep?>(
+    null,
+  );
   final ValueNotifier<int> currentLesson = ValueNotifier<int>(1);
   final ValueNotifier<Set<int>> completedLessons = ValueNotifier<Set<int>>(
     <int>{},
   );
   final ValueNotifier<Map<int, int>> lessonTestScores =
       ValueNotifier<Map<int, int>>(<int, int>{});
+  final ValueNotifier<int> l1T1Score = ValueNotifier<int>(0);
+  final ValueNotifier<bool> scoreReady = ValueNotifier<bool>(false);
+  final ValueNotifier<List<ui.Image>?> avatarImages =
+      ValueNotifier<List<ui.Image>?>(null);
+  final ValueNotifier<bool> pauseMenuOpen = ValueNotifier<bool>(false);
+  final ValueNotifier<bool> mapTransitionReady = ValueNotifier<bool>(false);
   final Set<String> _activeUiOverlays = <String>{};
   final Vector2 _movementDirection = Vector2.zero();
   final Images _spriteImages = Images(prefix: 'assets/sprites/');
@@ -800,8 +1086,23 @@ class RoomGame extends FlameGame with HasCollisionDetection {
   List<Component> _mapComponents = [];
   MapTransitionConfig? _activeTransition;
   Future<void>? _destinationLoadFuture;
+  Future<void>? _doorDestinationLoadFuture;
+  String? _doorDestinationName;
+  Offset? _doorDestinationSpawnPoint;
+  String? _doorDestinationSpawnObjectName;
+  Map<String, Offset> _townDoorSpawnPoints = const {};
+  String _activeMapName = '';
   bool _transitionStarted = false;
   bool introShown = false;
+  bool _showIntroOnStart = false;
+  bool _showTutorialChoiceOnStart = false;
+  bool _initialLoadReady = false;
+  bool _isTownMap = false;
+  bool _isTaskRoom = false;
+  List<DialogueLine>? _activeDialogue;
+  GameFlowProgress _flowProgress = GameFlowProgress.initial;
+  L1T1Progress _levelOneProgress = L1T1Progress.initial;
+  Future<void> _pendingFlowSave = Future<void>.value();
   Player? _player;
 
   Player get player {
@@ -814,13 +1115,46 @@ class RoomGame extends FlameGame with HasCollisionDetection {
 
   List<Rect> get collisionBounds => List.unmodifiable(_collisionBounds);
 
-  bool get canExit => completedLessons.value.length >= kLessonsRequiredToExit;
+  bool get canExit =>
+      _flowProgress.tutorialCompleted ||
+      completedLessons.value.length >= kLessonsRequiredToExit;
 
   bool get isIntroActive => _activeUiOverlays.contains('intro');
 
   bool get isMapTransitionActive => _activeUiOverlays.contains('mapTransition');
 
+  bool get isPuzzleOverlayActive => _activeUiOverlays.contains('puzzle');
+
+  bool get isDoorTransitionActive =>
+      _activeUiOverlays.contains('doorTransition');
+
+  bool get controlsLocked => inputLocked.value || uiOpen.value;
+
+  bool get isTaskOverlayActive => _activeUiOverlays.any(
+    const {
+      'intro',
+      'tutorialChoice',
+      'doorTransition',
+      'miaDialogue',
+      'puzzle',
+    }.contains,
+  );
+
   MapTransitionConfig? get activeTransition => _activeTransition;
+
+  L1T1Progress get levelOneProgress => _levelOneProgress;
+
+  GameFlowProgress get gameFlowProgress => _flowProgress;
+
+  String get activeMapName => _activeMapName;
+
+  List<DialogueLine>? get activeDialogue => _activeDialogue;
+
+  final ValueNotifier<String?> objectiveHint = ValueNotifier<String?>(null);
+  final ValueNotifier<bool> taskPcMarkerVisible = ValueNotifier<bool>(false);
+  final ValueNotifier<bool> tutorialPcMarkerVisible = ValueNotifier<bool>(
+    false,
+  );
 
   void showOverlay(String name) {
     overlays.add(name);
@@ -838,17 +1172,93 @@ class RoomGame extends FlameGame with HasCollisionDetection {
     uiOpen.value = _activeUiOverlays.isNotEmpty;
   }
 
+  void showInitialPrompt() {
+    if (!_initialLoadReady || !inputLocked.value) return;
+    if (introShown) {
+      showOverlay('intro');
+    } else if (_showTutorialChoiceOnStart) {
+      _showTutorialChoice(intro_data.tutorialChoiceStep);
+    }
+  }
+
+  Future<void> finishInitialDialogue() async {
+    final progress = _flowProgress.copyWith(introDialogueSeen: true);
+    if (gameState case final state?) {
+      await state.saveGameFlowProgress(progress);
+    }
+    _flowProgress = progress;
+    introShown = false;
+    _showIntroOnStart = false;
+    _showTutorialChoiceOnStart = false;
+    hideOverlay('intro');
+    _showTutorialChoice(intro_data.tutorialChoiceStep);
+  }
+
+  void _showTutorialChoice(intro_data.IntroDialogueChoiceStep step) {
+    activeTutorialChoice.value = step;
+    showOverlay('tutorialChoice');
+  }
+
+  void openTutorialSkipConfirmation() {
+    for (final name in const ['computer', 'trail', 'lesson', 'test']) {
+      hideOverlay(name);
+    }
+    inputLocked.value = true;
+    pauseEngine();
+    _showTutorialChoice(intro_data.tutorialSkipConfirmationStep);
+  }
+
+  Future<void> handleTutorialChoice(
+    intro_data.IntroDialogueChoiceAction action,
+  ) async {
+    switch (action) {
+      case intro_data.IntroDialogueChoiceAction.takeTutorial:
+        await _finishTutorialChoice(skipped: false);
+      case intro_data.IntroDialogueChoiceAction.requestSkip:
+        activeTutorialChoice.value = intro_data.tutorialSkipConfirmationStep;
+      case intro_data.IntroDialogueChoiceAction.confirmSkip:
+        await _finishTutorialChoice(skipped: true);
+      case intro_data.IntroDialogueChoiceAction.goBack:
+        activeTutorialChoice.value = intro_data.tutorialChoiceStep;
+    }
+  }
+
+  Future<void> _finishTutorialChoice({required bool skipped}) async {
+    final progress = _flowProgress.copyWith(
+      tutorialCompleted: skipped ? true : null,
+      tutorialChoiceMade: true,
+      tutorialSkipped: skipped,
+    );
+    if (gameState case final state?) {
+      await state.saveGameFlowProgress(progress);
+    }
+    _flowProgress = progress;
+    _showTutorialChoiceOnStart = false;
+    hideOverlay('tutorialChoice');
+    activeTutorialChoice.value = null;
+    inputLocked.value = false;
+    setMovementDirection(Vector2.zero());
+    _updateObjectiveHints();
+    resumeEngine();
+  }
+
   void completeLessonTest({required int lessonNumber, required int score}) {
     final wasAlreadyComplete = canExit;
     lessonTestScores.value = {...lessonTestScores.value, lessonNumber: score};
     completedLessons.value = {...completedLessons.value, lessonNumber};
+
+    if (canExit && !_flowProgress.tutorialCompleted) {
+      _saveGameFlowProgressInBackground(
+        _flowProgress.copyWith(tutorialCompleted: true),
+      );
+    }
 
     hideOverlay('test');
     showOverlay(!wasAlreadyComplete && canExit ? 'computer' : 'trail');
   }
 
   void setMovementDirection(Vector2 direction) {
-    if (inputLocked.value || uiOpen.value) {
+    if (controlsLocked) {
       _movementDirection.setZero();
       _player?.setMovementDirection(_movementDirection);
       return;
@@ -863,33 +1273,133 @@ class RoomGame extends FlameGame with HasCollisionDetection {
     _player?.setMovementDirection(_movementDirection);
   }
 
-  void interact(String zone, {MapTransitionConfig? transition}) {
-    if (inputLocked.value || uiOpen.value) return;
+  void interact(String objectId, {MapTransitionConfig? transition}) {
+    if (controlsLocked) return;
 
-    if (zone == 'computer_interact') {
-      pauseEngine();
-      showOverlay('computer');
-    } else if (zone == 'exit') {
-      if (canExit) {
-        final destination = transition ?? exitTransition;
-        if (destination != null) {
-          startMapTransition(destination);
-        } else if (onExitTown != null) {
-          onExitTown!();
-        } else {
-          nearZone.value = null;
-          resumeEngine();
-        }
-      } else {
-        pauseEngine();
-        showOverlay('exitBlocked');
+    MapTriggerDefinition? trigger;
+    for (final definition in mapTriggerRegistry) {
+      if (definition.mapName == _activeMapName &&
+          definition.objectId == objectId) {
+        trigger = definition;
+        break;
       }
     }
+    if (trigger == null) return;
+    lockedDoorMessage.value = null;
+
+    switch (trigger.action) {
+      case MapTriggerAction.tutorialPc:
+        pauseEngine();
+        showOverlay('computer');
+        return;
+      case MapTriggerAction.tutorialExit:
+        _leaveTutorial(transition);
+        return;
+      case MapTriggerAction.miaPc:
+        if (_isTaskRoom) _openPuzzle();
+        return;
+      case MapTriggerAction.miaNpc:
+        if (_isTaskRoom) _openMiaDialogue();
+        return;
+      case MapTriggerAction.townDoor:
+      case MapTriggerAction.miaExit:
+        _startRouteTransition(trigger);
+        return;
+      case MapTriggerAction.lockedDoor:
+        lockedDoorMessage.value = trigger.lockedMessage;
+        return;
+    }
+  }
+
+  void _leaveTutorial(MapTransitionConfig? transitionOverride) {
+    if (!canExit) {
+      if (_flowProgress.tutorialChoiceMade) {
+        lockedDoorMessage.value = intro_data.tutorialExitBlockedMessage;
+        return;
+      }
+      pauseEngine();
+      showOverlay('exitBlocked');
+      return;
+    }
+
+    if (_flowProgress.busVideoSeen) {
+      startDoorTransition(
+        MapNames.town,
+        spawnObjectName: MapObjectIds.townSpawn,
+      );
+      return;
+    }
+
+    final configuredTransition = transitionOverride ?? exitTransition;
+    if (configuredTransition == null) {
+      throw StateError(
+        'The tutorial exit in "${tiledMapFileName(_activeMapName)}" '
+        'has no configured bus transition.',
+      );
+    }
+
+    startMapTransition(
+      MapTransitionConfig(
+        videoPath: configuredTransition.videoPath,
+        nextMapName: configuredTransition.nextMapName,
+        spawnPoint: configuredTransition.spawnPoint,
+        spawnObjectName:
+            configuredTransition.spawnObjectName ?? MapObjectIds.townSpawn,
+        marksBusVideoSeen: true,
+      ),
+    );
+  }
+
+  void _startRouteTransition(MapTriggerDefinition route) {
+    final targetMap = route.targetMap;
+    if (targetMap == null) {
+      throw StateError(
+        'Route "${route.objectId}" in '
+        '"${tiledMapFileName(_activeMapName)}" has no target map.',
+      );
+    }
+
+    lockedDoorMessage.value = null;
+    final targetSpawnPoint = route.targetDoorId == null
+        ? null
+        : _townDoorSpawnPoints[route.targetDoorId];
+    if (route.targetDoorId != null && targetSpawnPoint == null) {
+      throw StateError(
+        'Map "${tiledMapFileName(MapNames.town)}" is missing the return '
+        'point for "${route.targetDoorId}".',
+      );
+    }
+    startDoorTransition(
+      targetMap,
+      spawnPoint: targetSpawnPoint,
+      spawnObjectName: route.targetSpawnObjectId,
+    );
+  }
+
+  void _saveGameFlowProgressInBackground(GameFlowProgress progress) {
+    _flowProgress = progress;
+    final state = gameState;
+    if (state == null) return;
+    _pendingFlowSave = _pendingFlowSave
+        .then((_) => state.saveGameFlowProgress(progress))
+        .catchError((Object error, StackTrace stackTrace) {
+          FlutterError.reportError(
+            FlutterErrorDetails(
+              exception: error,
+              stack: stackTrace,
+              library: 'game progress',
+              context: ErrorDescription(
+                'while saving tutorial completion for "$_activeMapName"',
+              ),
+            ),
+          );
+        });
   }
 
   void startMapTransition(MapTransitionConfig transition) {
     if (_transitionStarted) return;
     _transitionStarted = true;
+    mapTransitionReady.value = false;
     _activeTransition = transition;
     inputLocked.value = true;
     nearZone.value = null;
@@ -906,12 +1416,15 @@ class RoomGame extends FlameGame with HasCollisionDetection {
     return _destinationLoadFuture ??= _installMap(
       transition.nextMapName,
       spawnPoint: transition.spawnPoint,
+      spawnObjectName: transition.spawnObjectName,
       waitForMount: true,
+      markBusVideoSeen: transition.marksBusVideoSeen,
     );
   }
 
   void finishMapTransition() {
     if (!_transitionStarted) return;
+    mapTransitionReady.value = false;
     hideOverlay('mapTransition');
     _activeTransition = null;
     _destinationLoadFuture = null;
@@ -920,6 +1433,175 @@ class RoomGame extends FlameGame with HasCollisionDetection {
     setMovementDirection(Vector2.zero());
     inputLocked.value = false;
     resumeEngine();
+  }
+
+  void startDoorTransition(
+    String destination, {
+    Offset? spawnPoint,
+    String? spawnObjectName,
+  }) {
+    if (_transitionStarted) return;
+    _transitionStarted = true;
+    _doorDestinationName = destination;
+    _doorDestinationSpawnPoint = spawnPoint;
+    _doorDestinationSpawnObjectName = spawnObjectName;
+    inputLocked.value = true;
+    nearZone.value = null;
+    lockedDoorMessage.value = null;
+    setMovementDirection(Vector2.zero());
+    pauseEngine();
+    showOverlay('doorTransition');
+  }
+
+  Future<void> loadDoorDestination() async {
+    final destination = _doorDestinationName;
+    if (destination == null) {
+      throw StateError('There is no active door transition to load.');
+    }
+    try {
+      await (_doorDestinationLoadFuture ??= _installMap(
+        destination,
+        spawnPoint: _doorDestinationSpawnPoint,
+        spawnObjectName: _doorDestinationSpawnObjectName,
+        waitForMount: true,
+      ));
+    } catch (_) {
+      _doorDestinationLoadFuture = null;
+      rethrow;
+    }
+  }
+
+  void finishDoorTransition() {
+    if (!_transitionStarted) return;
+    hideOverlay('doorTransition');
+    _doorDestinationName = null;
+    _doorDestinationSpawnPoint = null;
+    _doorDestinationSpawnObjectName = null;
+    _doorDestinationLoadFuture = null;
+    _transitionStarted = false;
+    nearZone.value = null;
+    setMovementDirection(Vector2.zero());
+    inputLocked.value = false;
+    resumeEngine();
+  }
+
+  Future<void> finishMiaDialogue() async {
+    if (!_levelOneProgress.introSeen && !_levelOneProgress.completed) {
+      await saveLevelOneProgress(_levelOneProgress.copyWith(introSeen: true));
+    }
+    _activeDialogue = null;
+    _releaseTaskOverlay('miaDialogue');
+  }
+
+  Future<void> saveLevelOneProgress(L1T1Progress progress) async {
+    final store = gameState;
+    if (store != null) await store.saveL1T1(progress);
+    _levelOneProgress = progress;
+    l1T1Score.value = progress.score;
+    _updateObjectiveHints();
+  }
+
+  Future<void> persistProgress() async {
+    final state = gameState;
+    if (state == null) return;
+    await _pendingFlowSave;
+    await state.saveL1T1(_levelOneProgress);
+    await state.saveGameFlowProgress(_flowProgress);
+  }
+
+  void closePuzzle() {
+    _releaseTaskOverlay('puzzle');
+  }
+
+  void cancelMiaDialogue() {
+    _activeDialogue = null;
+    _releaseTaskOverlay('miaDialogue');
+  }
+
+  void closeTaskOverlayForInterruption() {
+    if (_activeUiOverlays.contains('miaDialogue')) {
+      cancelMiaDialogue();
+    }
+    if (_activeUiOverlays.contains('puzzle')) {
+      closePuzzle();
+    }
+  }
+
+  void _releaseTaskOverlay(String name) {
+    hideOverlay(name);
+    setMovementDirection(Vector2.zero());
+    if (!uiOpen.value && !_transitionStarted && !pauseMenuOpen.value) {
+      inputLocked.value = false;
+      resumeEngine();
+    }
+  }
+
+  void _openMiaDialogue() {
+    onDialogueRequested?.call('mia');
+    if (_levelOneProgress.completed) {
+      _activeDialogue = [l1T1ClosingDialogue];
+    } else {
+      _activeDialogue = l1T1IntroDialogue;
+    }
+    pauseEngine();
+    showOverlay('miaDialogue');
+  }
+
+  void _openPuzzle() {
+    if (_levelOneProgress.completed) {
+      lockedDoorMessage.value = l1T1TaskAlreadyCompletedMessage;
+      return;
+    }
+    if (!_levelOneProgress.introSeen) {
+      lockedDoorMessage.value = l1T1TalkToMiaFirstMessage;
+      return;
+    }
+    onPuzzleRequested?.call('l1-t1');
+    pauseEngine();
+    showOverlay('puzzle');
+  }
+
+  void _updateObjectiveHints() {
+    if (_activeMapName == _homeMapName) {
+      final choiceMade = _flowProgress.tutorialChoiceMade;
+      final tutorialComplete = _flowProgress.tutorialCompleted;
+      objectiveHint.value = !choiceMade
+          ? null
+          : tutorialComplete
+          ? intro_data.tutorialHeadOutHint
+          : intro_data.tutorialGoToComputerHint;
+      tutorialPcMarkerVisible.value = choiceMade && !tutorialComplete;
+      taskPcMarkerVisible.value = false;
+      for (final zone in _mapComponents.whereType<InteractZone>()) {
+        if (zone.action == MapObjectIds.tutorialPc) {
+          zone.setTaskMarkerVisible(tutorialPcMarkerVisible.value);
+        }
+      }
+      return;
+    }
+
+    if (!_isTaskRoom) {
+      objectiveHint.value = null;
+      tutorialPcMarkerVisible.value = false;
+      taskPcMarkerVisible.value = false;
+      return;
+    }
+
+    tutorialPcMarkerVisible.value = false;
+    final completed = _levelOneProgress.completed;
+    final introSeen = _levelOneProgress.introSeen;
+    objectiveHint.value = completed
+        ? l1T1TaskCompleteHint
+        : introSeen
+        ? l1T1GoToComputerHint
+        : l1T1TalkToMiaHint;
+    final showMarker = introSeen && !completed;
+    taskPcMarkerVisible.value = showMarker;
+    for (final zone in _mapComponents.whereType<InteractZone>()) {
+      if (zone.action == MapObjectIds.miaPc) {
+        zone.setTaskMarkerVisible(showMarker);
+      }
+    }
   }
 
   Future<void> toggleOutfit() async {
@@ -933,29 +1615,43 @@ class RoomGame extends FlameGame with HasCollisionDetection {
   Future<void> setOutfit(PlayerOutfit outfit) async {
     final sheets = await _loadOutfit(outfit);
     player.setOutfit(outfit, sheets);
+    avatarImages.value = [
+      sheets.back.image,
+      sheets.body.image,
+      sheets.hair.image,
+    ];
   }
 
-  static List<Rect> collisionBoundsFromMap(TiledMap map) {
-    final layer = map.layerByName('collision');
-    if (layer is! ObjectGroup) {
+  static List<Rect> collisionBoundsFromMap(
+    TiledMap map, {
+    String mapName = 'Tiled map',
+  }) {
+    final layers = map.layers
+        .whereType<ObjectGroup>()
+        .where((objectGroup) => objectGroup.name == 'collision')
+        .toList(growable: false);
+    if (layers.length != 1) {
       throw StateError(
-        'The Tiled map must contain a "collision" object layer.',
+        'Map "$mapName" must contain exactly one "collision" object layer; '
+        'found ${layers.length}.',
       );
     }
+    final layer = layers.single;
 
     final xScale = _tileSize / map.tileWidth;
     final yScale = _tileSize / map.tileHeight;
-    return layer.objects
+    final bounds = layer.objects
         .where(
           (object) =>
-              object.name != 'player_spawn' &&
+              object.name != MapObjectIds.townSpawn &&
               object.width > 0 &&
               object.height > 0,
         )
         .map((object) {
           if (!object.isRectangle || object.rotation != 0) {
             throw FormatException(
-              'Collision object ${object.id} must be an unrotated rectangle.',
+              'Collision object ${object.id} in "$mapName" must be an '
+              'unrotated rectangle.',
             );
           }
           return Rect.fromLTWH(
@@ -966,16 +1662,28 @@ class RoomGame extends FlameGame with HasCollisionDetection {
           );
         })
         .toList(growable: false);
+    final miaLayers = map.layers.whereType<ObjectGroup>().where(
+      (objectGroup) => objectGroup.name == 'girl',
+    );
+    if (miaLayers.isNotEmpty) {
+      return [...bounds, miaCollisionBoundsFromMap(map, mapName: mapName)];
+    }
+    return bounds;
   }
 
-  static Vector2 playerSpawnFromMap(TiledMap map) {
+  static Vector2 playerSpawnFromMap(
+    TiledMap map, {
+    String objectName = MapObjectIds.townSpawn,
+    String mapName = 'Tiled map',
+  }) {
     final spawn = map.layers
         .whereType<ObjectGroup>()
         .expand((layer) => layer.objects)
-        .where((object) => object.name == 'player_spawn');
+        .where((object) => object.name == objectName);
     if (spawn.length != 1) {
       throw StateError(
-        'The Tiled map must contain exactly one "player_spawn" object.',
+        'Map "$mapName" must contain exactly one object named "$objectName"; '
+        'found ${spawn.length}.',
       );
     }
     return Vector2(
@@ -984,43 +1692,257 @@ class RoomGame extends FlameGame with HasCollisionDetection {
     );
   }
 
-  List<InteractZone> interactZonesFromMap(TiledMap map) {
+  static Offset townDoorSpawnPointFromMap(
+    TiledMap map, {
+    required String doorName,
+    String mapName = 'town.tmx',
+  }) {
+    final doors = map.layers
+        .whereType<ObjectGroup>()
+        .expand((layer) => layer.objects)
+        .where((object) => object.name == doorName)
+        .toList(growable: false);
+    if (doors.length != 1 ||
+        !doors.single.isRectangle ||
+        doors.single.width <= 0 ||
+        doors.single.height <= 0 ||
+        doors.single.rotation != 0) {
+      throw StateError(
+        'Map "$mapName" must contain exactly one unrotated rectangular '
+        '"$doorName" object; found ${doors.length}.',
+      );
+    }
+    final door = doors.single;
+    final xScale = _tileSize / map.tileWidth;
+    final yScale = _tileSize / map.tileHeight;
+    return Offset(
+      door.x * xScale + (door.width * xScale - _tileSize) / 2,
+      (door.y + door.height) * yScale + _doorExitGap,
+    );
+  }
+
+  static Offset townDoor1SpawnPointFromMap(TiledMap map) =>
+      townDoorSpawnPointFromMap(map, doorName: MapObjectIds.door1);
+
+  static Map<String, Offset> townDoorSpawnPointsFromMap(
+    TiledMap map, {
+    String mapName = 'town.tmx',
+  }) {
+    final targetDoors = mapTriggerRegistry
+        .where((route) => route.targetMap == MapNames.town)
+        .map((route) => route.targetDoorId)
+        .whereType<String>()
+        .toSet();
+    return Map.unmodifiable({
+      for (final doorName in targetDoors)
+        doorName: townDoorSpawnPointFromMap(
+          map,
+          doorName: doorName,
+          mapName: mapName,
+        ),
+    });
+  }
+
+  static Vector2 miaPositionFromMap(
+    TiledMap map, {
+    String mapName = 'Room_1 for task 1.tmx',
+  }) {
+    final layers = map.layers
+        .whereType<ObjectGroup>()
+        .where((objectGroup) => objectGroup.name == 'girl')
+        .toList(growable: false);
+    if (layers.length != 1 || layers.single.objects.length != 1) {
+      throw StateError(
+        'Map "$mapName" must contain exactly one Mia marker in "girl"; '
+        'found ${layers.fold<int>(0, (count, layer) => count + layer.objects.length)}.',
+      );
+    }
+    final mia = layers.single.objects.single;
+    return Vector2(
+      mia.x * _tileSize / map.tileWidth,
+      mia.y * _tileSize / map.tileHeight,
+    );
+  }
+
+  static Rect miaCollisionBoundsFromMap(
+    TiledMap map, {
+    String mapName = 'Room_1 for task 1.tmx',
+  }) {
+    final layers = map.layers
+        .whereType<ObjectGroup>()
+        .where((objectGroup) => objectGroup.name == 'girl')
+        .toList(growable: false);
+    if (layers.length != 1 || layers.single.objects.length != 1) {
+      throw StateError(
+        'Map "$mapName" must contain exactly one Mia marker in "girl".',
+      );
+    }
+    final mia = layers.single.objects.single;
+    if (mia.width <= 0 || mia.height <= 0) {
+      throw FormatException(
+        'Mia marker in "$mapName" must have a positive Tiled object size.',
+      );
+    }
+    final xScale = _tileSize / map.tileWidth;
+    final yScale = _tileSize / map.tileHeight;
+    return Rect.fromLTWH(
+      mia.x * xScale,
+      mia.y * yScale,
+      mia.width * xScale,
+      mia.height * yScale,
+    );
+  }
+
+  List<InteractZone> interactZonesFromMap(
+    TiledMap map, {
+    String mapName = 'Tiled map',
+  }) {
+    final normalizedMapName = mapName.endsWith('.tmx')
+        ? mapName.substring(0, mapName.length - 4)
+        : mapName;
+    final mapFileName = tiledMapFileName(normalizedMapName);
+    final mapDefinition = mapObjectMaps[normalizedMapName];
+    final namedObjects = <({TiledObject object, String layerName})>[];
+    for (final layer in map.layers.whereType<ObjectGroup>()) {
+      for (final object in layer.objects) {
+        if (object.name.isNotEmpty) {
+          namedObjects.add((object: object, layerName: layer.name));
+        }
+      }
+    }
+
+    if (mapDefinition != null) {
+      for (final entry in namedObjects) {
+        if (!mapDefinition.objectIds.contains(entry.object.name)) {
+          debugPrint(
+            'Warning: map "$mapFileName" contains unregistered object '
+            '"${entry.object.name}" in object layer "${entry.layerName}".',
+          );
+        }
+      }
+      for (final objectId in mapDefinition.objectIds) {
+        final count = namedObjects
+            .where((entry) => entry.object.name == objectId)
+            .length;
+        if (count == 0) {
+          debugPrint(
+            'Error: map "$mapFileName" is missing registered object '
+            '"$objectId".',
+          );
+        } else if (count > 1) {
+          debugPrint(
+            'Error: map "$mapFileName" has $count objects named "$objectId"; '
+            'expected exactly one.',
+          );
+        }
+      }
+    } else {
+      for (final entry in namedObjects) {
+        debugPrint(
+          'Warning: map "$mapFileName" contains unregistered object '
+          '"${entry.object.name}" in object layer "${entry.layerName}".',
+        );
+      }
+    }
+
     final xScale = _tileSize / map.tileWidth;
     final yScale = _tileSize / map.tileHeight;
     final zones = <InteractZone>[];
 
-    for (final layer in map.layers) {
-      if (layer is! ObjectGroup) continue;
-      for (final object in layer.objects) {
-        if (object.name != 'computer_interact' && object.name != 'exit') {
-          continue;
-        }
-        if (!object.isRectangle || object.width <= 0 || object.height <= 0) {
-          continue;
-        }
-        zones.add(
-          InteractZone(
-            action: object.name,
-            nearZone: nearZone,
-            position: Vector2(object.x * xScale, object.y * yScale),
-            size: Vector2(object.width * xScale, object.height * yScale),
-          ),
+    for (final route in mapTriggerRegistry.where(
+      (trigger) => trigger.mapName == normalizedMapName,
+    )) {
+      final matches = namedObjects
+          .where((entry) => entry.object.name == route.objectId)
+          .toList(growable: false);
+      if (matches.length != 1) continue;
+
+      final object = matches.single.object;
+      if (!object.isRectangle || object.width <= 0 || object.height <= 0) {
+        throw FormatException(
+          'Trigger "${route.objectId}" in "$mapFileName" must be a '
+          'non-empty rectangle.',
         );
       }
+      final activateOnTouch = switch (route.action) {
+        MapTriggerAction.tutorialPc ||
+        MapTriggerAction.miaPc ||
+        MapTriggerAction.miaNpc => false,
+        _ => true,
+      };
+      zones.add(
+        InteractZone(
+          action: route.objectId,
+          nearZone: nearZone,
+          onActivate: interact,
+          lockedDoorMessage: lockedDoorMessage,
+          activateOnTouch: activateOnTouch,
+          taskMarkerVisible: normalizedMapName == MapNames.tutorialRoom
+              ? _flowProgress.tutorialChoiceMade &&
+                    !_flowProgress.tutorialCompleted
+              : normalizedMapName == MapNames.miaRoom &&
+                    _levelOneProgress.introSeen &&
+                    !_levelOneProgress.completed,
+          position: Vector2(object.x * xScale, object.y * yScale),
+          size: Vector2(object.width * xScale, object.height * yScale),
+        ),
+      );
     }
     return zones;
   }
 
   @override
   Future<void> onLoad() async {
-    await _installMap('room');
+    if (gameState case final state?) {
+      _levelOneProgress = await state.loadL1T1();
+      _flowProgress = await state.loadGameFlowProgress();
+    }
+    l1T1Score.value = _levelOneProgress.score;
+    scoreReady.value = true;
+    final hasSavedLocation = _flowProgress.lastMapName != null;
+    if (!hasSavedLocation &&
+        (_levelOneProgress.introSeen || _levelOneProgress.completed)) {
+      _flowProgress = _flowProgress.copyWith(
+        introDialogueSeen: true,
+        tutorialChoiceMade: true,
+        tutorialCompleted: true,
+        busVideoSeen: true,
+        lastMapName: _taskRoomMapName,
+      );
+    }
+
+    final initialMapName = startAtTown
+        ? MapNames.town
+        : _flowProgress.lastMapName ?? _homeMapName;
+    if (!mapObjectMaps.containsKey(initialMapName)) {
+      throw StateError(
+        'Saved map "$initialMapName" is not registered for this game.',
+      );
+    }
+    _showIntroOnStart =
+        !startAtTown &&
+        initialMapName == _homeMapName &&
+        !_flowProgress.introDialogueSeen &&
+        !_flowProgress.tutorialCompleted;
+    _showTutorialChoiceOnStart =
+        !startAtTown &&
+        initialMapName == _homeMapName &&
+        _flowProgress.introDialogueSeen &&
+        !_flowProgress.tutorialChoiceMade;
+
+    if (initialMapName != MapNames.town) {
+      final town = await loadMap(MapNames.town);
+      _townDoorSpawnPoints = townDoorSpawnPointsFromMap(town.tileMap.map);
+    }
+    await _installMap(initialMapName);
   }
 
   @override
   void update(double dt) {
-    if (!introShown && _player != null) {
-      introShown = true;
-      inputLocked.value = true;
+    if (!_initialLoadReady && _player != null) {
+      _initialLoadReady = true;
+      introShown = _showIntroOnStart;
+      inputLocked.value = _showIntroOnStart || _showTutorialChoiceOnStart;
       _movementDirection.setZero();
       _player?.setMovementDirection(_movementDirection);
       introSequenceStarted.value = true;
@@ -1032,48 +1954,85 @@ class RoomGame extends FlameGame with HasCollisionDetection {
     final normalizedName = mapName.endsWith('.tmx')
         ? mapName.substring(0, mapName.length - 4)
         : mapName;
-    if (normalizedName != 'town') {
-      return TiledComponent.load(
-        '$normalizedName.tmx',
-        Vector2.all(_tileSize),
-        atlasMaxY: 8192,
-        prefix: _imageDirectory,
-        images: Images(prefix: _imageDirectory),
-      );
-    }
-
-    var contents = await rootBundle.loadString('${_imageDirectory}town.tmx');
-    for (final entry in _townTilesetSources.entries) {
-      final source = 'source="${entry.key}"';
-      if (!contents.contains(source)) {
-        throw FormatException(
-          'The town map is missing its expected tileset reference: ${entry.key}',
+    try {
+      if (normalizedName == _homeMapName ||
+          normalizedName == _taskRoomMapName ||
+          normalizedName == _legacyLayeredHomeMapName) {
+        return await _loadMapWithHiddenObjectLayers(normalizedName);
+      }
+      if (normalizedName != MapNames.town) {
+        return await TiledComponent.load(
+          '$normalizedName.tmx',
+          Vector2.all(_tileSize),
+          atlasMaxY: 8192,
+          prefix: _imageDirectory,
+          images: Images(prefix: _imageDirectory),
         );
       }
-      contents = contents.replaceAll(source, 'source="${entry.value}"');
-    }
 
+      final contents = await rootBundle.loadString(
+        '${_imageDirectory}${MapNames.town}.tmx',
+      );
+      final map = await TiledMap.fromString(
+        contents,
+        (path) => FlameTsxProvider.parse(path, rootBundle, _imageDirectory),
+      );
+      for (final layer in map.layers) {
+        layer.visible = layer is! ObjectGroup;
+      }
+      final renderableMap = await RenderableTiledMap.fromTiledMap(
+        map,
+        Vector2.all(_tileSize),
+        atlasMaxY: 8192,
+        images: Images(prefix: _imageDirectory),
+      );
+      return TiledComponent(renderableMap);
+    } on Object catch (error, stackTrace) {
+      Error.throwWithStackTrace(
+        StateError('Unable to load "$normalizedName.tmx": $error'),
+        stackTrace,
+      );
+    }
+  }
+
+  Future<TiledComponent> _loadMapWithHiddenObjectLayers(String mapName) async {
+    final source = await rootBundle.loadString('$_imageDirectory$mapName.tmx');
+    final contents = mapName == _taskRoomMapName
+        ? _normalizeRoomTilesetSources(source)
+        : source;
     final map = await TiledMap.fromString(
       contents,
-      (path) =>
-          FlameTsxProvider.parse(path, rootBundle, 'assets/maps/tilesets/'),
+      (path) => FlameTsxProvider.parse(path, rootBundle, _imageDirectory),
     );
     for (final layer in map.layers) {
-      layer.visible = layer is! ObjectGroup;
+      if (layer is ObjectGroup) layer.visible = false;
     }
     final renderableMap = await RenderableTiledMap.fromTiledMap(
       map,
       Vector2.all(_tileSize),
       atlasMaxY: 8192,
-      images: Images(prefix: 'assets/maps/tilesets/'),
+      images: Images(prefix: _imageDirectory),
     );
     return TiledComponent(renderableMap);
+  }
+
+  String _normalizeRoomTilesetSources(String contents) {
+    var normalized = contents;
+    for (final entry in _roomTilesetSourceAliases.entries) {
+      normalized = normalized.replaceAll(
+        'source="${entry.key}"',
+        'source="${entry.value}"',
+      );
+    }
+    return normalized;
   }
 
   Future<void> _installMap(
     String mapName, {
     Offset? spawnPoint,
+    String? spawnObjectName,
     bool waitForMount = false,
+    bool markBusVideoSeen = false,
   }) async {
     final normalizedName = mapName.endsWith('.tmx')
         ? mapName.substring(0, mapName.length - 4)
@@ -1081,19 +2040,34 @@ class RoomGame extends FlameGame with HasCollisionDetection {
     final lowerMap = await loadMap(normalizedName);
     lowerMap.debugMode = false;
     final map = lowerMap.tileMap.map;
-    final nextCollisionBounds = collisionBoundsFromMap(map);
+    final isTaskRoom = normalizedName == _taskRoomMapName;
+    final nextCollisionBounds = collisionBoundsFromMap(
+      map,
+      mapName: '$normalizedName.tmx',
+    );
     final nextMapSize = Vector2(map.width * _tileSize, map.height * _tileSize);
+    if (normalizedName == MapNames.town) {
+      _townDoorSpawnPoints = townDoorSpawnPointsFromMap(map);
+    }
+    final mapDefinition = mapObjectMaps[normalizedName];
     final nextSpawn = spawnPoint == null
-        ? playerSpawnFromMap(map)
+        ? playerSpawnFromMap(
+            map,
+            objectName:
+                spawnObjectName ??
+                mapDefinition?.spawnObjectId ??
+                MapObjectIds.townSpawn,
+            mapName: tiledMapFileName(normalizedName),
+          )
         : Vector2(
             spawnPoint.dx * _tileSize / map.tileWidth,
             spawnPoint.dy * _tileSize / map.tileHeight,
           );
 
-    final upperMap = normalizedName == 'room'
+    final upperMap = normalizedName == _legacyLayeredHomeMapName
         ? await loadMap(normalizedName)
         : null;
-    if (normalizedName == 'room') {
+    if (normalizedName == _legacyLayeredHomeMapName) {
       _setVisibleLayers(lowerMap, _baseLayerNames);
       upperMap!
         ..debugMode = false
@@ -1103,6 +2077,20 @@ class RoomGame extends FlameGame with HasCollisionDetection {
 
     final outfit = _player?.outfit ?? initialOutfit;
     final sheets = await _loadOutfit(outfit);
+    avatarImages.value = [
+      sheets.back.image,
+      sheets.body.image,
+      sheets.hair.image,
+    ];
+    final mia = isTaskRoom
+        ? MiaCharacter(
+            position: miaPositionFromMap(map, mapName: '$normalizedName.tmx'),
+            spriteSheet: SpriteSheet(
+              image: await Images(prefix: '').load(_miaSpritePath),
+              srcSize: Vector2.all(_tileSize),
+            ),
+          )
+        : null;
     final newPlayer =
         Player._(
             outfit: outfit,
@@ -1116,9 +2104,10 @@ class RoomGame extends FlameGame with HasCollisionDetection {
     final nextComponents = <Component>[
       lowerMap,
       ...nextCollisionBounds.map((bounds) => StaticObstacle(bounds: bounds)),
-      ...interactZonesFromMap(map),
+      ...interactZonesFromMap(map, mapName: normalizedName),
       newPlayer,
       ?upperMap,
+      ?mia,
     ];
 
     if (_mapComponents.isNotEmpty) {
@@ -1127,7 +2116,11 @@ class RoomGame extends FlameGame with HasCollisionDetection {
     _collisionBounds = nextCollisionBounds;
     _mapSize = nextMapSize;
     _player = newPlayer;
+    _isTownMap = normalizedName == MapNames.town;
+    _isTaskRoom = isTaskRoom;
     _mapComponents = nextComponents;
+    _activeMapName = normalizedName;
+    _updateObjectiveHints();
     world.addAll(nextComponents);
     _updateCamera();
 
@@ -1135,6 +2128,14 @@ class RoomGame extends FlameGame with HasCollisionDetection {
       resumeEngine();
       await Future.wait(nextComponents.map((component) => component.mounted));
       _updateCamera();
+    }
+
+    _flowProgress = _flowProgress.copyWith(
+      lastMapName: normalizedName,
+      busVideoSeen: markBusVideoSeen ? true : null,
+    );
+    if (gameState case final state?) {
+      await state.saveGameFlowProgress(_flowProgress);
     }
   }
 
@@ -1171,27 +2172,137 @@ class RoomGame extends FlameGame with HasCollisionDetection {
         _viewportSize.y <= 0) {
       return;
     }
+    if (_isTownMap) {
+      if (camera.viewport is! FixedResolutionViewport) {
+        camera.viewport = FixedResolutionViewport(
+          resolution: Vector2(
+            townCameraTilesWide * _tileSize,
+            townCameraTilesHigh * _tileSize,
+          ),
+        );
+      }
+      camera
+        ..viewfinder.zoom = 1
+        ..setBounds(
+          Rectangle.fromLTWH(0, 0, _mapSize.x, _mapSize.y),
+          considerViewport: true,
+        )
+        ..follow(_PlayerCenterPositionProvider(player), snap: true);
+      return;
+    }
+
+    camera
+      ..stop()
+      ..setBounds(null);
+    if (camera.viewport is! MaxViewport) {
+      camera.viewport = MaxViewport();
+    }
     camera.viewfinder
       ..position = _mapSize / 2
       ..zoom = math.min(
-        _viewportSize.x / _mapSize.x,
-        _viewportSize.y / _mapSize.y,
+        _viewportSize.x / (_mapSize.x * _roomCameraFitPadding),
+        _viewportSize.y / (_mapSize.y * _roomCameraFitPadding),
       );
   }
+
+  @override
+  void dispose() {
+    super.dispose();
+    l1T1Score.dispose();
+    scoreReady.dispose();
+    avatarImages.dispose();
+    pauseMenuOpen.dispose();
+    mapTransitionReady.dispose();
+  }
+}
+
+class _PlayerCenterPositionProvider implements ReadOnlyPositionProvider {
+  const _PlayerCenterPositionProvider(this.player);
+
+  final Player player;
+
+  @override
+  Vector2 get position => player.center;
 }
 
 class InteractZone extends PositionComponent with CollisionCallbacks {
   InteractZone({
     required this.action,
     required this.nearZone,
+    required this.onActivate,
+    required this.lockedDoorMessage,
+    required this.activateOnTouch,
+    required bool taskMarkerVisible,
     required Vector2 position,
     required Vector2 size,
   }) : super(position: position, size: size) {
     debugMode = false;
+    final prompt = switch (action) {
+      MapObjectIds.tutorialPc || MapObjectIds.miaPc => 'E  INTERACT',
+      MapObjectIds.miaNpc => 'E  TALK',
+      MapObjectIds.door2 ||
+      MapObjectIds.door3 ||
+      MapObjectIds.door4 ||
+      MapObjectIds.playerDoor ||
+      MapObjectIds.schoolDoor ||
+      MapObjectIds.libraryDoor ||
+      MapObjectIds.clinicDoor => 'E  LOCKED',
+      _ => '',
+    };
+    if (prompt.isNotEmpty) {
+      final promptComponent = TextComponent(
+        text: prompt,
+        anchor: Anchor.center,
+        position: Vector2(size.x / 2, -10),
+        scale: Vector2.zero(),
+        textRenderer: TextPaint(
+          style: const TextStyle(
+            color: Colors.white,
+            fontFamily: 'monospace',
+            fontSize: 8,
+            backgroundColor: Color(0xDD120A26),
+          ),
+        ),
+      );
+      _prompt = promptComponent;
+      add(promptComponent);
+    }
+    if (action == MapObjectIds.tutorialPc || action == MapObjectIds.miaPc) {
+      final marker = TextComponent(
+        text: action == MapObjectIds.tutorialPc
+            ? intro_data.tutorialComputerMarker
+            : l1T1ComputerMarker,
+        anchor: Anchor.center,
+        position: Vector2(size.x / 2, -24),
+        scale: taskMarkerVisible ? Vector2.all(1) : Vector2.zero(),
+        textRenderer: TextPaint(
+          style: const TextStyle(
+            color: Color(0xFFFFC933),
+            fontFamily: 'monospace',
+            fontSize: 16,
+            fontWeight: FontWeight.bold,
+          ),
+        ),
+      );
+      _taskMarker = marker;
+      add(marker);
+    }
   }
 
   final String action;
   final ValueNotifier<String?> nearZone;
+  final ValueNotifier<String?> lockedDoorMessage;
+  final void Function(String) onActivate;
+  final bool activateOnTouch;
+  TextComponent? _prompt;
+  TextComponent? _taskMarker;
+  bool _touchActivated = false;
+
+  void setTaskMarkerVisible(bool visible) {
+    final marker = _taskMarker;
+    if (marker == null) return;
+    marker.scale = visible ? Vector2.all(1) : Vector2.zero();
+  }
 
   @override
   Future<void> onLoad() async {
@@ -1206,16 +2317,42 @@ class InteractZone extends PositionComponent with CollisionCallbacks {
   ) {
     super.onCollisionStart(intersectionPoints, other);
     if (other is Player) {
+      lockedDoorMessage.value = null;
       nearZone.value = action;
+      _prompt?.scale = Vector2.all(1);
+      if (!_touchActivated && activateOnTouch) {
+        _touchActivated = true;
+        onActivate(action);
+      }
     }
   }
 
   @override
   void onCollisionEnd(PositionComponent other) {
     super.onCollisionEnd(other);
-    if (other is Player && nearZone.value == action) {
-      nearZone.value = null;
+    if (other is Player) {
+      _touchActivated = false;
+      lockedDoorMessage.value = null;
+      _prompt?.scale = Vector2.zero();
+      if (nearZone.value == action) nearZone.value = null;
     }
+  }
+}
+
+class MiaCharacter extends PositionComponent {
+  MiaCharacter({required Vector2 position, required SpriteSheet spriteSheet})
+    : super(position: position, size: Vector2.all(RoomGame._tileSize)) {
+    debugMode = false;
+    add(
+      SpriteAnimationComponent(
+        animation: SpriteAnimation.spriteList([
+          spriteSheet.getSprite(1, 0),
+        ], stepTime: 1),
+        size: Vector2.all(RoomGame._tileSize),
+        paint: Paint()..filterQuality = FilterQuality.none,
+        playing: false,
+      ),
+    );
   }
 }
 

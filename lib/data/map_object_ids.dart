@@ -1,0 +1,183 @@
+class MapNames {
+  const MapNames._();
+
+  static const tutorialRoom = 'room';
+  static const town = 'town';
+  static const miaRoom = 'Room_1 for task 1';
+}
+
+class MapObjectIds {
+  const MapObjectIds._();
+
+  static const spawnPoint = 'spawn_point';
+  static const townSpawn = 'player_spawn';
+  static const tutorialPc = 'tutorial_PC';
+  static const tutorialExit = 'exit_tutorial';
+  static const miaPc = 'PC T1L1';
+  static const miaNpc = 'INTERACT_NPC';
+  static const miaExit = 'exit_room1';
+  static const door1 = 'door_1';
+  static const door2 = 'door_2';
+  static const door3 = 'door_3';
+  static const door4 = 'door_4';
+  static const playerDoor = 'player_door';
+  static const schoolDoor = 'school_door';
+  static const libraryDoor = 'library_door';
+  static const clinicDoor = 'clinic_door';
+}
+
+enum MapTriggerAction {
+  tutorialPc,
+  tutorialExit,
+  miaPc,
+  miaNpc,
+  townDoor,
+  lockedDoor,
+  miaExit,
+}
+
+class MapObjectMapDefinition {
+  const MapObjectMapDefinition({
+    required this.spawnObjectId,
+    required this.objectIds,
+  });
+
+  final String spawnObjectId;
+  final Set<String> objectIds;
+}
+
+class MapTriggerDefinition {
+  const MapTriggerDefinition({
+    required this.mapName,
+    required this.objectId,
+    required this.action,
+    this.targetMap,
+    this.targetSpawnObjectId,
+    this.targetDoorId,
+    this.lockedMessage,
+  });
+
+  final String mapName;
+  final String objectId;
+  final MapTriggerAction action;
+  final String? targetMap;
+  final String? targetSpawnObjectId;
+  final String? targetDoorId;
+  final String? lockedMessage;
+}
+
+const mapObjectMaps = <String, MapObjectMapDefinition>{
+  MapNames.tutorialRoom: MapObjectMapDefinition(
+    spawnObjectId: MapObjectIds.spawnPoint,
+    objectIds: <String>{
+      MapObjectIds.spawnPoint,
+      MapObjectIds.tutorialPc,
+      MapObjectIds.tutorialExit,
+    },
+  ),
+  MapNames.miaRoom: MapObjectMapDefinition(
+    spawnObjectId: MapObjectIds.spawnPoint,
+    objectIds: <String>{
+      MapObjectIds.spawnPoint,
+      MapObjectIds.miaPc,
+      MapObjectIds.miaNpc,
+      MapObjectIds.miaExit,
+    },
+  ),
+  MapNames.town: MapObjectMapDefinition(
+    spawnObjectId: MapObjectIds.townSpawn,
+    objectIds: <String>{
+      MapObjectIds.townSpawn,
+      MapObjectIds.door1,
+      MapObjectIds.door2,
+      MapObjectIds.door3,
+      MapObjectIds.door4,
+      MapObjectIds.playerDoor,
+      MapObjectIds.schoolDoor,
+      MapObjectIds.libraryDoor,
+      MapObjectIds.clinicDoor,
+    },
+  ),
+};
+
+const mapTriggerRegistry = <MapTriggerDefinition>[
+  MapTriggerDefinition(
+    mapName: MapNames.tutorialRoom,
+    objectId: MapObjectIds.tutorialPc,
+    action: MapTriggerAction.tutorialPc,
+  ),
+  MapTriggerDefinition(
+    mapName: MapNames.tutorialRoom,
+    objectId: MapObjectIds.tutorialExit,
+    action: MapTriggerAction.tutorialExit,
+  ),
+  MapTriggerDefinition(
+    mapName: MapNames.town,
+    objectId: MapObjectIds.door1,
+    action: MapTriggerAction.townDoor,
+    targetMap: MapNames.miaRoom,
+    targetSpawnObjectId: MapObjectIds.spawnPoint,
+  ),
+  MapTriggerDefinition(
+    mapName: MapNames.town,
+    objectId: MapObjectIds.door2,
+    action: MapTriggerAction.lockedDoor,
+    lockedMessage: 'This door is locked for now.',
+  ),
+  MapTriggerDefinition(
+    mapName: MapNames.town,
+    objectId: MapObjectIds.door3,
+    action: MapTriggerAction.lockedDoor,
+    lockedMessage: 'This door is locked for now.',
+  ),
+  MapTriggerDefinition(
+    mapName: MapNames.town,
+    objectId: MapObjectIds.door4,
+    action: MapTriggerAction.lockedDoor,
+    lockedMessage: 'This door is locked for now.',
+  ),
+  MapTriggerDefinition(
+    mapName: MapNames.town,
+    objectId: MapObjectIds.playerDoor,
+    action: MapTriggerAction.lockedDoor,
+    lockedMessage: 'This door is locked for now.',
+  ),
+  MapTriggerDefinition(
+    mapName: MapNames.town,
+    objectId: MapObjectIds.schoolDoor,
+    action: MapTriggerAction.lockedDoor,
+    lockedMessage: 'This door is locked for now.',
+  ),
+  MapTriggerDefinition(
+    mapName: MapNames.town,
+    objectId: MapObjectIds.libraryDoor,
+    action: MapTriggerAction.lockedDoor,
+    lockedMessage: 'This door is locked for now.',
+  ),
+  MapTriggerDefinition(
+    mapName: MapNames.town,
+    objectId: MapObjectIds.clinicDoor,
+    action: MapTriggerAction.lockedDoor,
+    lockedMessage: 'This door is locked for now.',
+  ),
+  MapTriggerDefinition(
+    mapName: MapNames.miaRoom,
+    objectId: MapObjectIds.miaPc,
+    action: MapTriggerAction.miaPc,
+  ),
+  MapTriggerDefinition(
+    mapName: MapNames.miaRoom,
+    objectId: MapObjectIds.miaNpc,
+    action: MapTriggerAction.miaNpc,
+  ),
+  MapTriggerDefinition(
+    mapName: MapNames.miaRoom,
+    objectId: MapObjectIds.miaExit,
+    action: MapTriggerAction.miaExit,
+    targetMap: MapNames.town,
+    targetDoorId: MapObjectIds.door1,
+  ),
+];
+
+String tiledMapFileName(String mapName) =>
+    mapName.endsWith('.tmx') ? mapName : '$mapName.tmx';

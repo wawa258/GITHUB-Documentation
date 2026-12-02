@@ -1,6 +1,6 @@
 import 'package:codenect_project/room_game.dart';
 import 'package:flame/components.dart';
-import 'package:flame_tiled/flame_tiled.dart' show TiledMap;
+import 'package:flame_tiled/flame_tiled.dart' show FlameTsxProvider, TiledMap;
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -8,7 +8,7 @@ Future<TiledMap> loadRoomMap() async {
   final contents = await rootBundle.loadString('assets/maps/room.tmx');
   return TiledMap.fromString(
     contents,
-    (path) async => throw StateError('Unexpected external Tiled asset: $path'),
+    (path) => FlameTsxProvider.parse(path, rootBundle, 'assets/maps/'),
   );
 }
 
@@ -21,21 +21,24 @@ void main() {
       final map = await loadRoomMap();
       final collisions = RoomGame.collisionBoundsFromMap(map);
 
-      expect(collisions, hasLength(15));
+      expect(collisions, hasLength(12));
       expect(
         collisions,
-        contains(const Rect.fromLTWH(64.7555, 62.4834, 254.478, 32.3777)),
+        contains(const Rect.fromLTWH(62.75, 69, 67.75, 25.25)),
       );
-      expect(collisions, contains(const Rect.fromLTWH(131, 68, 59, 41.3333)));
     },
   );
 
   test('player spawn comes from the named Tiled player object', () async {
     final map = await loadRoomMap();
-    final spawn = RoomGame.playerSpawnFromMap(map);
+    final spawn = RoomGame.playerSpawnFromMap(
+      map,
+      objectName: 'spawn_point',
+      mapName: 'room.tmx',
+    );
 
-    expect(spawn.x, closeTo(93.9086, 0.0001));
-    expect(spawn.y, closeTo(159.514, 0.0001));
+    expect(spawn.x, closeTo(77.4491, 0.0001));
+    expect(spawn.y, closeTo(146.293, 0.0001));
   });
 
   test('movement input is cardinal and can be stopped', () {
@@ -53,9 +56,9 @@ void main() {
     final game = RoomGame();
     await game.onLoad();
 
-    expect(game.player.position.x, closeTo(93.9086, 0.0001));
-    expect(game.player.position.y, closeTo(159.514, 0.0001));
-    expect(game.collisionBounds, hasLength(15));
+    expect(game.player.position.x, closeTo(77.4491, 0.0001));
+    expect(game.player.position.y, closeTo(146.293, 0.0001));
+    expect(game.collisionBounds, hasLength(12));
   });
 
   test(
@@ -89,7 +92,7 @@ void main() {
 
       expect(game.camera.viewfinder.position.x, closeTo(160, 0.0001));
       expect(game.camera.viewfinder.position.y, closeTo(160, 0.0001));
-      expect(game.camera.viewfinder.zoom, closeTo(1.125, 0.0001));
+      expect(game.camera.viewfinder.zoom, closeTo(360 / (320 * 1.1), 0.0001));
     },
   );
 }

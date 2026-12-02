@@ -1,0 +1,22 @@
+import '../models/l1_t1_progress.dart';
+import '../models/game_flow_progress.dart';
+import 'offline_game_progress_store.dart';
+
+class GameState {
+  GameState({required this.userId, OfflineGameProgressStore? store})
+    : _store = store ?? OfflineGameProgressStore.instance;
+
+  final String userId;
+  final OfflineGameProgressStore _store;
+
+  Future<L1T1Progress> loadL1T1() => _store.loadL1T1(userId);
+
+  Future<void> saveL1T1(L1T1Progress progress) =>
+      _store.saveL1T1(userId, progress);
+
+  Future<GameFlowProgress> loadGameFlowProgress() =>
+      _store.loadGameFlowProgress(userId);
+
+  Future<void> saveGameFlowProgress(GameFlowProgress progress) =>
+      _store.saveGameFlowProgress(userId, progress);
+}

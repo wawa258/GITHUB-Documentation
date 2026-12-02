@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:codenect_project/data/intro_dialogue.dart';
 import 'package:codenect_project/ui/intro_dialogue.dart';
 import 'package:flutter/material.dart';
@@ -154,6 +156,59 @@ void main() {
     }
 
     expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('choice requires an explicit selection and ignores dismissal', (
+    tester,
+  ) async {
+    IntroDialogueChoiceAction? selectedAction;
+    await tester.pumpWidget(
+      MaterialApp(
+        home: IntroDialogueChoice(
+          step: tutorialChoiceStep,
+          onSelected: (action) async => selectedAction = action,
+        ),
+      ),
+    );
+    await tester.pump();
+
+    await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+    await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+    await tester.tapAt(const Offset(20, 20));
+    await tester.pump();
+    expect(selectedAction, isNull);
+
+    await tester.sendKeyEvent(LogicalKeyboardKey.arrowDown);
+    await tester.sendKeyEvent(LogicalKeyboardKey.keyE);
+    await tester.pump();
+    expect(selectedAction, IntroDialogueChoiceAction.requestSkip);
+  });
+
+  testWidgets('choice options can be tapped and ignore a second activation', (
+    tester,
+  ) async {
+    final selectedActions = <IntroDialogueChoiceAction>[];
+    final activation = Completer<void>();
+    await tester.pumpWidget(
+      MaterialApp(
+        home: IntroDialogueChoice(
+          step: tutorialChoiceStep,
+          onSelected: (action) async {
+            selectedActions.add(action);
+            await activation.future;
+          },
+        ),
+      ),
+    );
+    await tester.pump();
+
+    final takeOption = find.text('Take the tutorial');
+    await tester.tap(takeOption);
+    await tester.tap(takeOption);
+    await tester.pump();
+    expect(selectedActions, [IntroDialogueChoiceAction.takeTutorial]);
+    activation.complete();
+    await tester.pump();
   });
 }
 
