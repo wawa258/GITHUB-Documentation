@@ -19,6 +19,7 @@ import 'package:flutter/services.dart';
 import 'app_display_settings.dart';
 import 'data/l1_t1_dialogue.dart';
 import 'data/l1_t1_puzzle_data.dart';
+import 'data/l1_t2_dialogue.dart';
 import 'data/map_object_ids.dart';
 import 'data/intro_dialogue.dart' as intro_data;
 import 'data/tutorial_data.dart';
@@ -37,6 +38,7 @@ import 'ui/test_screen.dart';
 import 'ui/trail_screen.dart';
 import 'models/game_flow_progress.dart';
 import 'models/l1_t1_progress.dart';
+import 'models/l1_t2_progress.dart';
 import 'services/game_state.dart';
 
 const int kLessonsRequiredToExit = 9;
@@ -152,6 +154,7 @@ class _RoomScreenState extends State<RoomScreen>
       onPuzzleRequested: widget.onPuzzleRequested,
       onDialogueRequested: widget.onDialogueRequested,
     )..inputLocked.value = !widget.startAtTown;
+    _game.uiOpen.addListener(_handleGameOverlayChanged);
     _roomFadeController = AnimationController(
       vsync: this,
       duration: const Duration(milliseconds: kFadeInMs),
@@ -176,6 +179,7 @@ class _RoomScreenState extends State<RoomScreen>
     WidgetsBinding.instance.removeObserver(this);
     async.unawaited(_restoreDisplayMode());
     _introDelayTimer?.cancel();
+    _game.uiOpen.removeListener(_handleGameOverlayChanged);
     _game.introSequenceStarted.removeListener(_beginRoomFade);
     _roomFadeCurve.dispose();
     _roomFadeController
@@ -223,6 +227,23 @@ class _RoomScreenState extends State<RoomScreen>
     if (_resumeEngineAfterPauseMenu && !_game.uiOpen.value) {
       _game.resumeEngine();
     }
+    _requestKeyboardFocus();
+  }
+
+  void _handleGameOverlayChanged() {
+    if (_game.uiOpen.value) {
+      _clearHeldMovement();
+    } else {
+      _requestKeyboardFocus();
+    }
+  }
+
+  void _requestKeyboardFocus() {
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted && !_pauseMenuIsOpen && !_game.controlsLocked) {
+        _keyboardFocusNode.requestFocus();
+      }
+    });
   }
 
   void _clearHeldMovement() {
@@ -251,6 +272,8 @@ class _RoomScreenState extends State<RoomScreen>
             _game.pauseEngine();
           }
         });
+      } else {
+        _requestKeyboardFocus();
       }
       return;
     }
@@ -327,11 +350,16 @@ class _RoomScreenState extends State<RoomScreen>
         resizeToAvoidBottomInset: false,
         body: Focus(
           focusNode: _keyboardFocusNode,
+          autofocus: true,
           onKeyEvent: _handleKeyEvent,
           onFocusChange: (hasFocus) {
             if (!hasFocus) {
               _pressedKeys.clear();
               _updateKeyboardMovement();
+              if (WidgetsBinding.instance.lifecycleState ==
+                  AppLifecycleState.resumed) {
+                _requestKeyboardFocus();
+              }
             }
           },
           child: Stack(
@@ -399,13 +427,22 @@ class _RoomScreenState extends State<RoomScreen>
                         onPause: _togglePauseMenu,
                       );
                     },
-                    'puzzle': (context, game) => PuzzleScreen(
-                      data: l1T1Puzzle,
-                      progress: _game.levelOneProgress,
-                      onProgressChanged: _game.saveLevelOneProgress,
-                      onDone: _game.closePuzzle,
-                      onPause: _togglePauseMenu,
-                    ),
+                    'puzzle': (context, game) =>
+                        _game.activePuzzleId == l1T2Puzzle.id
+                        ? PuzzleScreen<L1T2Progress>(
+                            data: l1T2Puzzle,
+                            progress: _game.levelTwoProgress,
+                            onProgressChanged: _game.saveLevelTwoProgress,
+                            onDone: _game.closePuzzle,
+                            onPause: _togglePauseMenu,
+                          )
+                        : PuzzleScreen<L1T1Progress>(
+                            data: l1T1Puzzle,
+                            progress: _game.levelOneProgress,
+                            onProgressChanged: _game.saveLevelOneProgress,
+                            onDone: _game.closePuzzle,
+                            onPause: _togglePauseMenu,
+                          ),
                     'computer': (context, game) => ComputerScreen(
                       onLeave: () {
                         _game.hideOverlay('computer');
@@ -1102,6 +1139,8 @@ class RoomGame extends FlameGame with HasCollisionDetection {
   List<DialogueLine>? _activeDialogue;
   GameFlowProgress _flowProgress = GameFlowProgress.initial;
   L1T1Progress _levelOneProgress = L1T1Progress.initial;
+  L1T2Progress _levelTwoProgress = L1T2Progress.initial;
+  String _activePuzzleId = l1T1Puzzle.id;
   Future<void> _pendingFlowSave = Future<void>.value();
   Player? _player;
 
@@ -1143,6 +1182,10 @@ class RoomGame extends FlameGame with HasCollisionDetection {
   MapTransitionConfig? get activeTransition => _activeTransition;
 
   L1T1Progress get levelOneProgress => _levelOneProgress;
+
+  L1T2Progress get levelTwoProgress => _levelTwoProgress;
+
+  String get activePuzzleId => _activePuzzleId;
 
   GameFlowProgress get gameFlowProgress => _flowProgress;
 
@@ -1488,6 +1531,10 @@ class RoomGame extends FlameGame with HasCollisionDetection {
   Future<void> finishMiaDialogue() async {
     if (!_levelOneProgress.introSeen && !_levelOneProgress.completed) {
       await saveLevelOneProgress(_levelOneProgress.copyWith(introSeen: true));
+    } else if (_levelOneProgress.completed &&
+        !_levelTwoProgress.introSeen &&
+        !_levelTwoProgress.completed) {
+      await saveLevelTwoProgress(_levelTwoProgress.copyWith(introSeen: true));
     }
     _activeDialogue = null;
     _releaseTaskOverlay('miaDialogue');
@@ -1501,11 +1548,19 @@ class RoomGame extends FlameGame with HasCollisionDetection {
     _updateObjectiveHints();
   }
 
+  Future<void> saveLevelTwoProgress(L1T2Progress progress) async {
+    final store = gameState;
+    if (store != null) await store.saveL1T2(progress);
+    _levelTwoProgress = progress;
+    _updateObjectiveHints();
+  }
+
   Future<void> persistProgress() async {
     final state = gameState;
     if (state == null) return;
     await _pendingFlowSave;
     await state.saveL1T1(_levelOneProgress);
+    await state.saveL1T2(_levelTwoProgress);
     await state.saveGameFlowProgress(_flowProgress);
   }
 
@@ -1538,25 +1593,36 @@ class RoomGame extends FlameGame with HasCollisionDetection {
 
   void _openMiaDialogue() {
     onDialogueRequested?.call('mia');
-    if (_levelOneProgress.completed) {
-      _activeDialogue = [l1T1ClosingDialogue];
-    } else {
+    if (!_levelOneProgress.completed) {
       _activeDialogue = l1T1IntroDialogue;
+    } else if (!_levelTwoProgress.completed) {
+      _activeDialogue = l1T2IntroDialogue;
+    } else {
+      _activeDialogue = [l1T2ClosingDialogue];
     }
     pauseEngine();
     showOverlay('miaDialogue');
   }
 
   void _openPuzzle() {
-    if (_levelOneProgress.completed) {
-      lockedDoorMessage.value = l1T1TaskAlreadyCompletedMessage;
+    if (!_levelOneProgress.completed) {
+      if (!_levelOneProgress.introSeen) {
+        lockedDoorMessage.value = l1T1TalkToMiaFirstMessage;
+        return;
+      }
+      _activePuzzleId = l1T1Puzzle.id;
+      onPuzzleRequested?.call(l1T1Puzzle.id.toLowerCase());
+    } else if (_levelTwoProgress.completed) {
+      lockedDoorMessage.value = l1T2TaskAlreadyCompletedMessage;
       return;
+    } else {
+      if (!_levelTwoProgress.introSeen) {
+        lockedDoorMessage.value = l1T2TalkToMiaFirstMessage;
+        return;
+      }
+      _activePuzzleId = l1T2Puzzle.id;
+      onPuzzleRequested?.call(l1T2Puzzle.id.toLowerCase());
     }
-    if (!_levelOneProgress.introSeen) {
-      lockedDoorMessage.value = l1T1TalkToMiaFirstMessage;
-      return;
-    }
-    onPuzzleRequested?.call('l1-t1');
     pauseEngine();
     showOverlay('puzzle');
   }
@@ -1588,9 +1654,20 @@ class RoomGame extends FlameGame with HasCollisionDetection {
     }
 
     tutorialPcMarkerVisible.value = false;
-    final completed = _levelOneProgress.completed;
-    final introSeen = _levelOneProgress.introSeen;
-    objectiveHint.value = completed
+    final taskTwoUnlocked = _levelOneProgress.completed;
+    final completed = taskTwoUnlocked
+        ? _levelTwoProgress.completed
+        : _levelOneProgress.completed;
+    final introSeen = taskTwoUnlocked
+        ? _levelTwoProgress.introSeen
+        : _levelOneProgress.introSeen;
+    objectiveHint.value = taskTwoUnlocked
+        ? completed
+              ? l1T2TaskCompleteHint
+              : introSeen
+              ? l1T2GoToComputerHint
+              : l1T2TalkToMiaHint
+        : completed
         ? l1T1TaskCompleteHint
         : introSeen
         ? l1T1GoToComputerHint
@@ -1881,8 +1958,11 @@ class RoomGame extends FlameGame with HasCollisionDetection {
               ? _flowProgress.tutorialChoiceMade &&
                     !_flowProgress.tutorialCompleted
               : normalizedMapName == MapNames.miaRoom &&
-                    _levelOneProgress.introSeen &&
-                    !_levelOneProgress.completed,
+                    (_levelOneProgress.completed
+                        ? _levelTwoProgress.introSeen &&
+                              !_levelTwoProgress.completed
+                        : _levelOneProgress.introSeen &&
+                              !_levelOneProgress.completed),
           position: Vector2(object.x * xScale, object.y * yScale),
           size: Vector2(object.width * xScale, object.height * yScale),
         ),
@@ -1895,6 +1975,7 @@ class RoomGame extends FlameGame with HasCollisionDetection {
   Future<void> onLoad() async {
     if (gameState case final state?) {
       _levelOneProgress = await state.loadL1T1();
+      _levelTwoProgress = await state.loadL1T2();
       _flowProgress = await state.loadGameFlowProgress();
     }
     l1T1Score.value = _levelOneProgress.score;

@@ -1,4 +1,6 @@
-class L1T1Progress {
+import 'puzzle_progress.dart';
+
+class L1T1Progress implements PuzzleProgress<L1T1Progress> {
   const L1T1Progress({
     this.completed = false,
     this.introSeen = false,
@@ -9,11 +11,15 @@ class L1T1Progress {
 
   static const initial = L1T1Progress();
 
+  @override
   final bool completed;
   final bool introSeen;
+  @override
   final int score;
+  @override
   final int attempts;
 
+  @override
   L1T1Progress copyWith({
     bool? completed,
     bool? introSeen,

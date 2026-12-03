@@ -4,6 +4,7 @@ import 'package:codenect_project/models/game_flow_progress.dart';
 import 'package:codenect_project/services/game_progress_service.dart';
 import 'package:codenect_project/services/offline_game_progress_store.dart';
 import 'package:codenect_project/models/l1_t1_progress.dart';
+import 'package:codenect_project/models/l1_t2_progress.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:path/path.dart' as p;
 import 'package:sqflite/sqflite.dart' as sqflite;
@@ -64,6 +65,15 @@ void main() {
         attempts: 2,
       );
       await store.saveL1T1('mia-player', progress);
+      await store.saveL1T2(
+        'mia-player',
+        const L1T2Progress(
+          completed: true,
+          introSeen: true,
+          score: 850,
+          attempts: 3,
+        ),
+      );
       await store.close();
       store = OfflineGameProgressStore(
         databaseFactory: databaseFactoryFfi,
@@ -76,10 +86,17 @@ void main() {
       expect(restored.introSeen, isTrue);
       expect(restored.score, 970);
       expect(restored.attempts, 2);
+      final taskTwo = await store.loadL1T2('mia-player');
+      expect(taskTwo.completed, isTrue);
+      expect(taskTwo.introSeen, isTrue);
+      expect(taskTwo.score, 850);
+      expect(taskTwo.attempts, 3);
       expect(await store.loadL1T1('another-player'), L1T1Progress.initial);
+      expect(await store.loadL1T2('another-player'), L1T2Progress.initial);
 
       await store.clear('mia-player');
       expect(await store.loadL1T1('mia-player'), L1T1Progress.initial);
+      expect(await store.loadL1T2('mia-player'), L1T2Progress.initial);
     },
   );
 

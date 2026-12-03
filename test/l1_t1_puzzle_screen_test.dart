@@ -1,6 +1,7 @@
 import 'package:codenect_project/data/l1_t1_dialogue.dart';
 import 'package:codenect_project/data/l1_t1_puzzle_data.dart';
 import 'package:codenect_project/models/l1_t1_progress.dart';
+import 'package:codenect_project/models/l1_t2_progress.dart';
 import 'package:codenect_project/ui/mia_dialogue_screen.dart';
 import 'package:codenect_project/ui/puzzle_screen.dart';
 import 'package:flutter/material.dart';
@@ -228,5 +229,39 @@ void main() {
     expect(progress.attempts, 1);
     expect(find.text('CORRECT ANSWER · WHY IT WORKS'), findsOneWidget);
     expect(find.textContaining('#define MAX_TASKS 100'), findsOneWidget);
+  });
+
+  testWidgets('L1-T2 puzzle builds addTask and records completion', (
+    tester,
+  ) async {
+    var progress = L1T2Progress.initial;
+    tester.view.physicalSize = const Size(1280, 800);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+
+    await tester.pumpWidget(
+      MaterialApp(
+        home: PuzzleScreen<L1T2Progress>(
+          data: l1T2Puzzle,
+          progress: progress,
+          onProgressChanged: (next) async {
+            progress = next;
+          },
+          onDone: () {},
+        ),
+      ),
+    );
+    for (final answer in l1T2Puzzle.answers) {
+      await tester.tap(find.text(answer));
+    }
+    await tester.tap(find.text('Submit answer'));
+    await tester.pumpAndSettle();
+
+    expect(progress.completed, isTrue);
+    expect(progress.score, l1T2Puzzle.reward);
+    expect(progress.attempts, 1);
+    expect(find.textContaining('TASK 2 COMPLETE'), findsOneWidget);
+    expect(find.text('CORRECT ANSWER · WHY IT WORKS'), findsOneWidget);
   });
 }

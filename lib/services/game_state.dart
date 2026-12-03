@@ -1,4 +1,5 @@
 import '../models/l1_t1_progress.dart';
+import '../models/l1_t2_progress.dart';
 import '../models/game_flow_progress.dart';
 import 'offline_game_progress_store.dart';
 
@@ -13,6 +14,11 @@ class GameState {
 
   Future<void> saveL1T1(L1T1Progress progress) =>
       _store.saveL1T1(userId, progress);
+
+  Future<L1T2Progress> loadL1T2() => _store.loadL1T2(userId);
+
+  Future<void> saveL1T2(L1T2Progress progress) =>
+      _store.saveL1T2(userId, progress);
 
   Future<GameFlowProgress> loadGameFlowProgress() =>
       _store.loadGameFlowProgress(userId);

@@ -29,6 +29,7 @@ class PuzzleExplanation {
 class PuzzleData {
   const PuzzleData({
     required this.id,
+    required this.taskNumber,
     required this.title,
     required this.fileName,
     required this.instruction,
@@ -48,6 +49,7 @@ class PuzzleData {
   });
 
   final String id;
+  final int taskNumber;
   final String title;
   final String fileName;
   final String instruction;
@@ -65,6 +67,11 @@ class PuzzleData {
   final int levelTaskCount;
   final String completedMessage;
 
+  int get lineCount => <int>[
+    ...fixedLines.keys,
+    ...blanks.map((blank) => blank.line),
+  ].reduce((left, right) => left > right ? left : right);
+
   bool isCorrect(List<String?> values) =>
       values.length == answers.length &&
       List<bool>.generate(
@@ -75,6 +82,7 @@ class PuzzleData {
 
 const l1T1Puzzle = PuzzleData(
   id: 'L1-T1',
+  taskNumber: 1,
   title: 'LEVEL 1 TASK',
   fileName: 'task_functions.h',
   instruction:
@@ -125,4 +133,92 @@ const l1T1Puzzle = PuzzleData(
   levelTaskCount: 5,
   completedMessage:
       "Mia's program has its menu board. Next, give her tasks a place to stay.",
+);
+
+const l1T2Puzzle = PuzzleData(
+  id: 'L1-T2',
+  taskNumber: 2,
+  title: 'LEVEL 1 TASK 2',
+  fileName: 'task_functions.c',
+  instruction:
+      'The source file already has its includes and task storage. Complete '
+      'addTask(): check capacity, read the whole line, trim its newline, '
+      'mark it unfinished, and count it.',
+  fixedLines: {
+    1: '#include <stdio.h>',
+    2: '#include <string.h>',
+    3: '#include "task_functions.h"',
+    4: 'char tasks[MAX_TASKS][50];',
+    5: 'int done[MAX_TASKS];',
+    6: 'int taskCount = 0;',
+    7: 'void addTask() {',
+    9: '        printf("List is full.\\n");',
+    10: '        return;',
+    11: '    }',
+    16: '    printf("Task added!\\n");',
+    17: '}',
+  },
+  mode: PuzzleMode.drag,
+  removeFromPool: false,
+  chips: [
+    'if (taskCount >= MAX_TASKS) {',
+    'fgets(tasks[taskCount], 50, stdin);',
+    "tasks[taskCount][strcspn(tasks[taskCount], \"\\n\")] = '\\0';",
+    'done[taskCount] = 0;',
+    'taskCount++;',
+    'if (taskCount < MAX_TASKS) {',
+    'scanf("%s", tasks[taskCount]);',
+    'done[taskCount] = 1;',
+  ],
+  blanks: [
+    PuzzleBlank(number: 1,     line: 8, before: '    ', after: ''),
+    PuzzleBlank(number: 2,     line: 12, before: '    ', after: ''),
+    PuzzleBlank(number: 3,     line: 13, before: '    ', after: ''),
+    PuzzleBlank(number: 4,     line: 14, before: '    ', after: ''),
+    PuzzleBlank(number: 5,     line: 15, before: '    ', after: ''),
+  ],
+  answers: [
+    'if (taskCount >= MAX_TASKS) {',
+    'fgets(tasks[taskCount], 50, stdin);',
+    "tasks[taskCount][strcspn(tasks[taskCount], \"\\n\")] = '\\0';",
+    'done[taskCount] = 0;',
+    'taskCount++;',
+  ],
+  explanations: [
+    PuzzleExplanation(
+      number: 1,
+      code: 'taskCount >= MAX_TASKS',
+      description: 'Stop before writing past the task array capacity.',
+    ),
+    PuzzleExplanation(
+      number: 2,
+      code: 'fgets(tasks[taskCount], 50, stdin);',
+      description: 'fgets reads spaces in the task name and stays in bounds.',
+    ),
+    PuzzleExplanation(
+      number: 3,
+      code: 'strcspn(..., "\\n")',
+      description:
+          'Replace fgets’ trailing newline with the string terminator.',
+    ),
+    PuzzleExplanation(
+      number: 4,
+      code: 'done[taskCount] = 0;',
+      description: 'A new task starts as unfinished.',
+    ),
+    PuzzleExplanation(
+      number: 5,
+      code: 'taskCount++;',
+      description: 'Count the task after storing it.',
+    ),
+  ],
+  hint:
+      'Check capacity first; read with fgets; trim the newline with strcspn; '
+      'set done to 0; then increment taskCount.',
+  reward: 1000,
+  wrongAnswerPenalty: 30,
+  hintPenalty: 0,
+  levelTaskCount: 5,
+  completedMessage:
+      "Mia's addTask function is ready. Next, help her view the task list.",
 );

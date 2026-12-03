@@ -5,10 +5,10 @@ import 'package:flutter/services.dart';
 import 'package:google_fonts/google_fonts.dart';
 
 import '../data/l1_t1_puzzle_data.dart';
-import '../models/l1_t1_progress.dart';
+import '../models/puzzle_progress.dart';
 import 'l1_puzzle_theme.dart';
 
-class PuzzleScreen extends StatefulWidget {
+class PuzzleScreen<P extends PuzzleProgress<P>> extends StatefulWidget {
   const PuzzleScreen({
     super.key,
     required this.data,
@@ -19,16 +19,17 @@ class PuzzleScreen extends StatefulWidget {
   });
 
   final PuzzleData data;
-  final L1T1Progress progress;
-  final Future<void> Function(L1T1Progress) onProgressChanged;
+  final P progress;
+  final Future<void> Function(P) onProgressChanged;
   final VoidCallback onDone;
   final VoidCallback? onPause;
 
   @override
-  State<PuzzleScreen> createState() => _PuzzleScreenState();
+  State<PuzzleScreen<P>> createState() => _PuzzleScreenState<P>();
 }
 
-class _PuzzleScreenState extends State<PuzzleScreen> {
+class _PuzzleScreenState<P extends PuzzleProgress<P>>
+    extends State<PuzzleScreen<P>> {
   final _focusNode = FocusNode(debugLabel: 'C puzzle');
   late final List<String?> _answers;
   Set<int> _wrongBlanks = {};
@@ -89,7 +90,7 @@ class _PuzzleScreenState extends State<PuzzleScreen> {
         FlutterErrorDetails(
           exception: error,
           stack: stackTrace,
-          library: 'L1-T1 puzzle',
+          library: '${data.id} puzzle',
           context: ErrorDescription('while saving puzzle progress'),
         ),
       );
@@ -487,10 +488,23 @@ class _PuzzleScreenState extends State<PuzzleScreen> {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  for (var line = 1; line <= 4; line++) ...[
-                    _codeLine(line, textSize),
-                    SizedBox(height: compact ? 14 : 24),
-                  ],
+                  Expanded(
+                    child: SingleChildScrollView(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          for (
+                            var line = 1;
+                            line <= data.lineCount;
+                            line++
+                          ) ...[
+                            _codeLine(line, textSize),
+                            SizedBox(height: compact ? 10 : 16),
+                          ],
+                        ],
+                      ),
+                    ),
+                  ),
                 ],
               ),
             ),
@@ -777,7 +791,8 @@ class _PuzzleScreenState extends State<PuzzleScreen> {
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         Text(
-          '◆  TASK 1 COMPLETE · 1/${data.levelTaskCount}',
+          '◆  TASK ${data.taskNumber} COMPLETE · '
+          '${data.taskNumber}/${data.levelTaskCount}',
           style: TextStyle(
             color: L1PuzzleTheme.teal,
             fontFamily: 'monospace',

@@ -3,9 +3,11 @@ import 'package:flame_tiled/flame_tiled.dart' hide Text;
 import 'package:codenect_project/data/tutorial_data.dart';
 import 'package:codenect_project/data/map_object_ids.dart';
 import 'package:codenect_project/data/l1_t1_dialogue.dart';
+import 'package:codenect_project/data/l1_t2_dialogue.dart';
 import 'package:codenect_project/data/intro_dialogue.dart' as intro_data;
 import 'package:codenect_project/models/game_flow_progress.dart';
 import 'package:codenect_project/models/l1_t1_progress.dart';
+import 'package:codenect_project/models/l1_t2_progress.dart';
 import 'package:codenect_project/room_game.dart';
 import 'package:codenect_project/services/game_state.dart';
 import 'package:codenect_project/services/offline_game_progress_store.dart';
@@ -666,7 +668,7 @@ void main() {
   );
 
   test(
-    'completed L1-T1 only shows its completion message and closing line',
+    'completing L1-T1 unlocks Mia dialogue and the L1-T2 PC puzzle',
     () async {
       final store = OfflineGameProgressStore(
         databaseFactory: databaseFactoryFfi,
@@ -693,13 +695,38 @@ void main() {
       );
       game.closePuzzle();
 
+      expect(game.objectiveHint.value, l1T2TalkToMiaHint);
+      expect(game.taskPcMarkerVisible.value, isFalse);
       game.interact(MapObjectIds.miaPc);
-      expect(game.lockedDoorMessage.value, l1T1TaskAlreadyCompletedMessage);
+      expect(game.lockedDoorMessage.value, l1T2TalkToMiaFirstMessage);
       expect(game.overlays.isActive('puzzle'), isFalse);
 
       game.interact(MapObjectIds.miaNpc);
-      expect(game.activeDialogue, hasLength(1));
-      expect(game.activeDialogue!.single, l1T1ClosingDialogue);
+      expect(game.activeDialogue, l1T2IntroDialogue);
+      await game.finishMiaDialogue();
+      expect(game.levelTwoProgress.introSeen, isTrue);
+      expect(game.objectiveHint.value, l1T2GoToComputerHint);
+      expect(game.taskPcMarkerVisible.value, isTrue);
+
+      game.interact(MapObjectIds.miaPc);
+      expect(game.activePuzzleId, 'L1-T2');
+      expect(game.overlays.isActive('puzzle'), isTrue);
+      await game.saveLevelTwoProgress(
+        const L1T2Progress(
+          completed: true,
+          introSeen: true,
+          score: 1000,
+          attempts: 1,
+        ),
+      );
+      game.closePuzzle();
+      expect(game.objectiveHint.value, l1T2TaskCompleteHint);
+      expect(game.taskPcMarkerVisible.value, isFalse);
+
+      game.interact(MapObjectIds.miaNpc);
+      expect(game.activeDialogue, [l1T2ClosingDialogue]);
+      expect((await state.loadL1T1()).completed, isTrue);
+      expect((await state.loadL1T2()).completed, isTrue);
     },
   );
 
