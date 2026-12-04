@@ -5,4 +5,4 @@ const appPreferredOrientations = <DeviceOrientation>[
   DeviceOrientation.landscapeRight,
 ];
 
-const appSystemUiMode = SystemUiMode.edgeToEdge;
+const appSystemUiMode = SystemUiMode.immersiveSticky;

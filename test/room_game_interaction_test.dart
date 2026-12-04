@@ -4,10 +4,16 @@ import 'package:codenect_project/data/tutorial_data.dart';
 import 'package:codenect_project/data/map_object_ids.dart';
 import 'package:codenect_project/data/l1_t1_dialogue.dart';
 import 'package:codenect_project/data/l1_t2_dialogue.dart';
+import 'package:codenect_project/data/l1_t3_dialogue.dart';
+import 'package:codenect_project/data/l1_t4_dialogue.dart';
+import 'package:codenect_project/data/l1_t5_dialogue.dart';
 import 'package:codenect_project/data/intro_dialogue.dart' as intro_data;
 import 'package:codenect_project/models/game_flow_progress.dart';
 import 'package:codenect_project/models/l1_t1_progress.dart';
 import 'package:codenect_project/models/l1_t2_progress.dart';
+import 'package:codenect_project/models/l1_t3_progress.dart';
+import 'package:codenect_project/models/l1_t4_progress.dart';
+import 'package:codenect_project/models/l1_t5_progress.dart';
 import 'package:codenect_project/room_game.dart';
 import 'package:codenect_project/services/game_state.dart';
 import 'package:codenect_project/services/offline_game_progress_store.dart';
@@ -123,10 +129,77 @@ void main() {
       final tiled = await game.loadMap('town');
       final map = tiled.tileMap.map;
 
+      expect(map.tilesets.map((tileset) => tileset.firstGid).toList(), [1]);
+      for (final layerName in [
+        'Tile Layer 9',
+        'floor',
+        'Tile Layer 2',
+        'road',
+        'bosh',
+        'wall',
+        'design',
+        'tree',
+        'house',
+        'above_bosh',
+        'above_wall',
+        'above_design',
+        'above_tree',
+        'above_house',
+      ]) {
+        final layer = map.layers.whereType<TileLayer>().singleWhere(
+          (layer) => layer.name == layerName,
+        );
+        expect(layer.visible, isTrue, reason: 'Layer "$layerName" is visible.');
+        expect(
+          layer.data!.any((gid) => gid != 0),
+          isTrue,
+          reason: 'Town layer "$layerName" must contain map tiles.',
+        );
+        expect(
+          layer.data!.every((rawGid) {
+            final gid = rawGid & 0x1fffffff;
+            return gid == 0 || (gid >= 1 && gid <= 2776);
+          }),
+          isTrue,
+          reason: 'Town layer "$layerName" must use valid atlas tile IDs.',
+        );
+      }
+
       expect(
         RoomGame.playerSpawnFromMap(map, mapName: 'town.tmx'),
-        Vector2(340.5, 387.25),
+        Vector2(351.5, 395.25),
       );
+      final playerLayer = map.layers.whereType<ObjectGroup>().singleWhere(
+        (layer) => layer.name == 'player',
+      );
+      final collisionLayer = map.layers.whereType<ObjectGroup>().singleWhere(
+        (layer) => layer.name == 'collision',
+      );
+      expect(
+        playerLayer.objects.any(
+          (object) => object.name == MapObjectIds.townSpawn,
+        ),
+        isTrue,
+      );
+      expect(
+        collisionLayer.objects.any(
+          (object) => object.name == MapObjectIds.townSpawn,
+        ),
+        isFalse,
+      );
+      final doorsLayer = map.layers.whereType<ObjectGroup>().singleWhere(
+        (layer) => layer.name == 'doors',
+      );
+      expect(doorsLayer.objects.map((object) => object.name).toSet(), {
+        MapObjectIds.door1,
+        MapObjectIds.door2,
+        MapObjectIds.door3,
+        MapObjectIds.door4,
+        MapObjectIds.playerDoor,
+        MapObjectIds.schoolDoor,
+        MapObjectIds.libraryDoor,
+        MapObjectIds.clinicDoor,
+      });
       expect(
         RoomGame.townDoor1SpawnPointFromMap(map),
         const Offset(480.75, 910.25),
@@ -145,6 +218,42 @@ void main() {
       );
     },
   );
+
+  test('town foreground layers render above the player layer', () async {
+    final game = RoomGame(startAtTown: true);
+    await game.onLoad();
+
+    final maps = game.world.children.whereType<TiledComponent>().toList();
+    expect(maps, hasLength(2));
+
+    final foreground = maps.singleWhere((component) => component.priority == 2);
+    final lowerMap = maps.singleWhere((component) => component.priority == 0);
+    expect(
+      foreground.tileMap.map.layers
+          .where((layer) => layer.name.startsWith('above_'))
+          .every((layer) => layer.visible),
+      isTrue,
+    );
+    expect(
+      foreground.tileMap.map.layers
+          .where((layer) => layer.name.startsWith('above_'))
+          .whereType<TileLayer>()
+          .every((layer) => layer.data!.any((gid) => gid != 0)),
+      isTrue,
+    );
+    expect(
+      lowerMap.tileMap.map.layers
+          .where((layer) => layer.name.startsWith('above_'))
+          .every((layer) => !layer.visible),
+      isTrue,
+    );
+    expect(
+      foreground.tileMap.map.layers
+          .where((layer) => !layer.name.startsWith('above_'))
+          .every((layer) => !layer.visible),
+      isTrue,
+    );
+  });
 
   test(
     'the default screen starts in room.tmx with its spawn and PC triggers',
@@ -206,45 +315,67 @@ void main() {
   );
 
   test(
-    'L1-T1 room loads its collision, spawn, Mia and normalized triggers',
+    'L1-T1 loads the renamed room and its spawn, Mia and interaction triggers',
     () async {
       final game = RoomGame();
-      final tiled = await game.loadMap('Room_1 for task 1');
+      final tiled = await game.loadMap(MapNames.miaRoom);
       final map = tiled.tileMap.map;
       final interactions = game
-          .interactZonesFromMap(map, mapName: 'Room_1 for task 1')
+          .interactZonesFromMap(map, mapName: MapNames.miaRoom)
           .map((zone) => zone.action)
           .toSet();
-
-      expect(
-        RoomGame.playerSpawnFromMap(
-          map,
-          objectName: 'spawn_point',
-          mapName: 'Room_1 for task 1.tmx',
-        ),
-        Vector2(161.167, 285),
+      final spawn = RoomGame.playerSpawnFromMap(
+        map,
+        objectName: MapObjectIds.miaRoomSpawn,
+        mapName: '${MapNames.miaRoom}.tmx',
       );
-      expect(RoomGame.miaPositionFromMap(map), Vector2(174, 180.667));
-      expect(RoomGame.collisionBoundsFromMap(map), hasLength(8));
+      final exit = map.layers
+          .whereType<ObjectGroup>()
+          .expand((layer) => layer.objects)
+          .singleWhere((object) => object.name == MapObjectIds.miaExit);
+      final footBounds = Rect.fromLTWH(
+        spawn.x + playerFootHitboxX,
+        spawn.y + playerFootHitboxY,
+        playerFootHitboxWidth,
+        playerFootHitboxHeight,
+      );
+      final exitBounds = Rect.fromLTWH(exit.x, exit.y, exit.width, exit.height);
+
+      expect(spawn, Vector2(160.714, 260));
+      expect(footBounds.overlaps(exitBounds), isFalse);
+      expect(RoomGame.miaPositionFromMap(map), Vector2(174, 180));
+      expect(RoomGame.collisionBoundsFromMap(map), hasLength(10));
       expect(map.tilesets.map((tileset) => tileset.source), [
         'tilesets/base_chip.tsx',
         'tilesets/task_room_female.tsx',
         'tilesets/task_room_office.tsx',
+        'tilesets/base_chip.tsx',
       ]);
-      expect(map.tilesets.map((tileset) => tileset.tileWidth), [32, 32, 32]);
-      expect(map.tilesets.map((tileset) => tileset.tileHeight), [32, 32, 32]);
+      expect(map.tilesets.map((tileset) => tileset.tileWidth), [
+        32,
+        32,
+        32,
+        32,
+      ]);
+      expect(map.tilesets.map((tileset) => tileset.tileHeight), [
+        32,
+        32,
+        32,
+        32,
+      ]);
       expect(map.tilesets.map((tileset) => tileset.image?.source), [
-        'base_chip.png',
+        'base_chip_extruded.png',
         'female_06-2.png',
-        'office_carpet.png',
+        'office_carpet_extruded.png',
+        'base_chip_extruded.png',
       ]);
       expect(
         RoomGame.collisionBoundsFromMap(map),
-        contains(const Rect.fromLTWH(174, 180.667, 32, 32)),
+        contains(const Rect.fromLTWH(174, 180, 32, 32)),
       );
       expect(
         RoomGame.miaCollisionBoundsFromMap(map),
-        const Rect.fromLTWH(174, 180.667, 32, 32),
+        const Rect.fromLTWH(174, 180, 32, 32),
       );
       expect(
         interactions,
@@ -254,12 +385,28 @@ void main() {
           MapObjectIds.miaNpc,
         ]),
       );
+      final legacyNameMap = await game.loadMap(MapNames.legacyMiaRoom);
+      expect(legacyNameMap.tileMap.map.width, 10);
       expect(
         map.layers.whereType<ObjectGroup>().every((layer) => !layer.visible),
         isTrue,
       );
     },
   );
+
+  test('town camera uses integer zoom and pixel-aligned follow', () async {
+    final game = RoomGame(startAtTown: true);
+    await game.onLoad();
+    game.onGameResize(Vector2(1366, 650));
+
+    final zoom = game.camera.viewfinder.zoom;
+    final originX = 1366 / 2 - game.camera.viewfinder.position.x * zoom;
+    final originY = 650 / 2 - game.camera.viewfinder.position.y * zoom;
+
+    expect(zoom, 3);
+    expect(originX, closeTo(originX.roundToDouble(), 0.0001));
+    expect(originY, closeTo(originY.roundToDouble(), 0.0001));
+  });
 
   test(
     'town stubs show a locked message without starting a transition',
@@ -668,7 +815,7 @@ void main() {
   );
 
   test(
-    'completing L1-T1 unlocks Mia dialogue and the L1-T2 PC puzzle',
+    'completing each Mia task unlocks the next dialogue and PC puzzle',
     () async {
       final store = OfflineGameProgressStore(
         databaseFactory: databaseFactoryFfi,
@@ -720,13 +867,83 @@ void main() {
         ),
       );
       game.closePuzzle();
-      expect(game.objectiveHint.value, l1T2TaskCompleteHint);
+      expect(game.objectiveHint.value, l1T3TalkToMiaHint);
       expect(game.taskPcMarkerVisible.value, isFalse);
 
       game.interact(MapObjectIds.miaNpc);
-      expect(game.activeDialogue, [l1T2ClosingDialogue]);
+      expect(game.activeDialogue, l1T3IntroDialogue);
+      await game.finishMiaDialogue();
+      expect(game.levelThreeProgress.introSeen, isTrue);
+      expect(game.objectiveHint.value, l1T3GoToComputerHint);
+      expect(game.taskPcMarkerVisible.value, isTrue);
+
+      game.interact(MapObjectIds.miaPc);
+      expect(game.activePuzzleId, 'L1-T3');
+      expect(game.overlays.isActive('puzzle'), isTrue);
+      await game.saveLevelThreeProgress(
+        const L1T3Progress(
+          completed: true,
+          introSeen: true,
+          score: 1000,
+          attempts: 1,
+        ),
+      );
+      game.closePuzzle();
+      expect(game.objectiveHint.value, l1T4TalkToMiaHint);
+      expect(game.taskPcMarkerVisible.value, isFalse);
+
+      game.interact(MapObjectIds.miaNpc);
+      expect(game.activeDialogue, l1T4IntroDialogue);
+      await game.finishMiaDialogue();
+      expect(game.levelFourProgress.introSeen, isTrue);
+      expect(game.objectiveHint.value, l1T4GoToComputerHint);
+      expect(game.taskPcMarkerVisible.value, isTrue);
+
+      game.interact(MapObjectIds.miaPc);
+      expect(game.activePuzzleId, 'L1-T4');
+      expect(game.overlays.isActive('puzzle'), isTrue);
+      await game.saveLevelFourProgress(
+        const L1T4Progress(
+          completed: true,
+          introSeen: true,
+          score: 998,
+          attempts: 1,
+          wrongClicks: 2,
+        ),
+      );
+      game.closePuzzle();
+      expect(game.objectiveHint.value, l1T5TalkToMiaHint);
+      expect(game.taskPcMarkerVisible.value, isFalse);
+
+      game.interact(MapObjectIds.miaNpc);
+      expect(game.activeDialogue, l1T5IntroDialogue);
+      await game.finishMiaDialogue();
+      expect(game.levelFiveProgress.introSeen, isTrue);
+      expect(game.objectiveHint.value, l1T5GoToComputerHint);
+      expect(game.taskPcMarkerVisible.value, isTrue);
+
+      game.interact(MapObjectIds.miaPc);
+      expect(game.activePuzzleId, 'L1-T5');
+      expect(game.overlays.isActive('puzzle'), isTrue);
+      await game.saveLevelFiveProgress(
+        const L1T5Progress(
+          completed: true,
+          introSeen: true,
+          score: 1000,
+          attempts: 1,
+        ),
+      );
+      game.closePuzzle();
+      expect(game.objectiveHint.value, l1T5TaskCompleteHint);
+      expect(game.taskPcMarkerVisible.value, isFalse);
+
+      game.interact(MapObjectIds.miaNpc);
+      expect(game.activeDialogue, [l1T5ClosingDialogue]);
       expect((await state.loadL1T1()).completed, isTrue);
       expect((await state.loadL1T2()).completed, isTrue);
+      expect((await state.loadL1T3()).completed, isTrue);
+      expect((await state.loadL1T4()).wrongClicks, 2);
+      expect((await state.loadL1T5()).completed, isTrue);
     },
   );
 

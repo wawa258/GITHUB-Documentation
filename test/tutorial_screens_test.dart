@@ -1,10 +1,70 @@
 import 'package:codenect_project/data/tutorial_data.dart';
+import 'package:codenect_project/ui/computer_screen.dart';
 import 'package:codenect_project/ui/lesson_screen.dart';
 import 'package:codenect_project/ui/test_screen.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {
+  testWidgets('computer overlay fits landscape phone sizes without overlap', (
+    tester,
+  ) async {
+    for (final size in [
+      const Size(640, 360),
+      const Size(844, 390),
+      const Size(915, 412),
+    ]) {
+      tester.view.physicalSize = size;
+      tester.view.devicePixelRatio = 1;
+      await tester.pumpWidget(
+        MaterialApp(
+          home: ComputerScreen(onStart: () {}, onSkip: () {}, onLeave: () {}),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(find.text('START TUTORIAL'), findsOneWidget, reason: '$size');
+      expect(find.text('Skip tutorial'), findsOneWidget, reason: '$size');
+      expect(find.text('Leave computer'), findsOneWidget, reason: '$size');
+      expect(
+        find.text('C BASICS TUTORIAL · WILLOWMERE HAMLET'),
+        findsOneWidget,
+        reason: '$size',
+      );
+      expect(tester.takeException(), isNull, reason: '$size');
+    }
+
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+  });
+
+  testWidgets('lesson code preview scrolls horizontally', (tester) async {
+    tester.view.physicalSize = const Size(640, 360);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+
+    final horizontalScroll = find.byWidgetPredicate(
+      (widget) =>
+          widget is SingleChildScrollView &&
+          widget.scrollDirection == Axis.horizontal,
+    );
+
+    await tester.pumpWidget(
+      MaterialApp(
+        home: LessonScreen(
+          lesson: allLessons.first,
+          onBack: () {},
+          onTakeTest: () {},
+        ),
+      ),
+    );
+    expect(horizontalScroll, findsOneWidget);
+    await tester.drag(horizontalScroll, const Offset(-160, 0));
+    await tester.pump();
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets('all lessons and two-question tests fit landscape screens', (
     tester,
   ) async {

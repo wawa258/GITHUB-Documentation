@@ -9,11 +9,9 @@ void main() {
     final score = ValueNotifier<int>(0);
     final scoreReady = ValueNotifier<bool>(true);
     final avatarImages = ValueNotifier<List<ui.Image>?>(null);
-    final hint = ValueNotifier<String?>('Go to the computer');
     addTearDown(score.dispose);
     addTearDown(scoreReady.dispose);
     addTearDown(avatarImages.dispose);
-    addTearDown(hint.dispose);
 
     await tester.pumpWidget(
       MaterialApp(
@@ -25,7 +23,6 @@ void main() {
               score: score,
               scoreReady: scoreReady,
               avatarImages: avatarImages,
-              hint: hint,
             ),
           ),
         ),
@@ -37,7 +34,6 @@ void main() {
 
     expect(find.text('1,250'), findsOneWidget);
     expect(find.text('+1250'), findsOneWidget);
-    expect(find.text('Go to the computer'), findsOneWidget);
 
     await tester.pump(const Duration(milliseconds: 1500));
     await tester.pumpAndSettle();
@@ -55,11 +51,9 @@ void main() {
     final score = ValueNotifier<int>(0);
     final scoreReady = ValueNotifier<bool>(true);
     final avatarImages = ValueNotifier<List<ui.Image>?>(null);
-    final hint = ValueNotifier<String?>('A very long objective hint');
     addTearDown(score.dispose);
     addTearDown(scoreReady.dispose);
     addTearDown(avatarImages.dispose);
-    addTearDown(hint.dispose);
 
     await tester.pumpWidget(
       MaterialApp(
@@ -71,7 +65,6 @@ void main() {
               score: score,
               scoreReady: scoreReady,
               avatarImages: avatarImages,
-              hint: hint,
             ),
           ),
         ),

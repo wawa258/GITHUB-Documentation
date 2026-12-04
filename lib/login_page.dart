@@ -9,6 +9,7 @@ import 'screens/game_loading_screen.dart';
 import 'screens/lobby_screen.dart';
 import 'screens/offline_mode_gate.dart';
 import 'services/offline_progress_sync_service.dart';
+import 'ui/pixel_wordmark.dart';
 
 const String signUpRouteName = '/sign-up';
 
@@ -28,7 +29,6 @@ class C {
   static const text = Color(0xFFD9CDFC);
   static const muted = Color(0xFFC9B3FF);
   static const hint = Color(0xFF8D7FC4);
-  static const xpEmpty = Color(0xFF2A1668);
 }
 
 TextStyle pixel(double size, Color color, {double spacing = 0}) =>
@@ -53,9 +53,16 @@ TextStyle inter(
 
 // ----------------------------- Screen --------------------------------------
 class LoginScreen extends StatefulWidget {
-  const LoginScreen({super.key, this.onOfflineMode});
+  const LoginScreen({
+    super.key,
+    this.onOfflineMode,
+    this.initialSignUp = false,
+    this.onAccountCreated,
+  });
 
   final VoidCallback? onOfflineMode;
+  final bool initialSignUp;
+  final VoidCallback? onAccountCreated;
 
   @override
   State<LoginScreen> createState() => _LoginScreenState();
@@ -65,12 +72,15 @@ class _LoginScreenState extends State<LoginScreen> {
   final _formKey = GlobalKey<FormState>();
   final _email = TextEditingController();
   final _password = TextEditingController();
+  final _playerName = TextEditingController();
   bool _busy = false;
+  late bool _isSignUp = widget.initialSignUp;
 
   @override
   void dispose() {
     _email.dispose();
     _password.dispose();
+    _playerName.dispose();
     super.dispose();
   }
 
@@ -87,17 +97,36 @@ class _LoginScreenState extends State<LoginScreen> {
     if (_busy || !(_formKey.currentState?.validate() ?? false)) return;
     setState(() => _busy = true);
     try {
-      await AuthDatabase.instance.signIn(
-        email: _email.text.trim(),
-        password: _password.text,
-      );
+      if (_isSignUp) {
+        await AuthDatabase.instance.createAccount(
+          email: _email.text.trim(),
+          password: _password.text,
+          playerName: _playerName.text.trim(),
+        );
+        widget.onAccountCreated?.call();
+      } else {
+        await AuthDatabase.instance.signIn(
+          email: _email.text.trim(),
+          password: _password.text,
+        );
+      }
     } on FirebaseAuthException catch (error) {
       _showMessage(authErrorMessage(error));
     } catch (error) {
-      _showMessage('Unable to sign in: $error');
+      _showMessage(
+        _isSignUp
+            ? 'Unable to create your account: $error'
+            : 'Unable to sign in: $error',
+      );
     } finally {
       if (mounted) setState(() => _busy = false);
     }
+  }
+
+  void _switchMode(bool isSignUp) {
+    if (_busy || isSignUp == _isSignUp) return;
+    _formKey.currentState?.reset();
+    setState(() => _isSignUp = isSignUp);
   }
 
   Future<void> _signInWithGoogle() async {
@@ -158,16 +187,16 @@ class _LoginScreenState extends State<LoginScreen> {
         formKey: _formKey,
         email: _email,
         password: _password,
+        playerName: _playerName,
         busy: _busy,
         compact: compact,
+        isSignUp: _isSignUp,
         onSubmit: _submit,
+        onSwitchMode: _switchMode,
         onGoogle: _signInWithGoogle,
         onFacebook: () => _signInWithProvider(FacebookAuthProvider()),
         onForgotPassword: _resetPassword,
         onOfflineMode: widget.onOfflineMode,
-        onCreateAccount: () {
-          Navigator.of(context).pushNamed(signUpRouteName);
-        },
       ),
     );
   }
@@ -216,6 +245,7 @@ class AuthPageFrame extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
+      resizeToAvoidBottomInset: true,
       backgroundColor: C.ink,
       body: Stack(
         fit: StackFit.expand,
@@ -224,66 +254,80 @@ class AuthPageFrame extends StatelessWidget {
           SafeArea(
             child: LayoutBuilder(
               builder: (context, constraints) {
-                final desktopWide =
-                    constraints.maxWidth >= 960 && constraints.maxHeight >= 640;
-                final landscape =
-                    constraints.maxWidth >= 600 &&
-                    constraints.maxWidth > constraints.maxHeight;
-                final horizontalLayout = desktopWide || landscape;
-                final compactLandscape = landscape && !desktopWide;
-                if (horizontalLayout) {
-                  return SingleChildScrollView(
-                    child: SizedBox(
-                      height: constraints.maxHeight,
-                      child: Row(
-                        crossAxisAlignment: CrossAxisAlignment.stretch,
-                        children: [
-                          Expanded(
-                            flex: compactLandscape ? 3 : 5,
-                            child: Padding(
-                              padding: compactLandscape
-                                  ? const EdgeInsets.all(8)
-                                  : const EdgeInsets.fromLTRB(72, 56, 24, 40),
-                              child: compactLandscape
-                                  ? const _LandscapeBrandPanel()
-                                  : const _BrandPanel(),
-                            ),
-                          ),
-                          Expanded(
-                            flex: compactLandscape ? 7 : 6,
-                            child: SingleChildScrollView(
-                              key: compactLandscape
-                                  ? const ValueKey('landscape-form-scroll')
-                                  : null,
-                              padding: EdgeInsets.all(
-                                compactLandscape ? 10 : 32,
-                              ),
-                              child: Center(
-                                child: ConstrainedBox(
-                                  constraints: BoxConstraints(
-                                    maxWidth: compactLandscape ? 620 : 556,
-                                  ),
-                                  child: builder(context, compactLandscape),
-                                ),
-                              ),
-                            ),
-                          ),
-                        ],
+                final landscape = constraints.maxWidth > constraints.maxHeight;
+                final compact =
+                    constraints.maxHeight < 500 || constraints.maxWidth < 480;
+
+                Widget loginCard() => Center(
+                  child: ConstrainedBox(
+                    constraints: const BoxConstraints(maxWidth: 556),
+                    child: builder(context, compact),
+                  ),
+                );
+
+                if (landscape) {
+                  final brand = compact
+                      ? const _LandscapeBrandPanel()
+                      : const _BrandPanel(key: ValueKey('left-panel-artwork'));
+                  return Row(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      Expanded(
+                        flex: compact ? 1 : 5,
+                        child: Padding(
+                          padding: EdgeInsets.all(compact ? 8 : 32),
+                          child: brand,
+                        ),
                       ),
-                    ),
+                      Expanded(
+                        flex: compact ? 1 : 6,
+                        child: Padding(
+                          padding: EdgeInsets.all(compact ? 8 : 32),
+                          child: LayoutBuilder(
+                            builder: (context, scrollConstraints) =>
+                                SingleChildScrollView(
+                                  keyboardDismissBehavior:
+                                      ScrollViewKeyboardDismissBehavior.onDrag,
+                                  child: ConstrainedBox(
+                                    constraints: BoxConstraints(
+                                      minHeight: scrollConstraints.maxHeight,
+                                    ),
+                                    child: loginCard(),
+                                  ),
+                                ),
+                          ),
+                        ),
+                      ),
+                    ],
                   );
                 }
-                return SingleChildScrollView(
-                  padding: const EdgeInsets.all(24),
-                  child: Center(
+
+                final pagePadding = constraints.maxWidth < 380 ? 8.0 : 12.0;
+                final brandHeight = (constraints.maxHeight * .24)
+                    .clamp(136.0, 210.0)
+                    .toDouble();
+                final scrollHeight = (constraints.maxHeight - pagePadding * 2)
+                    .clamp(0.0, double.infinity)
+                    .toDouble();
+                return Padding(
+                  padding: EdgeInsets.all(pagePadding),
+                  child: SingleChildScrollView(
+                    keyboardDismissBehavior:
+                        ScrollViewKeyboardDismissBehavior.onDrag,
                     child: ConstrainedBox(
-                      constraints: const BoxConstraints(maxWidth: 556),
+                      constraints: BoxConstraints(minHeight: scrollHeight),
                       child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
                         children: [
-                          const _BrandPanel(compact: true),
-                          const SizedBox(height: 32),
-                          builder(context, false),
+                          SizedBox(
+                            height: brandHeight,
+                            child: _BrandPanel(
+                              compact: compact,
+                              key: const ValueKey('left-panel-artwork'),
+                            ),
+                          ),
+                          SizedBox(height: compact ? 8 : 20),
+                          loginCard(),
                         ],
                       ),
                     ),
@@ -360,13 +404,68 @@ class _GridPainter extends CustomPainter {
 
 // ----------------------------- Brand panel ---------------------------------
 class _BrandPanel extends StatelessWidget {
-  const _BrandPanel({this.compact = false});
+  const _BrandPanel({super.key, this.compact = false});
   final bool compact;
 
   @override
-  Widget build(BuildContext context) => _LeftPanelArtwork(
-    compact: compact,
-    key: const ValueKey('left-panel-artwork'),
+  Widget build(BuildContext context) => LayoutBuilder(
+    builder: (context, constraints) {
+      final logoSize = (constraints.maxWidth * .075)
+          .clamp(compact ? 14.0 : 22.0, compact ? 26.0 : 36.0)
+          .toDouble();
+      final gamepadHeight = (constraints.maxHeight * (compact ? .28 : .26))
+          .clamp(45.0, compact ? 72.0 : 120.0)
+          .toDouble();
+      final taglineSize = (constraints.maxWidth * .055)
+          .clamp(compact ? 9.0 : 12.0, compact ? 12.0 : 18.0)
+          .toDouble();
+      return Column(
+        children: [
+          Expanded(
+            child: Center(
+              child: FittedBox(
+                fit: BoxFit.scaleDown,
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    PixelWordmark(size: logoSize),
+                    const SizedBox(height: 14),
+                    SizedBox(
+                      width: gamepadHeight * 154 / 91,
+                      height: gamepadHeight,
+                      child: const FittedBox(
+                        fit: BoxFit.contain,
+                        child: PixelGamepad(),
+                      ),
+                    ),
+                    SizedBox(height: compact ? 8 : 14),
+                    Text(
+                      'CONNECT.',
+                      textAlign: TextAlign.center,
+                      style: pixel(taglineSize, C.text),
+                    ),
+                    Text(
+                      'CODE.',
+                      textAlign: TextAlign.center,
+                      style: pixel(taglineSize, C.text),
+                    ),
+                    Text(
+                      'LEVEL UP.',
+                      textAlign: TextAlign.center,
+                      style: pixel(taglineSize, C.gold),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+          Padding(
+            padding: const EdgeInsets.only(bottom: 4),
+            child: Text('© Codenect', style: inter(compact ? 9 : 11, C.muted)),
+          ),
+        ],
+      );
+    },
   );
 }
 
@@ -375,83 +474,7 @@ class _LandscapeBrandPanel extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) =>
-      _LeftPanelArtwork(key: const ValueKey('mobile-landscape-brand'));
-}
-
-class _LeftPanelArtwork extends StatelessWidget {
-  const _LeftPanelArtwork({super.key, this.compact = false});
-  final bool compact;
-
-  @override
-  Widget build(BuildContext context) {
-    final artwork = Image.asset(
-      'assets/images/left-panel_loginpart.png',
-      fit: BoxFit.contain,
-      semanticLabel: 'Codenect logo, gamepad, tagline, and XP bar',
-    );
-    if (compact) {
-      return SizedBox(height: 220, child: Center(child: artwork));
-    }
-    return Center(child: artwork);
-  }
-}
-
-/// "CODENECT" in pixel font with a stacked 3D extrusion and gradient faces.
-class PixelWordmark extends StatelessWidget {
-  const PixelWordmark({super.key, this.size = 40});
-  final double size;
-
-  static const _warm = [
-    Color(0xFFFFF1B8),
-    Color(0xFFFFC233),
-    Color(0xFFEE7A2A),
-    Color(0xFFA8301F),
-  ];
-  static const _green = [
-    Color(0xFFF4FFD2),
-    Color(0xFF8FD43A),
-    Color(0xFF4C9A2A),
-    Color(0xFF245A17),
-  ];
-
-  Widget _row(Color? flat) {
-    Widget word(String t, List<Color> g) {
-      final text = Text(t, style: pixel(size, flat ?? Colors.white));
-      if (flat != null) return text;
-      return ShaderMask(
-        blendMode: BlendMode.srcIn,
-        shaderCallback: (b) => LinearGradient(
-          begin: Alignment.topCenter,
-          end: Alignment.bottomCenter,
-          colors: g,
-        ).createShader(b),
-        child: text,
-      );
-    }
-
-    return Row(
-      mainAxisSize: MainAxisSize.min,
-      children: [word('CODE', _warm), word('NECT', _green)],
-    );
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final u = size / 20; // extrusion unit
-    final layers = <Widget>[
-      Transform.translate(offset: Offset(u * 1.8, u * 1.8), child: _row(C.ink)),
-    ];
-    for (int i = 6; i >= 1; i--) {
-      layers.add(
-        Transform.translate(
-          offset: Offset(u * i * 0.5, u * i * 0.5),
-          child: _row(i.isEven ? C.xpEmpty : const Color(0xFF4B2A9C)),
-        ),
-      );
-    }
-    layers.add(_row(null));
-    return Stack(clipBehavior: Clip.none, children: layers);
-  }
+      _BrandPanel(compact: true, key: const ValueKey('mobile-landscape-brand'));
 }
 
 /// Pixel-art gamepad icon.
@@ -467,7 +490,12 @@ class _GamepadPainter extends CustomPainter {
   const _GamepadPainter();
 
   void _r(Canvas c, double x, double y, double w, double h, Color col) =>
-      c.drawRect(Rect.fromLTWH(x, y, w, h), Paint()..color = col);
+      c.drawRect(
+        Rect.fromLTWH(x, y, w, h),
+        Paint()
+          ..isAntiAlias = false
+          ..color = col,
+      );
 
   @override
   void paint(Canvas c, Size s) {
@@ -496,9 +524,10 @@ class _GamepadPainter extends CustomPainter {
     // D-pad
     _r(c, 28, 28, 7, 28, C.ink);
     _r(c, 21, 35, 21, 14, C.ink);
+    _r(c, 20, 27, 9, 30, C.ink);
+    _r(c, 10, 37, 29, 10, C.ink);
     _r(c, 22, 29, 5, 26, Colors.white);
-    _r(c, 15, 36, 18, 5, Colors.white);
-    _r(c, 22, 29, 5, 26, Colors.white);
+    _r(c, 13, 39, 23, 5, Colors.white);
 
     // Buttons
     _r(c, 95, 25, 14, 14, C.gold);
@@ -511,84 +540,37 @@ class _GamepadPainter extends CustomPainter {
   bool shouldRepaint(covariant CustomPainter old) => false;
 }
 
-class XpBar extends StatelessWidget {
-  const XpBar({super.key, required this.filled, required this.total});
-  final int filled;
-  final int total;
-
-  @override
-  Widget build(BuildContext context) {
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Text('XP', style: pixel(11, C.gold)),
-        const SizedBox(height: 10),
-        Container(
-          width: 360,
-          padding: const EdgeInsets.all(3),
-          decoration: BoxDecoration(
-            color: C.ink,
-            border: Border.all(color: C.violet, width: 4),
-            boxShadow: const [
-              BoxShadow(color: C.ink, offset: Offset(4, 4), blurRadius: 0),
-            ],
-          ),
-          child: Padding(
-            padding: const EdgeInsets.all(4),
-            child: Row(
-              children: List.generate(total, (i) {
-                final on = i < filled;
-                return Expanded(
-                  child: Container(
-                    height: 12,
-                    margin: EdgeInsets.only(right: i == total - 1 ? 0 : 4),
-                    child: on
-                        ? Column(
-                            children: [
-                              Expanded(child: Container(color: C.goldLight)),
-                              Expanded(child: Container(color: C.gold)),
-                              Expanded(child: Container(color: C.goldDark)),
-                            ],
-                          )
-                        : Container(color: C.xpEmpty),
-                  ),
-                );
-              }),
-            ),
-          ),
-        ),
-      ],
-    );
-  }
-}
-
 // ----------------------------- Login card ----------------------------------
 class _LoginCard extends StatelessWidget {
   const _LoginCard({
     required this.formKey,
     required this.email,
     required this.password,
+    required this.playerName,
     required this.busy,
     required this.compact,
+    required this.isSignUp,
     required this.onSubmit,
+    required this.onSwitchMode,
     required this.onGoogle,
     required this.onFacebook,
     required this.onForgotPassword,
     required this.onOfflineMode,
-    required this.onCreateAccount,
   });
 
   final GlobalKey<FormState> formKey;
   final TextEditingController email;
   final TextEditingController password;
+  final TextEditingController playerName;
   final bool busy;
   final bool compact;
+  final bool isSignUp;
   final VoidCallback onSubmit;
+  final ValueChanged<bool> onSwitchMode;
   final VoidCallback onGoogle;
   final VoidCallback onFacebook;
   final VoidCallback onForgotPassword;
   final VoidCallback? onOfflineMode;
-  final VoidCallback onCreateAccount;
 
   @override
   Widget build(BuildContext context) {
@@ -610,7 +592,7 @@ class _LoginCard extends StatelessWidget {
           ),
         ),
         Container(
-          padding: EdgeInsets.all(compact ? 14 : 40),
+          padding: EdgeInsets.all(compact ? 8 : 40),
           decoration: BoxDecoration(
             color: C.panel.withValues(alpha: 0.94),
             border: Border.all(color: C.violet, width: 4),
@@ -622,81 +604,49 @@ class _LoginCard extends StatelessWidget {
             key: formKey,
             child: LayoutBuilder(
               builder: (context, c) {
-                final twoCols = c.maxWidth >= (compact ? 400 : 440);
-                const title = 'PLAYER LOGIN';
+                final landscape =
+                    MediaQuery.of(context).orientation == Orientation.landscape;
+                final compactLandscape = compact && landscape;
+                final twoSocialCols =
+                    compactLandscape || c.maxWidth >= (compact ? 300 : 440);
+                final twoFieldCols = compactLandscape
+                    ? c.maxWidth >= 260
+                    : c.maxWidth >=
+                          (compact
+                              ? (landscape ? 340 : 480)
+                              : (landscape ? 440 : 540));
+                final title = isSignUp ? 'NEW PLAYER' : 'PLAYER LOGIN';
                 return Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   mainAxisSize: MainAxisSize.min,
                   children: [
-                    // Title
-                    Stack(
-                      children: [
-                        Transform.translate(
-                          offset: const Offset(3, 3),
-                          child: Text(
-                            title,
-                            style: pixel(compact ? 16 : 24, C.ink, spacing: 1),
-                          ),
-                        ),
-                        Text(
-                          title,
-                          style: pixel(compact ? 16 : 24, C.gold, spacing: 1),
-                        ),
-                      ],
-                    ),
-                    SizedBox(height: compact ? 6 : 18),
-                    Text(
-                      'Welcome back. Your team is waiting.',
-                      style: inter(compact ? 12 : 15, C.text),
-                    ),
-                    SizedBox(height: compact ? 10 : 26),
-
-                    // Social buttons
-                    _responsiveRow(
-                      twoCols,
-                      SocialButton(
-                        label: 'Google',
-                        icon: GoogleAuthIcon(size: compact ? 18 : 22),
-                        onPressed: onGoogle,
-                        enabled: !busy,
-                        height: compact ? 40 : 52,
+                    _modeTabs(),
+                    SizedBox(height: compact ? 6 : 14),
+                    if (!compact) ...[
+                      _heading(title, compact),
+                      const SizedBox(height: 10),
+                      Text(
+                        isSignUp
+                            ? 'Create your player account to join the team.'
+                            : 'Welcome back. Your team is waiting.',
+                        style: inter(14, C.text),
                       ),
-                      SocialButton(
-                        label: 'Facebook',
-                        icon: FacebookAuthIcon(size: compact ? 18 : 22),
-                        onPressed: onFacebook,
-                        enabled: !busy,
-                        height: compact ? 40 : 52,
-                      ),
-                    ),
-                    SizedBox(height: compact ? 10 : 24),
-
-                    // Divider
-                    Row(
-                      children: [
-                        Expanded(
-                          child: Container(height: 3, color: C.violetDark),
-                        ),
-                        Padding(
-                          padding: EdgeInsets.symmetric(
-                            horizontal: compact ? 8 : 14,
-                          ),
-                          child: Text(
-                            'or use player ID',
-                            style: inter(compact ? 10 : 13, C.muted),
-                          ),
-                        ),
-                        Expanded(
-                          child: Container(height: 3, color: C.violetDark),
-                        ),
-                      ],
-                    ),
-                    SizedBox(height: compact ? 10 : 24),
-
-                    _responsiveRow(
-                      twoCols,
+                      const SizedBox(height: 16),
+                    ],
+                    if (isSignUp) ...[
                       PixelField(
-                        key: const ValueKey('login-email'),
+                        key: const ValueKey('create-name'),
+                        label: 'PLAYER NAME',
+                        hint: 'Your player name',
+                        controller: playerName,
+                        compact: compact,
+                        validator: (value) => (value?.trim().isEmpty ?? true)
+                            ? 'Enter a player name.'
+                            : null,
+                      ),
+                      SizedBox(height: compact ? 6 : 14),
+                      PixelField(
+                        key: const ValueKey('create-email'),
                         label: 'EMAIL',
                         hint: 'you@example.com',
                         controller: email,
@@ -704,61 +654,112 @@ class _LoginCard extends StatelessWidget {
                         validator: _validateEmail,
                         compact: compact,
                       ),
+                      SizedBox(height: compact ? 6 : 14),
                       PixelField(
-                        key: const ValueKey('login-password'),
+                        key: const ValueKey('create-password'),
                         label: 'PASSWORD',
-                        hint: 'Enter password',
+                        hint: 'Create a password',
                         controller: password,
                         obscure: true,
                         validator: _validatePassword,
                         compact: compact,
                       ),
-                    ),
-                    SizedBox(height: compact ? 8 : 30),
-
-                    PressStartButton(
-                      onPressed: onSubmit,
-                      label: 'PRESS START',
-                      semanticLabel: 'Press start to sign in',
-                      busy: busy,
-                      compact: compact,
-                    ),
-                    SizedBox(height: compact ? 8 : 26),
-                    _OfflineModeButton(
-                      onPressed: onOfflineMode,
-                      compact: compact,
-                    ),
-                    SizedBox(height: compact ? 8 : 18),
-
-                    Wrap(
-                      alignment: WrapAlignment.spaceBetween,
-                      runSpacing: compact ? 6 : 10,
-                      spacing: compact ? 8 : 16,
-                      children: [
-                        InkWell(
-                          onTap: busy ? null : onForgotPassword,
-                          child: Text(
-                            'Forgot password?',
-                            style: inter(
-                              compact ? 11 : 14,
-                              C.muted,
-                              weight: FontWeight.w600,
-                            ),
-                          ),
+                      SizedBox(height: compact ? 6 : 20),
+                      PressStartButton(
+                        onPressed: onSubmit,
+                        label: 'CREATE ACCOUNT',
+                        semanticLabel: 'Create account',
+                        busy: busy,
+                        compact: compact,
+                      ),
+                      SizedBox(height: compact ? 4 : 12),
+                      _link(
+                        label: 'Back to login',
+                        color: C.gold,
+                        onTap: busy ? null : () => onSwitchMode(false),
+                        height: compact ? 32 : 40,
+                        alignment: Alignment.center,
+                      ),
+                    ] else ...[
+                      _responsiveRow(
+                        twoSocialCols,
+                        SocialButton(
+                          label: 'Google',
+                          icon: GoogleAuthIcon(size: compact ? 16 : 22),
+                          onPressed: onGoogle,
+                          enabled: !busy,
+                          height: compact ? 38 : 52,
                         ),
-                        InkWell(
-                          onTap: busy ? null : onCreateAccount,
-                          child: Text(
-                            'New player? Create account',
-                            style: inter(
-                              compact ? 11 : 14,
-                              C.gold,
-                              weight: FontWeight.w600,
+                        SocialButton(
+                          label: 'Facebook',
+                          icon: FacebookAuthIcon(size: compact ? 16 : 22),
+                          onPressed: onFacebook,
+                          enabled: !busy,
+                          height: compact ? 38 : 52,
+                        ),
+                      ),
+                      SizedBox(height: compact ? 6 : 18),
+                      _playerIdDivider(compact),
+                      SizedBox(height: compact ? 6 : 18),
+                      _responsiveRow(
+                        twoFieldCols,
+                        PixelField(
+                          key: const ValueKey('login-email'),
+                          label: 'EMAIL',
+                          hint: 'you@example.com',
+                          controller: email,
+                          keyboardType: TextInputType.emailAddress,
+                          validator: _validateEmail,
+                          compact: compact,
+                        ),
+                        PixelField(
+                          key: const ValueKey('login-password'),
+                          label: 'PASSWORD',
+                          hint: 'Enter password',
+                          controller: password,
+                          obscure: true,
+                          validator: _validatePassword,
+                          compact: compact,
+                        ),
+                      ),
+                      SizedBox(height: compact ? 6 : 20),
+                      PressStartButton(
+                        onPressed: onSubmit,
+                        label: 'PRESS START',
+                        semanticLabel: 'Press start to sign in',
+                        busy: busy,
+                        compact: compact,
+                      ),
+                      SizedBox(height: compact ? 6 : 18),
+                      if (compactLandscape)
+                        _compactLoginActions()
+                      else ...[
+                        _OfflineModeButton(
+                          onPressed: onOfflineMode,
+                          compact: compact,
+                        ),
+                        SizedBox(height: compact ? 6 : 12),
+                        Wrap(
+                          alignment: WrapAlignment.spaceBetween,
+                          runSpacing: compact ? 2 : 8,
+                          spacing: compact ? 8 : 16,
+                          children: [
+                            _link(
+                              label: 'Forgot password?',
+                              color: C.muted,
+                              onTap: busy ? null : onForgotPassword,
+                              height: 40,
                             ),
-                          ),
+                            _link(
+                              label: 'New player? Create account',
+                              color: C.gold,
+                              onTap: busy ? null : () => onSwitchMode(true),
+                              height: 40,
+                            ),
+                          ],
                         ),
                       ],
-                    ),
+                    ],
                   ],
                 );
               },
@@ -773,6 +774,124 @@ class _LoginCard extends StatelessWidget {
       ],
     );
   }
+
+  Widget _modeTabs() {
+    Widget tab(String label, bool active, VoidCallback onTap) => Expanded(
+      child: Semantics(
+        button: true,
+        selected: active,
+        label: label,
+        child: InkWell(
+          onTap: busy ? null : onTap,
+          child: Container(
+            height: compact ? 30 : 36,
+            alignment: Alignment.center,
+            decoration: BoxDecoration(
+              color: active ? C.violetDark : C.btnBg,
+              border: Border.all(color: C.violet, width: 2),
+            ),
+            child: Text(
+              label,
+              style: pixel(compact ? 8 : 10, active ? C.gold : C.text),
+            ),
+          ),
+        ),
+      ),
+    );
+
+    return Row(
+      children: [
+        tab('LOGIN', !isSignUp, () => onSwitchMode(false)),
+        SizedBox(width: compact ? 6 : 10),
+        tab('SIGN UP', isSignUp, () => onSwitchMode(true)),
+      ],
+    );
+  }
+
+  Widget _heading(String title, bool compact) => Stack(
+    children: [
+      Transform.translate(
+        offset: const Offset(2, 2),
+        child: Text(title, style: pixel(compact ? 14 : 22, C.ink, spacing: 1)),
+      ),
+      Text(title, style: pixel(compact ? 14 : 22, C.gold, spacing: 1)),
+    ],
+  );
+
+  Widget _playerIdDivider(bool compact) => Row(
+    children: [
+      Expanded(child: Container(height: 2, color: C.violetDark)),
+      Padding(
+        padding: EdgeInsets.symmetric(horizontal: compact ? 6 : 12),
+        child: Text(
+          'or use player ID',
+          style: inter(compact ? 9 : 12, C.muted),
+        ),
+      ),
+      Expanded(child: Container(height: 2, color: C.violetDark)),
+    ],
+  );
+
+  Widget _compactLoginActions() => SizedBox(
+    height: 40,
+    child: Row(
+      children: [
+        Expanded(
+          flex: 5,
+          child: _OfflineModeButton(onPressed: onOfflineMode, compact: true),
+        ),
+        const SizedBox(width: 8),
+        Expanded(
+          flex: 5,
+          child: Column(
+            children: [
+              Expanded(
+                child: _link(
+                  label: 'Forgot password?',
+                  color: C.muted,
+                  onTap: busy ? null : onForgotPassword,
+                  height: 20,
+                ),
+              ),
+              Expanded(
+                child: _link(
+                  label: 'New player? Create account',
+                  color: C.gold,
+                  onTap: busy ? null : () => onSwitchMode(true),
+                  height: 20,
+                ),
+              ),
+            ],
+          ),
+        ),
+      ],
+    ),
+  );
+
+  Widget _link({
+    required String label,
+    required Color color,
+    required VoidCallback? onTap,
+    required double height,
+    Alignment alignment = Alignment.centerLeft,
+  }) => InkWell(
+    onTap: onTap,
+    child: SizedBox(
+      height: height,
+      width: double.infinity,
+      child: Align(
+        alignment: alignment,
+        child: FittedBox(
+          fit: BoxFit.scaleDown,
+          alignment: alignment,
+          child: Text(
+            label,
+            style: inter(compact ? 9 : 13, color, weight: FontWeight.w600),
+          ),
+        ),
+      ),
+    ),
+  );
 
   String? _validateEmail(String? value) {
     final email = value?.trim() ?? '';
@@ -859,7 +978,11 @@ class SocialButton extends StatelessWidget {
             const SizedBox(width: 12),
             Text(
               label,
-              style: inter(15, Colors.white, weight: FontWeight.w600),
+              style: inter(
+                height <= 40 ? 11 : 15,
+                Colors.white,
+                weight: FontWeight.w600,
+              ),
             ),
           ],
         ),
@@ -924,7 +1047,7 @@ class _PixelFieldState extends State<PixelField> {
         ),
         SizedBox(height: widget.compact ? 4 : 10),
         Container(
-          constraints: BoxConstraints(minHeight: widget.compact ? 42 : 52),
+          constraints: BoxConstraints(minHeight: widget.compact ? 38 : 52),
           padding: EdgeInsets.symmetric(horizontal: widget.compact ? 8 : 14),
           decoration: BoxDecoration(
             color: C.ink,
@@ -941,12 +1064,12 @@ class _PixelFieldState extends State<PixelField> {
             keyboardType: widget.keyboardType,
             validator: widget.validator,
             cursorColor: C.gold,
-            style: inter(widget.compact ? 12 : 15, Colors.white),
+            style: inter(widget.compact ? 11 : 15, Colors.white),
             decoration: InputDecoration(
               isDense: true,
               border: InputBorder.none,
               hintText: widget.hint,
-              hintStyle: inter(widget.compact ? 12 : 15, C.hint),
+              hintStyle: inter(widget.compact ? 11 : 15, C.hint),
               suffixIcon: widget.obscure
                   ? GestureDetector(
                       behavior: HitTestBehavior.opaque,
@@ -974,10 +1097,7 @@ class _PixelFieldState extends State<PixelField> {
 }
 
 class _OfflineModeButton extends StatelessWidget {
-  const _OfflineModeButton({
-    required this.onPressed,
-    required this.compact,
-  });
+  const _OfflineModeButton({required this.onPressed, required this.compact});
 
   final VoidCallback? onPressed;
   final bool compact;
@@ -993,29 +1113,32 @@ class _OfflineModeButton extends StatelessWidget {
         onTap: enabled ? onPressed : null,
         child: Container(
           width: double.infinity,
-          height: compact ? 42 : 50,
+          height: compact ? 36 : 50,
           decoration: BoxDecoration(
             color: C.btnBg,
             border: Border.all(color: C.violet, width: 2),
-            boxShadow: const [
-              BoxShadow(color: C.ink, offset: Offset(4, 4)),
-            ],
+            boxShadow: const [BoxShadow(color: C.ink, offset: Offset(4, 4))],
           ),
           child: Row(
             mainAxisAlignment: MainAxisAlignment.center,
             children: [
               Icon(
                 Icons.wifi_off,
-                size: compact ? 17 : 20,
+                size: compact ? 14 : 20,
                 color: enabled ? C.violetLight : C.hint,
               ),
-              const SizedBox(width: 10),
-              Text(
-                'PLAY OFFLINE',
-                style: pixel(
-                  compact ? 10 : 12,
-                  enabled ? C.violetLight : C.hint,
-                  spacing: 1,
+              SizedBox(width: compact ? 4 : 10),
+              Flexible(
+                child: FittedBox(
+                  fit: BoxFit.scaleDown,
+                  child: Text(
+                    'PLAY OFFLINE',
+                    style: pixel(
+                      compact ? 8 : 12,
+                      enabled ? C.violetLight : C.hint,
+                      spacing: compact ? 0 : 1,
+                    ),
+                  ),
                 ),
               ),
             ],
@@ -1050,9 +1173,9 @@ class _PressStartButtonState extends State<PressStartButton> {
 
   @override
   Widget build(BuildContext context) {
-    const depth = 8.0;
-    final height = widget.compact ? 54.0 : 72.0;
-    final fontSize = widget.compact ? 13.0 : 18.0;
+    const depth = 4.0;
+    final height = widget.compact ? 38.0 : 72.0;
+    final fontSize = widget.compact ? 10.0 : 18.0;
     return Semantics(
       button: true,
       enabled: !widget.busy,
@@ -1303,8 +1426,7 @@ class _AuthGateState extends State<AuthGate> {
         return _PlayerGate(
           key: ValueKey(snapshot.data!.uid),
           user: snapshot.data!,
-          onOfflineMode: () =>
-              _enterOfflineMode(userId: snapshot.data!.uid),
+          onOfflineMode: () => _enterOfflineMode(userId: snapshot.data!.uid),
         );
       },
     );

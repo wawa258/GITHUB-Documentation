@@ -1,5 +1,6 @@
 import 'package:codenect_project/room_game.dart';
 import 'package:flame/components.dart';
+import 'package:flame/camera.dart';
 import 'package:flame_tiled/flame_tiled.dart' show FlameTsxProvider, TiledMap;
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -93,6 +94,63 @@ void main() {
       expect(game.camera.viewfinder.position.x, closeTo(160, 0.0001));
       expect(game.camera.viewfinder.position.y, closeTo(160, 0.0001));
       expect(game.camera.viewfinder.zoom, closeTo(360 / (320 * 1.1), 0.0001));
+    },
+  );
+
+  test(
+    'town camera fills wide screens without fixed-resolution side bars',
+    () async {
+      final game = RoomGame(startAtTown: true);
+      await game.onLoad();
+      game.onGameResize(Vector2(640, 360));
+
+      expect(game.camera.viewport, isA<MaxViewport>());
+      expect(game.camera.viewfinder.zoom, 0.75);
+    },
+  );
+
+  test(
+    'town rendering keeps the camera and player sprites on the pixel grid',
+    () async {
+      final game = RoomGame(startAtTown: true);
+      await game.onLoad();
+
+      for (final viewport in [
+        Vector2(640, 360),
+        Vector2(844, 390),
+        Vector2(915, 412),
+      ]) {
+        game.onGameResize(viewport);
+
+        final zoom = game.camera.viewfinder.zoom;
+        expect(zoom, viewport.x == 640 ? 0.75 : 1.5);
+        expect(32 * zoom, closeTo((32 * zoom).roundToDouble(), 1e-8));
+        final screenOrigin =
+            viewport / 2 - game.camera.viewfinder.position * zoom;
+        expect(screenOrigin.x, closeTo(screenOrigin.x.roundToDouble(), 1e-8));
+        expect(screenOrigin.y, closeTo(screenOrigin.y.roundToDouble(), 1e-8));
+
+        if (viewport.x > 640) {
+          final screenPlayerCenter =
+              (game.player.center - game.camera.viewfinder.position) * zoom +
+              viewport / 2;
+          expect(screenPlayerCenter.x, closeTo(viewport.x / 2, 1));
+          expect(screenPlayerCenter.y, closeTo(viewport.y / 2, 1));
+        }
+      }
+
+      game.setMovementDirection(Vector2(1, 0));
+      game.player.update(1 / 60);
+      final player = game.player;
+      final spriteLayers = player.children
+          .whereType<SpriteAnimationComponent>();
+      expect(spriteLayers, hasLength(3));
+      for (final sprite in spriteLayers) {
+        final renderedX = player.position.x + sprite.position.x;
+        final renderedY = player.position.y + sprite.position.y;
+        expect(renderedX, closeTo(renderedX.roundToDouble(), 1e-8));
+        expect(renderedY, closeTo(renderedY.roundToDouble(), 1e-8));
+      }
     },
   );
 }

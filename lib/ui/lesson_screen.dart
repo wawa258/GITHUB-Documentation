@@ -252,13 +252,19 @@ class _ExamplePanel extends StatelessWidget {
                       width: 2,
                     ),
                   ),
-                  child: Text(
-                    lesson.code,
-                    style: const TextStyle(
-                      color: Color(0xFFE8E3F7),
-                      fontFamily: 'monospace',
-                      fontSize: 11,
-                      height: 1.5,
+                  child: SingleChildScrollView(
+                    child: SingleChildScrollView(
+                      scrollDirection: Axis.horizontal,
+                      child: Text(
+                        lesson.code,
+                        softWrap: false,
+                        style: const TextStyle(
+                          color: Color(0xFFE8E3F7),
+                          fontFamily: 'monospace',
+                          fontSize: 11,
+                          height: 1.5,
+                        ),
+                      ),
                     ),
                   ),
                 ),

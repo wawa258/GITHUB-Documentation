@@ -2,12 +2,17 @@ import 'dart:convert';
 
 import 'package:flutter/foundation.dart';
 import 'package:path/path.dart' as p;
+import 'package:path_provider/path_provider.dart';
 import 'package:sqflite/sqflite.dart' as sqflite;
+import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 import 'package:sqflite_common_ffi_web/sqflite_ffi_web.dart';
 
 import '../models/game_flow_progress.dart';
 import '../models/l1_t1_progress.dart';
 import '../models/l1_t2_progress.dart';
+import '../models/l1_t3_progress.dart';
+import '../models/l1_t4_progress.dart';
+import '../models/l1_t5_progress.dart';
 import 'game_progress_service.dart';
 
 class OfflineGameProgressStore implements GameProgressStore {
@@ -44,20 +49,37 @@ class OfflineGameProgressStore implements GameProgressStore {
   }
 
   Future<sqflite.Database> _openDatabase() async {
-    if (kIsWeb && _databaseFactoryOverride == null) {
-      sqflite.databaseFactory = databaseFactoryFfiWeb;
+    final useDesktopDatabase =
+        !kIsWeb &&
+        const {
+          TargetPlatform.windows,
+          TargetPlatform.linux,
+          TargetPlatform.macOS,
+        }.contains(defaultTargetPlatform);
+    if (_databaseFactoryOverride == null) {
+      if (kIsWeb) {
+        sqflite.databaseFactory = databaseFactoryFfiWeb;
+      } else if (useDesktopDatabase) {
+        sqfliteFfiInit();
+        sqflite.databaseFactory = databaseFactoryFfi;
+      }
     }
 
     final path =
         _databasePathOverride ??
         (kIsWeb
             ? _databaseName
+            : useDesktopDatabase
+            ? p.join(
+                (await getApplicationSupportDirectory()).path,
+                _databaseName,
+              )
             : p.join(await sqflite.getDatabasesPath(), _databaseName));
     final factory = _databaseFactoryOverride ?? sqflite.databaseFactory;
     return factory.openDatabase(
       path,
       options: sqflite.OpenDatabaseOptions(
-        version: 5,
+        version: 8,
         onCreate: (database, version) async {
           await database.execute('''
             CREATE TABLE $_tableName (
@@ -121,6 +143,88 @@ class OfflineGameProgressStore implements GameProgressStore {
               );
             }
           }
+          if (oldVersion >= 2 && oldVersion < 6) {
+            final taskColumns = await database.rawQuery(
+              'PRAGMA table_info($_taskTableName)',
+            );
+            final columnNames = {
+              for (final column in taskColumns) column['name'],
+            };
+            if (!columnNames.contains('task3_completed')) {
+              await database.execute(
+                'ALTER TABLE $_taskTableName ADD COLUMN '
+                'task3_completed INTEGER NOT NULL DEFAULT 0',
+              );
+              await database.execute(
+                'ALTER TABLE $_taskTableName ADD COLUMN '
+                'task3_intro_seen INTEGER NOT NULL DEFAULT 0',
+              );
+              await database.execute(
+                'ALTER TABLE $_taskTableName ADD COLUMN '
+                'task3_score INTEGER NOT NULL DEFAULT 0',
+              );
+              await database.execute(
+                'ALTER TABLE $_taskTableName ADD COLUMN '
+                'task3_attempts INTEGER NOT NULL DEFAULT 0',
+              );
+            }
+          }
+          if (oldVersion >= 2 && oldVersion < 7) {
+            final taskColumns = await database.rawQuery(
+              'PRAGMA table_info($_taskTableName)',
+            );
+            final columnNames = {
+              for (final column in taskColumns) column['name'],
+            };
+            if (!columnNames.contains('task4_completed')) {
+              await database.execute(
+                'ALTER TABLE $_taskTableName ADD COLUMN '
+                'task4_completed INTEGER NOT NULL DEFAULT 0',
+              );
+              await database.execute(
+                'ALTER TABLE $_taskTableName ADD COLUMN '
+                'task4_intro_seen INTEGER NOT NULL DEFAULT 0',
+              );
+              await database.execute(
+                'ALTER TABLE $_taskTableName ADD COLUMN '
+                'task4_score INTEGER NOT NULL DEFAULT 0',
+              );
+              await database.execute(
+                'ALTER TABLE $_taskTableName ADD COLUMN '
+                'task4_attempts INTEGER NOT NULL DEFAULT 0',
+              );
+              await database.execute(
+                'ALTER TABLE $_taskTableName ADD COLUMN '
+                'task4_wrong_clicks INTEGER NOT NULL DEFAULT 0',
+              );
+            }
+          }
+          if (oldVersion >= 2 && oldVersion < 8) {
+            final taskColumns = await database.rawQuery(
+              'PRAGMA table_info($_taskTableName)',
+            );
+            final columnNames = {
+              for (final column in taskColumns) column['name'],
+            };
+            if (!columnNames.contains('task5_completed')) {
+              await database.execute(
+                'ALTER TABLE $_taskTableName ADD COLUMN '
+                'task5_completed INTEGER NOT NULL DEFAULT 0',
+              );
+              await database.execute(
+                'ALTER TABLE $_taskTableName ADD COLUMN '
+                'task5_intro_seen INTEGER NOT NULL DEFAULT 0',
+              );
+              await database.execute(
+                'ALTER TABLE $_taskTableName ADD COLUMN '
+                'task5_score INTEGER NOT NULL DEFAULT 0',
+              );
+              await database.execute(
+                'ALTER TABLE $_taskTableName ADD COLUMN '
+                'task5_attempts INTEGER NOT NULL DEFAULT 0',
+              );
+            }
+          }
         },
       ),
     );
@@ -139,13 +243,25 @@ class OfflineGameProgressStore implements GameProgressStore {
       task2_intro_seen INTEGER NOT NULL DEFAULT 0,
       task2_score INTEGER NOT NULL DEFAULT 0,
       task2_attempts INTEGER NOT NULL DEFAULT 0,
+      task3_completed INTEGER NOT NULL DEFAULT 0,
+      task3_intro_seen INTEGER NOT NULL DEFAULT 0,
+      task3_score INTEGER NOT NULL DEFAULT 0,
+      task3_attempts INTEGER NOT NULL DEFAULT 0,
+      task4_completed INTEGER NOT NULL DEFAULT 0,
+      task4_intro_seen INTEGER NOT NULL DEFAULT 0,
+      task4_score INTEGER NOT NULL DEFAULT 0,
+      task4_attempts INTEGER NOT NULL DEFAULT 0,
+      task4_wrong_clicks INTEGER NOT NULL DEFAULT 0,
+      task5_completed INTEGER NOT NULL DEFAULT 0,
+      task5_intro_seen INTEGER NOT NULL DEFAULT 0,
+      task5_score INTEGER NOT NULL DEFAULT 0,
+      task5_attempts INTEGER NOT NULL DEFAULT 0,
       updated_at TEXT NOT NULL
     )
   ''');
 
-  static Future<void> _createGameFlowTable(
-    sqflite.DatabaseExecutor database,
-  ) => database.execute('''
+  static Future<void> _createGameFlowTable(sqflite.DatabaseExecutor database) =>
+      database.execute('''
     CREATE TABLE $_gameFlowTableName (
       user_id TEXT PRIMARY KEY NOT NULL,
       tutorial_completed INTEGER NOT NULL,
@@ -263,6 +379,19 @@ class OfflineGameProgressStore implements GameProgressStore {
         'task2_intro_seen': previous['task2_intro_seen'] ?? 0,
         'task2_score': previous['task2_score'] ?? 0,
         'task2_attempts': previous['task2_attempts'] ?? 0,
+        'task3_completed': previous['task3_completed'] ?? 0,
+        'task3_intro_seen': previous['task3_intro_seen'] ?? 0,
+        'task3_score': previous['task3_score'] ?? 0,
+        'task3_attempts': previous['task3_attempts'] ?? 0,
+        'task4_completed': previous['task4_completed'] ?? 0,
+        'task4_intro_seen': previous['task4_intro_seen'] ?? 0,
+        'task4_score': previous['task4_score'] ?? 0,
+        'task4_attempts': previous['task4_attempts'] ?? 0,
+        'task4_wrong_clicks': previous['task4_wrong_clicks'] ?? 0,
+        'task5_completed': previous['task5_completed'] ?? 0,
+        'task5_intro_seen': previous['task5_intro_seen'] ?? 0,
+        'task5_score': previous['task5_score'] ?? 0,
+        'task5_attempts': previous['task5_attempts'] ?? 0,
         'updated_at': DateTime.now().toUtc().toIso8601String(),
       }, conflictAlgorithm: sqflite.ConflictAlgorithm.replace);
     });
@@ -322,6 +451,239 @@ class OfflineGameProgressStore implements GameProgressStore {
         'task2_intro_seen': progress.introSeen ? 1 : 0,
         'task2_score': progress.score,
         'task2_attempts': progress.attempts,
+        'task3_completed': previous['task3_completed'] ?? 0,
+        'task3_intro_seen': previous['task3_intro_seen'] ?? 0,
+        'task3_score': previous['task3_score'] ?? 0,
+        'task3_attempts': previous['task3_attempts'] ?? 0,
+        'task4_completed': previous['task4_completed'] ?? 0,
+        'task4_intro_seen': previous['task4_intro_seen'] ?? 0,
+        'task4_score': previous['task4_score'] ?? 0,
+        'task4_attempts': previous['task4_attempts'] ?? 0,
+        'task4_wrong_clicks': previous['task4_wrong_clicks'] ?? 0,
+        'task5_completed': previous['task5_completed'] ?? 0,
+        'task5_intro_seen': previous['task5_intro_seen'] ?? 0,
+        'task5_score': previous['task5_score'] ?? 0,
+        'task5_attempts': previous['task5_attempts'] ?? 0,
+        'updated_at': DateTime.now().toUtc().toIso8601String(),
+      }, conflictAlgorithm: sqflite.ConflictAlgorithm.replace);
+    });
+  }
+
+  Future<L1T3Progress> loadL1T3(String userId) async {
+    _validateUserId(userId);
+    final database = await _database;
+    final rows = await database.query(
+      _taskTableName,
+      where: 'user_id = ?',
+      whereArgs: [userId],
+      limit: 1,
+    );
+    if (rows.isEmpty) return L1T3Progress.initial;
+    final row = rows.first;
+    final completed = row['task3_completed'];
+    final introSeen = row['task3_intro_seen'];
+    final score = row['task3_score'];
+    final attempts = row['task3_attempts'];
+    if (completed is! int ||
+        introSeen is! int ||
+        score is! int ||
+        attempts is! int ||
+        (completed != 0 && completed != 1) ||
+        (introSeen != 0 && introSeen != 1) ||
+        score < 0 ||
+        attempts < 0) {
+      throw const FormatException('Stored L1-T3 progress is invalid.');
+    }
+    return L1T3Progress(
+      completed: completed == 1,
+      introSeen: introSeen == 1,
+      score: score,
+      attempts: attempts,
+    );
+  }
+
+  Future<void> saveL1T3(String userId, L1T3Progress progress) async {
+    _validateUserId(userId);
+    final database = await _database;
+    await database.transaction((transaction) async {
+      final rows = await transaction.query(
+        _taskTableName,
+        where: 'user_id = ?',
+        whereArgs: [userId],
+        limit: 1,
+      );
+      final previous = rows.isEmpty ? const <String, Object?>{} : rows.first;
+      await transaction.insert(_taskTableName, {
+        'user_id': userId,
+        'completed': previous['completed'] ?? 0,
+        'intro_seen': previous['intro_seen'] ?? 0,
+        'score': previous['score'] ?? 0,
+        'attempts': previous['attempts'] ?? 0,
+        'task2_completed': previous['task2_completed'] ?? 0,
+        'task2_intro_seen': previous['task2_intro_seen'] ?? 0,
+        'task2_score': previous['task2_score'] ?? 0,
+        'task2_attempts': previous['task2_attempts'] ?? 0,
+        'task3_completed': progress.completed ? 1 : 0,
+        'task3_intro_seen': progress.introSeen ? 1 : 0,
+        'task3_score': progress.score,
+        'task3_attempts': progress.attempts,
+        'task4_completed': previous['task4_completed'] ?? 0,
+        'task4_intro_seen': previous['task4_intro_seen'] ?? 0,
+        'task4_score': previous['task4_score'] ?? 0,
+        'task4_attempts': previous['task4_attempts'] ?? 0,
+        'task4_wrong_clicks': previous['task4_wrong_clicks'] ?? 0,
+        'task5_completed': previous['task5_completed'] ?? 0,
+        'task5_intro_seen': previous['task5_intro_seen'] ?? 0,
+        'task5_score': previous['task5_score'] ?? 0,
+        'task5_attempts': previous['task5_attempts'] ?? 0,
+        'updated_at': DateTime.now().toUtc().toIso8601String(),
+      }, conflictAlgorithm: sqflite.ConflictAlgorithm.replace);
+    });
+  }
+
+  Future<L1T4Progress> loadL1T4(String userId) async {
+    _validateUserId(userId);
+    final database = await _database;
+    final rows = await database.query(
+      _taskTableName,
+      where: 'user_id = ?',
+      whereArgs: [userId],
+      limit: 1,
+    );
+    if (rows.isEmpty) return L1T4Progress.initial;
+    final row = rows.first;
+    final completed = row['task4_completed'];
+    final introSeen = row['task4_intro_seen'];
+    final score = row['task4_score'];
+    final attempts = row['task4_attempts'];
+    final wrongClicks = row['task4_wrong_clicks'];
+    if (completed is! int ||
+        introSeen is! int ||
+        score is! int ||
+        attempts is! int ||
+        wrongClicks is! int ||
+        (completed != 0 && completed != 1) ||
+        (introSeen != 0 && introSeen != 1) ||
+        score < 0 ||
+        attempts < 0 ||
+        wrongClicks < 0) {
+      throw const FormatException('Stored L1-T4 progress is invalid.');
+    }
+    return L1T4Progress(
+      completed: completed == 1,
+      introSeen: introSeen == 1,
+      score: score,
+      attempts: attempts,
+      wrongClicks: wrongClicks,
+    );
+  }
+
+  Future<void> saveL1T4(String userId, L1T4Progress progress) async {
+    _validateUserId(userId);
+    final database = await _database;
+    await database.transaction((transaction) async {
+      final rows = await transaction.query(
+        _taskTableName,
+        where: 'user_id = ?',
+        whereArgs: [userId],
+        limit: 1,
+      );
+      final previous = rows.isEmpty ? const <String, Object?>{} : rows.first;
+      await transaction.insert(_taskTableName, {
+        'user_id': userId,
+        'completed': previous['completed'] ?? 0,
+        'intro_seen': previous['intro_seen'] ?? 0,
+        'score': previous['score'] ?? 0,
+        'attempts': previous['attempts'] ?? 0,
+        'task2_completed': previous['task2_completed'] ?? 0,
+        'task2_intro_seen': previous['task2_intro_seen'] ?? 0,
+        'task2_score': previous['task2_score'] ?? 0,
+        'task2_attempts': previous['task2_attempts'] ?? 0,
+        'task3_completed': previous['task3_completed'] ?? 0,
+        'task3_intro_seen': previous['task3_intro_seen'] ?? 0,
+        'task3_score': previous['task3_score'] ?? 0,
+        'task3_attempts': previous['task3_attempts'] ?? 0,
+        'task4_completed': progress.completed ? 1 : 0,
+        'task4_intro_seen': progress.introSeen ? 1 : 0,
+        'task4_score': progress.score,
+        'task4_attempts': progress.attempts,
+        'task4_wrong_clicks': progress.wrongClicks,
+        'task5_completed': previous['task5_completed'] ?? 0,
+        'task5_intro_seen': previous['task5_intro_seen'] ?? 0,
+        'task5_score': previous['task5_score'] ?? 0,
+        'task5_attempts': previous['task5_attempts'] ?? 0,
+        'updated_at': DateTime.now().toUtc().toIso8601String(),
+      }, conflictAlgorithm: sqflite.ConflictAlgorithm.replace);
+    });
+  }
+
+  Future<L1T5Progress> loadL1T5(String userId) async {
+    _validateUserId(userId);
+    final database = await _database;
+    final rows = await database.query(
+      _taskTableName,
+      where: 'user_id = ?',
+      whereArgs: [userId],
+      limit: 1,
+    );
+    if (rows.isEmpty) return L1T5Progress.initial;
+    final row = rows.first;
+    final completed = row['task5_completed'];
+    final introSeen = row['task5_intro_seen'];
+    final score = row['task5_score'];
+    final attempts = row['task5_attempts'];
+    if (completed is! int ||
+        introSeen is! int ||
+        score is! int ||
+        attempts is! int ||
+        (completed != 0 && completed != 1) ||
+        (introSeen != 0 && introSeen != 1) ||
+        score < 0 ||
+        attempts < 0) {
+      throw const FormatException('Stored L1-T5 progress is invalid.');
+    }
+    return L1T5Progress(
+      completed: completed == 1,
+      introSeen: introSeen == 1,
+      score: score,
+      attempts: attempts,
+    );
+  }
+
+  Future<void> saveL1T5(String userId, L1T5Progress progress) async {
+    _validateUserId(userId);
+    final database = await _database;
+    await database.transaction((transaction) async {
+      final rows = await transaction.query(
+        _taskTableName,
+        where: 'user_id = ?',
+        whereArgs: [userId],
+        limit: 1,
+      );
+      final previous = rows.isEmpty ? const <String, Object?>{} : rows.first;
+      await transaction.insert(_taskTableName, {
+        'user_id': userId,
+        'completed': previous['completed'] ?? 0,
+        'intro_seen': previous['intro_seen'] ?? 0,
+        'score': previous['score'] ?? 0,
+        'attempts': previous['attempts'] ?? 0,
+        'task2_completed': previous['task2_completed'] ?? 0,
+        'task2_intro_seen': previous['task2_intro_seen'] ?? 0,
+        'task2_score': previous['task2_score'] ?? 0,
+        'task2_attempts': previous['task2_attempts'] ?? 0,
+        'task3_completed': previous['task3_completed'] ?? 0,
+        'task3_intro_seen': previous['task3_intro_seen'] ?? 0,
+        'task3_score': previous['task3_score'] ?? 0,
+        'task3_attempts': previous['task3_attempts'] ?? 0,
+        'task4_completed': previous['task4_completed'] ?? 0,
+        'task4_intro_seen': previous['task4_intro_seen'] ?? 0,
+        'task4_score': previous['task4_score'] ?? 0,
+        'task4_attempts': previous['task4_attempts'] ?? 0,
+        'task4_wrong_clicks': previous['task4_wrong_clicks'] ?? 0,
+        'task5_completed': progress.completed ? 1 : 0,
+        'task5_intro_seen': progress.introSeen ? 1 : 0,
+        'task5_score': progress.score,
+        'task5_attempts': progress.attempts,
         'updated_at': DateTime.now().toUtc().toIso8601String(),
       }, conflictAlgorithm: sqflite.ConflictAlgorithm.replace);
     });

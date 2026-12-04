@@ -1,4 +1,8 @@
+import 'package:codenect_project/models/game_flow_progress.dart';
+import 'package:codenect_project/models/l1_t1_progress.dart';
+import 'package:codenect_project/models/l1_t2_progress.dart';
 import 'package:codenect_project/room_game.dart';
+import 'package:codenect_project/services/game_progress_service.dart';
 import 'package:flame/game.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -60,5 +64,48 @@ void main() {
     await tester.sendKeyUpEvent(LogicalKeyboardKey.keyD);
 
     expect(game.movementDirection.length, 0);
+  });
+
+  test('RoomGame clears all offline progress', () async {
+    const userId = OfflineGameProgressStore.guestUserId;
+    final store = OfflineGameProgressStore(
+      databaseFactory: databaseFactoryFfi,
+      databasePath: inMemoryDatabasePath,
+    );
+    addTearDown(store.close);
+    final state = GameState(userId: userId, store: store);
+    await store.completeQuest(userId, 0);
+    await state.saveL1T1(
+      const L1T1Progress(
+        completed: true,
+        introSeen: true,
+        score: 1000,
+        attempts: 1,
+      ),
+    );
+    await state.saveL1T2(
+      const L1T2Progress(
+        completed: true,
+        introSeen: true,
+        score: 1000,
+        attempts: 1,
+      ),
+    );
+    await state.saveGameFlowProgress(
+      const GameFlowProgress(
+        tutorialCompleted: true,
+        busVideoSeen: true,
+        introDialogueSeen: true,
+        tutorialChoiceMade: true,
+        lastMapName: 'town',
+      ),
+    );
+
+    await RoomGame(gameState: state).clearProgress();
+
+    expect(await store.load(userId), GameProgress.initial);
+    expect(await store.loadL1T1(userId), L1T1Progress.initial);
+    expect(await store.loadL1T2(userId), L1T2Progress.initial);
+    expect(await store.loadGameFlowProgress(userId), GameFlowProgress.initial);
   });
 }

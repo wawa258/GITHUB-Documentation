@@ -3,19 +3,21 @@ class MapNames {
 
   static const tutorialRoom = 'room';
   static const town = 'town';
-  static const miaRoom = 'Room_1 for task 1';
+  static const miaRoom = 'room_1_task_1';
+  static const legacyMiaRoom = 'Room_1 for task 1';
 }
 
 class MapObjectIds {
   const MapObjectIds._();
 
   static const spawnPoint = 'spawn_point';
+  static const miaRoomSpawn = 'player_spawn';
   static const townSpawn = 'player_spawn';
   static const tutorialPc = 'tutorial_PC';
   static const tutorialExit = 'exit_tutorial';
-  static const miaPc = 'PC T1L1';
-  static const miaNpc = 'INTERACT_NPC';
-  static const miaExit = 'exit_room1';
+  static const miaPc = 'laptop_interact';
+  static const miaNpc = 'mia_interact';
+  static const miaExit = 'room_exit';
   static const door1 = 'door_1';
   static const door2 = 'door_2';
   static const door3 = 'door_3';
@@ -76,9 +78,9 @@ const mapObjectMaps = <String, MapObjectMapDefinition>{
     },
   ),
   MapNames.miaRoom: MapObjectMapDefinition(
-    spawnObjectId: MapObjectIds.spawnPoint,
+    spawnObjectId: MapObjectIds.miaRoomSpawn,
     objectIds: <String>{
-      MapObjectIds.spawnPoint,
+      MapObjectIds.miaRoomSpawn,
       MapObjectIds.miaPc,
       MapObjectIds.miaNpc,
       MapObjectIds.miaExit,
@@ -116,7 +118,7 @@ const mapTriggerRegistry = <MapTriggerDefinition>[
     objectId: MapObjectIds.door1,
     action: MapTriggerAction.townDoor,
     targetMap: MapNames.miaRoom,
-    targetSpawnObjectId: MapObjectIds.spawnPoint,
+    targetSpawnObjectId: MapObjectIds.miaRoomSpawn,
   ),
   MapTriggerDefinition(
     mapName: MapNames.town,

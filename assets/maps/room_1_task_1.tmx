@@ -78,7 +78,7 @@
   <object id="27" name="mia_interact" x="171" y="155.667" width="44.3333" height="38.3333"/>
   <object id="28" name="laptop_interact" x="132" y="123.667" width="55.6667" height="9.66667"/>
   <object id="29" name="room_exit" x="129.047" y="301.476" width="59" height="16.6667"/>
-  <object id="30" name="player_spawn" x="160.714" y="275.713">
+  <object id="30" name="player_spawn" x="160.714" y="260">
    <point/>
   </object>
  </objectgroup>

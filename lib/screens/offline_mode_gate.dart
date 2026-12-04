@@ -120,6 +120,7 @@ class _OfflineModeGateState extends State<OfflineModeGate> {
           userId:
               widget.accountUserId ?? OfflineGameProgressStore.guestUserId,
           progressStore: _progressStore,
+          resetProgressOnReturn: widget.accountUserId == null,
         );
       },
     );

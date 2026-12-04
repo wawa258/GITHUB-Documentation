@@ -197,17 +197,23 @@ class _BackChevronPainter extends CustomPainter {
 }
 
 class ComputerHeader extends StatelessWidget {
-  const ComputerHeader({super.key, required this.rightLabel, this.onBack});
+  const ComputerHeader({
+    super.key,
+    required this.rightLabel,
+    this.onBack,
+    this.compact,
+  });
 
   final String rightLabel;
   final VoidCallback? onBack;
+  final bool? compact;
 
   @override
   Widget build(BuildContext context) {
     return LayoutBuilder(
       builder: (context, constraints) {
-        final compact = constraints.maxWidth < 500;
-        final gap = compact ? 4.0 : 8.0;
+        final isCompact = compact ?? constraints.maxWidth < 500;
+        final gap = isCompact ? 4.0 : 8.0;
 
         Widget fittedLabel(String text, TextStyle style, double width) {
           return SizedBox(
@@ -223,13 +229,13 @@ class ComputerHeader extends StatelessWidget {
         return Row(
           children: [
             SizedBox(
-              width: compact ? 24 : 28,
-              height: compact ? 24 : 28,
+              width: isCompact ? 24 : 28,
+              height: isCompact ? 24 : 28,
               child: onBack == null
                   ? const BrandTile()
                   : BackTile(
                       onPressed: onBack!,
-                      hitTargetOffset: compact
+                      hitTargetOffset: isCompact
                           ? const Offset(-6, 0)
                           : Offset.zero,
                     ),
@@ -239,38 +245,38 @@ class ComputerHeader extends StatelessWidget {
               'CODENECT',
               TextStyle(
                 color: Colors.white,
-                fontSize: compact ? 11 : 14,
+                fontSize: isCompact ? 11 : 14,
                 fontWeight: FontWeight.w900,
-                letterSpacing: compact ? 0.4 : 1,
+                letterSpacing: isCompact ? 0.4 : 1,
               ),
-              compact ? 64 : 90,
+              isCompact ? 64 : 90,
             ),
             SizedBox(width: gap),
             fittedLabel(
               rightLabel,
               TextStyle(
                 color: ComputerColors.purpleLight,
-                fontSize: compact ? 7 : 9,
+                fontSize: isCompact ? 7 : 9,
                 fontWeight: FontWeight.w700,
-                letterSpacing: compact ? 0 : 0.5,
+                letterSpacing: isCompact ? 0 : 0.5,
               ),
-              compact ? 90 : 140,
+              isCompact ? 90 : 140,
             ),
             const Spacer(),
             fittedLabel(
               'PLAYER_01',
               TextStyle(
                 color: const Color(0xFFE9E3FF),
-                fontSize: compact ? 7 : 9,
+                fontSize: isCompact ? 7 : 9,
                 fontWeight: FontWeight.w700,
-                letterSpacing: compact ? 0 : 0.8,
+                letterSpacing: isCompact ? 0 : 0.8,
               ),
-              compact ? 48 : 65,
+              isCompact ? 48 : 65,
             ),
             SizedBox(width: gap),
             Container(
-              width: compact ? 28 : 36,
-              height: compact ? 28 : 36,
+              width: isCompact ? 28 : 36,
+              height: isCompact ? 28 : 36,
               alignment: Alignment.center,
               decoration: BoxDecoration(
                 color: ComputerColors.purpleBackground,
@@ -283,7 +289,7 @@ class ComputerHeader extends StatelessWidget {
               child: Icon(
                 Icons.wb_sunny_outlined,
                 color: ComputerColors.purpleLight,
-                size: compact ? 16 : 20,
+                size: isCompact ? 16 : 20,
               ),
             ),
           ],
@@ -319,6 +325,8 @@ class PixelYellowButton extends StatelessWidget {
           disabledBackgroundColor: ComputerColors.yellow,
           disabledForegroundColor: ComputerColors.purpleBackground,
           elevation: 0,
+          minimumSize: const Size(0, 34),
+          tapTargetSize: MaterialTapTargetSize.shrinkWrap,
           padding: EdgeInsets.zero,
           shape: const RoundedRectangleBorder(borderRadius: BorderRadius.zero),
         ),
@@ -349,6 +357,8 @@ class RetroOutlinedButton extends StatelessWidget {
         backgroundColor: ComputerColors.buttonBackground,
         foregroundColor: Colors.white,
         elevation: 0,
+        minimumSize: const Size(0, 32),
+        tapTargetSize: MaterialTapTargetSize.shrinkWrap,
         padding: EdgeInsets.zero,
         side: const BorderSide(color: ComputerColors.purpleBorder, width: 2),
         shape: const RoundedRectangleBorder(borderRadius: BorderRadius.zero),

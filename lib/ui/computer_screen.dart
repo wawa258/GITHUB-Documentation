@@ -20,76 +20,87 @@ class ComputerScreen extends StatelessWidget {
     return Material(
       color: Colors.black54,
       child: SafeArea(
-        child: LayoutBuilder(
-          builder: (context, constraints) {
-            final availableWidth = constraints.maxWidth - 24;
-            final availableHeight = constraints.maxHeight - 24;
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(8, 68, 68, 8),
+          child: LayoutBuilder(
+            builder: (context, constraints) {
+              final compact = constraints.maxHeight < 500;
+              final contentPadding = compact ? 8.0 : 14.0;
+              final headerHeight = compact ? 30.0 : 38.0;
 
-            return Center(
-              child: SingleChildScrollView(
-                padding: const EdgeInsets.all(12),
-                child: FittedBox(
-                  fit: BoxFit.contain,
-                  child: SizedBox(
-                    width: availableWidth.clamp(320, 920).toDouble(),
-                    height: availableHeight.clamp(220, 430).toDouble(),
-                    child: CustomPaint(
-                      painter: const ComputerGridPainter(),
-                      child: Container(
-                        decoration: BoxDecoration(
-                          border: Border.all(
-                            color: ComputerColors.purpleBorder,
-                            width: 2,
+              return Container(
+                decoration: BoxDecoration(
+                  border: Border.all(
+                    color: ComputerColors.purpleBorder,
+                    width: 2,
+                  ),
+                ),
+                child: CustomPaint(
+                  painter: const ComputerGridPainter(),
+                  child: Padding(
+                    padding: EdgeInsets.all(contentPadding),
+                    child: Column(
+                      children: [
+                        SizedBox(
+                          height: headerHeight,
+                          child: ComputerHeader(
+                            rightLabel: '/ AT YOUR COMPUTER',
+                            compact: compact,
                           ),
                         ),
-                        child: Padding(
-                          padding: const EdgeInsets.fromLTRB(16, 12, 16, 12),
-                          child: Column(
+                        SizedBox(height: compact ? 6 : 10),
+                        Expanded(
+                          child: Row(
+                            crossAxisAlignment: CrossAxisAlignment.stretch,
                             children: [
-                              const SizedBox(
-                                height: 42,
-                                child: ComputerHeader(
-                                  rightLabel: '/ AT YOUR COMPUTER',
-                                ),
-                              ),
-                              const SizedBox(height: 10),
                               Expanded(
-                                child: Row(
-                                  crossAxisAlignment:
-                                      CrossAxisAlignment.stretch,
-                                  children: [
-                                    Expanded(flex: 45, child: _CodePanel()),
-                                    const SizedBox(width: 18),
-                                    Expanded(flex: 55, child: _TutorialPanel()),
-                                  ],
-                                ),
-                              ),
-                              const SizedBox(height: 10),
-                              SizedBox(
-                                height: 56,
-                                child: Row(
+                                flex: 45,
+                                child: Column(
                                   children: [
                                     Expanded(
-                                      flex: 40,
+                                      child: _CodePanel(compact: compact),
+                                    ),
+                                    SizedBox(height: compact ? 6 : 10),
+                                    SizedBox(
+                                      height: compact ? 38 : 52,
+                                      width: double.infinity,
                                       child: PixelYellowButton(
                                         label: 'START TUTORIAL',
                                         onPressed: onStart,
                                       ),
                                     ),
-                                    const SizedBox(width: 12),
-                                    Expanded(
-                                      flex: 24,
-                                      child: RetroOutlinedButton(
-                                        label: 'Skip tutorial',
-                                        onPressed: onSkip,
+                                  ],
+                                ),
+                              ),
+                              SizedBox(width: compact ? 12 : 18),
+                              Expanded(
+                                flex: 55,
+                                child: Column(
+                                  children: [
+                                    const Expanded(
+                                      child: SingleChildScrollView(
+                                        child: _TutorialPanel(),
                                       ),
                                     ),
-                                    const SizedBox(width: 12),
-                                    Expanded(
-                                      flex: 36,
-                                      child: RetroOutlinedButton(
-                                        label: 'Leave computer',
-                                        onPressed: onLeave,
+                                    SizedBox(height: compact ? 6 : 10),
+                                    SizedBox(
+                                      height: compact ? 38 : 46,
+                                      child: Row(
+                                        children: [
+                                          Expanded(
+                                            child: RetroOutlinedButton(
+                                              label: 'Skip tutorial',
+                                              onPressed: onSkip,
+                                            ),
+                                          ),
+                                          SizedBox(width: compact ? 6 : 10),
+                                          Expanded(
+                                            child: RetroOutlinedButton(
+                                              label: 'Leave computer',
+                                              onPressed: onLeave,
+                                            ),
+                                          ),
+                                        ],
                                       ),
                                     ),
                                   ],
@@ -98,13 +109,13 @@ class ComputerScreen extends StatelessWidget {
                             ],
                           ),
                         ),
-                      ),
+                      ],
                     ),
                   ),
                 ),
-              ),
-            );
-          },
+              );
+            },
+          ),
         ),
       ),
     );
@@ -112,8 +123,16 @@ class ComputerScreen extends StatelessWidget {
 }
 
 class _CodePanel extends StatelessWidget {
+  const _CodePanel({required this.compact});
+
+  final bool compact;
+
   @override
   Widget build(BuildContext context) {
+    final titleHeight = compact ? 26.0 : 34.0;
+    final outputHeight = compact ? 44.0 : 58.0;
+    final codeFontSize = compact ? 9.0 : 11.0;
+
     return Container(
       decoration: BoxDecoration(
         color: ComputerColors.codeBackground,
@@ -123,23 +142,23 @@ class _CodePanel extends StatelessWidget {
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           Container(
-            height: 34,
+            height: titleHeight,
             color: const Color(0xFF2A1B52),
-            padding: const EdgeInsets.symmetric(horizontal: 10),
-            child: const Row(
+            padding: const EdgeInsets.symmetric(horizontal: 8),
+            child: Row(
               children: [
-                _WindowDot(Color(0xFFFF5F57)),
-                SizedBox(width: 6),
-                _WindowDot(Color(0xFFFEBC2E)),
-                SizedBox(width: 6),
-                _WindowDot(Color(0xFF28C840)),
-                SizedBox(width: 10),
+                const _WindowDot(Color(0xFFFF5F57)),
+                const SizedBox(width: 5),
+                const _WindowDot(Color(0xFFFEBC2E)),
+                const SizedBox(width: 5),
+                const _WindowDot(Color(0xFF28C840)),
+                const SizedBox(width: 8),
                 Text(
                   'hello.c',
                   style: TextStyle(
-                    color: Color(0xFFD8CEF8),
+                    color: const Color(0xFFD8CEF8),
                     fontFamily: 'monospace',
-                    fontSize: 11,
+                    fontSize: compact ? 9 : 11,
                   ),
                 ),
               ],
@@ -147,36 +166,34 @@ class _CodePanel extends StatelessWidget {
           ),
           Expanded(
             child: Padding(
-              padding: const EdgeInsets.fromLTRB(8, 8, 8, 6),
+              padding: EdgeInsets.fromLTRB(6, compact ? 5 : 8, 6, 4),
               child: Row(
                 crossAxisAlignment: CrossAxisAlignment.start,
-                children: const [
+                children: [
                   SizedBox(
-                    width: 26,
+                    width: compact ? 18 : 26,
                     child: Text(
-                      '1\n2\n3\n4\n5\n6\n7',
+                      '1\n2\n3\n4\n5',
                       style: TextStyle(
-                        color: Color(0xFF77718A),
+                        color: const Color(0xFF77718A),
                         fontFamily: 'monospace',
-                        fontSize: 11,
-                        height: 1.5,
+                        fontSize: codeFontSize,
+                        height: compact ? 1.3 : 1.5,
                       ),
                     ),
                   ),
                   Expanded(
                     child: Text(
-                      '// your first C program\n'
                       '#include <stdio.h>\n'
-                      '\n'
                       'int main(void) {\n'
-                      '    printf("Hello, World!\\n");\n'
-                      '    return 0;\n'
+                      '  printf("Hello!\\n");\n'
+                      '  return 0;\n'
                       '}',
                       style: TextStyle(
-                        color: Color(0xFFE8E3F7),
+                        color: const Color(0xFFE8E3F7),
                         fontFamily: 'monospace',
-                        fontSize: 11,
-                        height: 1.5,
+                        fontSize: codeFontSize,
+                        height: compact ? 1.3 : 1.5,
                       ),
                     ),
                   ),
@@ -185,32 +202,32 @@ class _CodePanel extends StatelessWidget {
             ),
           ),
           Container(
-            height: 58,
+            height: outputHeight,
             decoration: const BoxDecoration(
               border: Border(
                 top: BorderSide(color: ComputerColors.purpleBorder, width: 2),
               ),
             ),
-            padding: const EdgeInsets.fromLTRB(10, 6, 10, 6),
-            child: const Column(
+            padding: EdgeInsets.fromLTRB(8, compact ? 4 : 6, 8, 4),
+            child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text(
                   'OUTPUT',
                   style: TextStyle(
                     color: ComputerColors.purpleLight,
-                    fontSize: 8,
+                    fontSize: compact ? 7 : 8,
                     fontWeight: FontWeight.w900,
                     letterSpacing: 1,
                   ),
                 ),
-                SizedBox(height: 4),
+                SizedBox(height: compact ? 2 : 4),
                 Text(
                   'Hello, World!',
                   style: TextStyle(
                     color: ComputerColors.green,
                     fontFamily: 'monospace',
-                    fontSize: 11,
+                    fontSize: compact ? 9 : 11,
                     fontWeight: FontWeight.w700,
                   ),
                 ),
@@ -239,48 +256,54 @@ class _WindowDot extends StatelessWidget {
 }
 
 class _TutorialPanel extends StatelessWidget {
+  const _TutorialPanel();
+
   @override
   Widget build(BuildContext context) {
     return Padding(
-      padding: const EdgeInsets.fromLTRB(6, 12, 6, 2),
+      padding: const EdgeInsets.fromLTRB(4, 2, 4, 4),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           const Text(
             'C BASICS TUTORIAL · WILLOWMERE HAMLET',
+            maxLines: 2,
+            overflow: TextOverflow.ellipsis,
             style: TextStyle(
               color: ComputerColors.purpleLight,
               fontSize: 9,
               fontWeight: FontWeight.w900,
-              letterSpacing: 0.8,
+              letterSpacing: 0.5,
             ),
           ),
-          const SizedBox(height: 12),
+          const SizedBox(height: 6),
           Text(
-            'WELCOME TO THE C BASICS\nTUTORIAL',
+            'WELCOME TO THE C BASICS TUTORIAL',
+            maxLines: 2,
+            overflow: TextOverflow.ellipsis,
             style: GoogleFonts.pressStart2p(
               color: ComputerColors.yellow,
-              fontSize: 16,
-              height: 1.45,
+              fontSize: 12,
+              height: 1.4,
             ),
           ),
-          const SizedBox(height: 12),
+          const SizedBox(height: 8),
           const Text(
             'Learn C one small step at a time. Each lesson has a short '
             'explanation, an example program and a two-question test.',
             style: TextStyle(
               color: Color(0xFFD8CEF8),
-              fontSize: 14,
-              height: 1.5,
+              fontSize: 12,
+              height: 1.35,
             ),
           ),
-          const SizedBox(height: 14),
-          const Row(
+          const SizedBox(height: 10),
+          const Wrap(
+            spacing: 6,
+            runSpacing: 6,
             children: [
               _Chip('9 LESSONS'),
-              SizedBox(width: 8),
               _Chip('3 PARTS'),
-              SizedBox(width: 8),
               _Chip('2-QUESTION TESTS'),
             ],
           ),
@@ -298,8 +321,8 @@ class _Chip extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Container(
-      height: 32,
-      padding: const EdgeInsets.symmetric(horizontal: 10),
+      height: 26,
+      padding: const EdgeInsets.symmetric(horizontal: 8),
       alignment: Alignment.center,
       decoration: BoxDecoration(
         border: Border.all(color: ComputerColors.purpleBorder, width: 2),
@@ -308,7 +331,7 @@ class _Chip extends StatelessWidget {
         label,
         style: const TextStyle(
           color: Colors.white,
-          fontSize: 8,
+          fontSize: 7,
           fontWeight: FontWeight.w900,
         ),
       ),

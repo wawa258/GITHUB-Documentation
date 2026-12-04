@@ -21,6 +21,7 @@ class LobbyScreen extends StatefulWidget {
     required this.userId,
     this.progressStore,
     this.onLinkAccount,
+    this.resetProgressOnReturn = false,
   });
 
   final PlayerConfig player;
@@ -28,6 +29,7 @@ class LobbyScreen extends StatefulWidget {
   final String userId;
   final GameProgressStore? progressStore;
   final VoidCallback? onLinkAccount;
+  final bool resetProgressOnReturn;
 
   @override
   State<LobbyScreen> createState() => _LobbyScreenState();
@@ -180,8 +182,8 @@ class _LobbyScreenState extends State<LobbyScreen> {
     }
   }
 
-  void _openGame() {
-    Navigator.of(context).push(
+  Future<void> _openGame() async {
+    final reset = await Navigator.of(context).push<bool>(
       MaterialPageRoute(
         builder: (_) => RoomScreen(
           playerName: widget.player.name,
@@ -189,9 +191,11 @@ class _LobbyScreenState extends State<LobbyScreen> {
               ? PlayerOutfit.male
               : PlayerOutfit.female,
           userId: widget.userId,
+          resetProgressOnReturn: widget.resetProgressOnReturn,
         ),
       ),
     );
+    if (reset == true && mounted) await _loadProgress();
   }
 
   Future<void> _panel(

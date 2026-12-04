@@ -12,13 +12,11 @@ class GameHud extends StatefulWidget {
     required this.score,
     required this.scoreReady,
     required this.avatarImages,
-    required this.hint,
   });
 
   final ValueListenable<int> score;
   final ValueListenable<bool> scoreReady;
   final ValueListenable<List<ui.Image>?> avatarImages;
-  final ValueListenable<String?> hint;
 
   @override
   State<GameHud> createState() => _GameHudState();
@@ -187,42 +185,6 @@ class _GameHudState extends State<GameHud> {
                       ),
                     ),
                 ],
-              ),
-            ),
-            const SizedBox(width: 8),
-            Expanded(
-              child: ValueListenableBuilder<String?>(
-                valueListenable: widget.hint,
-                builder: (context, hint, child) => hint == null
-                    ? const SizedBox.shrink()
-                    : Align(
-                        alignment: Alignment.topCenter,
-                        child: DecoratedBox(
-                          decoration: const BoxDecoration(
-                            color: Color(0xDD120A26),
-                            border: Border.fromBorderSide(
-                              BorderSide(color: Color(0xFF8F6BFF)),
-                            ),
-                          ),
-                          child: Padding(
-                            padding: const EdgeInsets.symmetric(
-                              horizontal: 12,
-                              vertical: 8,
-                            ),
-                            child: Text(
-                              hint,
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              textAlign: TextAlign.center,
-                              style: const TextStyle(
-                                color: Colors.white,
-                                fontSize: 13,
-                                fontWeight: FontWeight.w600,
-                              ),
-                            ),
-                          ),
-                        ),
-                      ),
               ),
             ),
           ],

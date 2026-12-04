@@ -57,22 +57,22 @@ class DefaultFirebaseOptions {
     projectId: 'codenect-aceb6',
     storageBucket: 'codenect-aceb6.firebasestorage.app',
   );
-
   static const FirebaseOptions ios = FirebaseOptions(
     apiKey: 'AIzaSyBE1fE4RQPyv9vzgBdxG-ypS5alxKoH5mk',
     appId: '1:720531799326:ios:56d3fc71607d4f5aebdd0f',
     messagingSenderId: '720531799326',
     projectId: 'codenect-aceb6',
     storageBucket: 'codenect-aceb6.firebasestorage.app',
+    iosClientId: '720531799326-dbujv6k81qbcm1j6vkp7pik64tgpqedk.apps.googleusercontent.com',
     iosBundleId: 'com.example.codenectProject',
   );
-
   static const FirebaseOptions macos = FirebaseOptions(
     apiKey: 'AIzaSyBE1fE4RQPyv9vzgBdxG-ypS5alxKoH5mk',
     appId: '1:720531799326:ios:56d3fc71607d4f5aebdd0f',
     messagingSenderId: '720531799326',
     projectId: 'codenect-aceb6',
     storageBucket: 'codenect-aceb6.firebasestorage.app',
+    iosClientId: '720531799326-dbujv6k81qbcm1j6vkp7pik64tgpqedk.apps.googleusercontent.com',
     iosBundleId: 'com.example.codenectProject',
   );
 

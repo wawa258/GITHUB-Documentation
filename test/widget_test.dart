@@ -6,6 +6,7 @@ import 'package:codenect_project/screens/game_loading_screen.dart';
 import 'package:codenect_project/screens/lobby_screen.dart';
 import 'package:codenect_project/services/game_progress_service.dart';
 import 'package:codenect_project/sign_up_page.dart';
+import 'package:codenect_project/ui/pixel_wordmark.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:sqflite/sqflite.dart' as sqflite;
@@ -56,13 +57,26 @@ void main() {
   });
 
   testWidgets(
-    'loading screen renders the Codenect SVG with progress feedback',
+    'loading screen renders a background image and coded progress feedback',
     (tester) async {
       setViewport(tester, const Size(1280, 720));
       await tester.pumpWidget(const MaterialApp(home: GameLoadingScreen()));
       await tester.pump(const Duration(seconds: 1));
 
-      expect(find.text('LOADING GAME'), findsOneWidget);
+      expect(find.text('LOADING...'), findsOneWidget);
+      expect(
+        find.byWidgetPredicate(
+          (widget) =>
+              widget is Image &&
+              widget.image is AssetImage &&
+              (widget.image as AssetImage).assetName ==
+                  'assets/images/login_bg.jpg',
+        ),
+        findsOneWidget,
+      );
+      expect(find.bySemanticsLabel('Codenect logo'), findsOneWidget);
+      expect(find.byKey(const ValueKey('pixel-loading-meter')), findsOneWidget);
+      expect(find.byType(LinearProgressIndicator), findsNothing);
       expect(tester.takeException(), isNull);
     },
   );
@@ -91,7 +105,6 @@ void main() {
     );
 
     final offlineButton = find.text('PLAY OFFLINE');
-    await tester.ensureVisible(offlineButton);
     await tester.tap(offlineButton);
     await tester.pump();
 
@@ -123,12 +136,10 @@ void main() {
 
     expect(find.text('NEW PLAYER'), findsNWidgets(2));
     expect(find.text('PLAYER NAME'), findsOneWidget);
-    expect(find.text('CONFIRM PASSWORD'), findsOneWidget);
     expect(find.text('CREATE ACCOUNT'), findsOneWidget);
-    expect(find.byType(TextFormField), findsNWidgets(4));
+    expect(find.byType(TextFormField), findsNWidgets(3));
 
-    await tester.ensureVisible(find.text('Already a player? Sign in'));
-    await tester.tap(find.text('Already a player? Sign in'));
+    await tester.tap(find.text('Back to login'));
     await tester.pumpAndSettle();
     expect(find.text('PLAYER LOGIN'), findsNWidgets(2));
   });
@@ -140,14 +151,12 @@ void main() {
     await tester.tap(find.text('New player? Create account'));
     await tester.pumpAndSettle();
 
-    await tester.ensureVisible(find.text('CREATE ACCOUNT'));
     await tester.tap(find.text('CREATE ACCOUNT'));
     await tester.pumpAndSettle();
 
     expect(find.text('Enter a player name.'), findsOneWidget);
     expect(find.text('Enter a valid email address.'), findsOneWidget);
     expect(find.text('Use at least 6 characters.'), findsOneWidget);
-    expect(find.text('Confirm your password.'), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
 
@@ -175,31 +184,28 @@ void main() {
     expect(find.text('PLAYER LOGIN'), findsNWidgets(2));
     expect(find.byKey(const ValueKey('login-email')), findsOneWidget);
     expect(find.byKey(const ValueKey('left-panel-artwork')), findsOneWidget);
-    expect(
-      find.byWidgetPredicate(
-        (widget) =>
-            widget is Image &&
-            widget.image is AssetImage &&
-            (widget.image as AssetImage).assetName ==
-                'assets/images/left-panel_loginpart.png',
-      ),
-      findsOneWidget,
-    );
+    expect(find.byType(PixelWordmark), findsOneWidget);
+    expect(find.byType(PixelGamepad), findsOneWidget);
+    expect(find.text('XP'), findsNothing);
+    expect(find.byType(SingleChildScrollView), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets('desktop registration form remains scrollable', (tester) async {
+  testWidgets('desktop registration form scrolls without overflowing', (
+    tester,
+  ) async {
     setViewport(tester, const Size(1280, 720));
     await tester.pumpWidget(authAppWithRoutes());
     await tester.ensureVisible(find.text('New player? Create account'));
     await tester.tap(find.text('New player? Create account'));
     await tester.pumpAndSettle();
 
-    expect(find.byType(TextFormField), findsNWidgets(4));
+    expect(find.byType(TextFormField), findsNWidgets(3));
+    expect(find.byType(SingleChildScrollView), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets('short landscape window uses the scrollable stacked layout', (
+  testWidgets('short landscape window scrolls without overflowing', (
     tester,
   ) async {
     setViewport(tester, const Size(1280, 540));
@@ -207,6 +213,21 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.text('PLAYER LOGIN'), findsNWidgets(2));
+    expect(find.byType(SingleChildScrollView), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('very short landscape auth screens scroll without overflow', (
+    tester,
+  ) async {
+    setViewport(tester, const Size(1095, 282));
+    await tester.pumpWidget(const MaterialApp(home: LoginPage()));
+
+    expect(find.byType(SingleChildScrollView), findsOneWidget);
+    expect(tester.takeException(), isNull);
+
+    await tester.pumpWidget(const MaterialApp(home: SignUpPage()));
+    expect(find.byType(SingleChildScrollView), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
 
@@ -220,22 +241,14 @@ void main() {
       find.byKey(const ValueKey('mobile-landscape-brand')),
       findsOneWidget,
     );
-    expect(
-      find.byWidgetPredicate(
-        (widget) =>
-            widget is Image &&
-            widget.image is AssetImage &&
-            (widget.image as AssetImage).assetName ==
-                'assets/images/left-panel_loginpart.png',
-      ),
-      findsOneWidget,
-    );
-    expect(find.byKey(const ValueKey('landscape-form-scroll')), findsOneWidget);
+    expect(find.byType(PixelWordmark), findsOneWidget);
+    expect(find.byType(PixelGamepad), findsOneWidget);
+    expect(find.byType(SingleChildScrollView), findsOneWidget);
     expect(find.byKey(const ValueKey('login-email')), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets('phone landscape registration form stays scrollable', (
+  testWidgets('phone landscape registration form scrolls without overflow', (
     tester,
   ) async {
     setViewport(tester, const Size(844, 390));
@@ -246,10 +259,148 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.byKey(const ValueKey('create-email')), findsOneWidget);
-    expect(
-      find.byKey(const ValueKey('create-confirm-password')),
-      findsOneWidget,
-    );
+    expect(find.byKey(const ValueKey('create-name')), findsOneWidget);
+    expect(find.byType(SingleChildScrollView), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('narrow phone auth screens scroll without overflowing', (
+    tester,
+  ) async {
+    setViewport(tester, const Size(320, 568));
+    await tester.pumpWidget(authAppWithRoutes());
+
+    expect(find.byType(SingleChildScrollView), findsOneWidget);
+    expect(find.byKey(const ValueKey('login-email')), findsOneWidget);
+    expect(tester.takeException(), isNull);
+
+    await tester.ensureVisible(find.text('New player? Create account'));
+    await tester.tap(find.text('New player? Create account'));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('create-email')), findsOneWidget);
+    expect(find.byKey(const ValueKey('create-name')), findsOneWidget);
+    expect(find.byType(SingleChildScrollView), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('login fits requested phone sizes without overflow', (
+    tester,
+  ) async {
+    const sizes = [
+      Size(360, 640),
+      Size(390, 844),
+      Size(412, 915),
+      Size(640, 360),
+      Size(844, 390),
+      Size(915, 412),
+    ];
+
+    for (final size in sizes) {
+      setViewport(tester, size);
+      await tester.pumpWidget(const MaterialApp(home: LoginPage()));
+      await tester.pumpAndSettle();
+
+      expect(find.byType(PixelWordmark), findsOneWidget, reason: '$size');
+      expect(find.byType(PixelGamepad), findsOneWidget, reason: '$size');
+      expect(find.text('PLAY OFFLINE'), findsOneWidget, reason: '$size');
+      expect(find.text('Forgot password?'), findsOneWidget, reason: '$size');
+      expect(
+        find.text('New player? Create account'),
+        findsOneWidget,
+        reason: '$size',
+      );
+      expect(find.text('XP'), findsNothing, reason: '$size');
+      expect(tester.takeException(), isNull, reason: '$size');
+
+      if (size.width > size.height) {
+        expect(
+          tester
+              .state<ScrollableState>(find.byType(Scrollable).first)
+              .position
+              .maxScrollExtent,
+          0,
+          reason: '$size',
+        );
+        final initialLinkRect = tester.getRect(
+          find.text('New player? Create account'),
+        );
+        expect(initialLinkRect.top, greaterThanOrEqualTo(0), reason: '$size');
+        expect(
+          initialLinkRect.bottom,
+          lessThanOrEqualTo(size.height),
+          reason: '$size',
+        );
+      }
+
+      await tester.ensureVisible(find.text('New player? Create account'));
+      await tester.pumpAndSettle();
+      final createAccountRect = tester.getRect(
+        find.text('New player? Create account'),
+      );
+      expect(createAccountRect.top, greaterThanOrEqualTo(0), reason: '$size');
+      expect(
+        createAccountRect.bottom,
+        lessThanOrEqualTo(size.height),
+        reason: '$size',
+      );
+      expect(tester.takeException(), isNull, reason: '$size');
+    }
+  });
+
+  testWidgets('signup mode fits landscape phone screens without scrolling', (
+    tester,
+  ) async {
+    for (final size in [
+      const Size(640, 360),
+      const Size(844, 390),
+      const Size(915, 412),
+    ]) {
+      setViewport(tester, size);
+      await tester.pumpWidget(const MaterialApp(home: LoginPage()));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('SIGN UP').first);
+      await tester.pumpAndSettle();
+
+      expect(find.byKey(const ValueKey('create-name')), findsOneWidget);
+      expect(find.byKey(const ValueKey('create-email')), findsOneWidget);
+      expect(find.byKey(const ValueKey('create-password')), findsOneWidget);
+      expect(find.text('CREATE ACCOUNT'), findsOneWidget);
+      expect(find.text('Back to login'), findsOneWidget);
+      expect(
+        tester
+            .state<ScrollableState>(find.byType(Scrollable).first)
+            .position
+            .maxScrollExtent,
+        0,
+        reason: '$size',
+      );
+      expect(tester.takeException(), isNull, reason: '$size');
+    }
+  });
+
+  testWidgets('short registration viewport scrolls without overflowing', (
+    tester,
+  ) async {
+    setViewport(tester, const Size(320, 480));
+    await tester.pumpWidget(const MaterialApp(home: SignUpPage()));
+    await tester.pumpAndSettle();
+
+    expect(find.byType(SingleChildScrollView), findsOneWidget);
+    expect(find.byKey(const ValueKey('create-password')), findsOneWidget);
+    expect(tester.takeException(), isNull);
+
+    await tester.ensureVisible(find.byKey(const ValueKey('create-password')));
+    await tester.pumpAndSettle();
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('loading screen fits a narrow mobile viewport', (tester) async {
+    setViewport(tester, const Size(320, 480));
+    await tester.pumpWidget(const MaterialApp(home: GameLoadingScreen()));
+    await tester.pump(const Duration(milliseconds: 100));
+
+    expect(find.text('LOADING...'), findsOneWidget);
+    expect(find.byKey(const ValueKey('pixel-loading-meter')), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
 

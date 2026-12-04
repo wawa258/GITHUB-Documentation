@@ -1,3 +1,4 @@
+import 'dart:math' as math;
 import 'dart:async';
 
 import 'package:flutter/material.dart';
@@ -107,77 +108,95 @@ class _MiaDialogueScreenState extends State<MiaDialogueScreen> {
           behavior: HitTestBehavior.opaque,
           onTap: () => unawaited(_advance()),
           child: SafeArea(
-            child: Align(
-              alignment: Alignment.bottomCenter,
-              child: ConstrainedBox(
-                constraints: const BoxConstraints(maxWidth: 760),
-                child: Container(
-                  width: double.infinity,
-                  margin: const EdgeInsets.all(18),
-                  padding: const EdgeInsets.all(3),
-                  color: L1PuzzleTheme.lavender,
-                  child: Container(
-                    color: L1PuzzleTheme.popup,
-                    padding: const EdgeInsets.all(20),
-                    child: Column(
-                      mainAxisSize: MainAxisSize.min,
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Row(
-                          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            child: LayoutBuilder(
+              builder: (context, constraints) {
+                final compact =
+                    constraints.maxHeight < 420 || constraints.maxWidth < 480;
+                final width = math.min(
+                  560.0,
+                  math.max(0.0, constraints.maxWidth - 24),
+                );
+                return Align(
+                  alignment: Alignment.bottomCenter,
+                  child: SizedBox(
+                    width: width,
+                    child: Container(
+                      margin: EdgeInsets.symmetric(vertical: compact ? 8 : 12),
+                      padding: const EdgeInsets.all(2),
+                      color: L1PuzzleTheme.lavender,
+                      child: Container(
+                        color: L1PuzzleTheme.popup,
+                        padding: EdgeInsets.symmetric(
+                          horizontal: compact ? 12 : 16,
+                          vertical: compact ? 8 : 12,
+                        ),
+                        child: Column(
+                          mainAxisSize: MainAxisSize.min,
+                          crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
+                            Row(
+                              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                              children: [
+                                Text(
+                                  line.speaker.toUpperCase(),
+                                  style: GoogleFonts.pressStart2p(
+                                    color: L1PuzzleTheme.lavender,
+                                    fontSize: compact ? 9 : 10,
+                                  ),
+                                ),
+                                IconButton(
+                                  tooltip: 'Close dialogue',
+                                  onPressed: _cancel,
+                                  icon: const Icon(Icons.close),
+                                  color: L1PuzzleTheme.muted,
+                                  visualDensity: VisualDensity.compact,
+                                  constraints: BoxConstraints.tightFor(
+                                    width: compact ? 30 : 36,
+                                    height: compact ? 30 : 36,
+                                  ),
+                                  padding: EdgeInsets.zero,
+                                ),
+                              ],
+                            ),
+                            SizedBox(height: compact ? 4 : 8),
                             Text(
-                              line.speaker.toUpperCase(),
-                              style: GoogleFonts.pressStart2p(
-                                color: L1PuzzleTheme.lavender,
-                                fontSize: 12,
+                              line.text,
+                              style: TextStyle(
+                                color: L1PuzzleTheme.text,
+                                fontSize: compact ? 14 : 16,
+                                height: 1.4,
                               ),
                             ),
-                            IconButton(
-                              tooltip: 'Close dialogue',
-                              onPressed: _cancel,
-                              icon: const Icon(Icons.close),
-                              color: L1PuzzleTheme.muted,
-                              visualDensity: VisualDensity.compact,
+                            if (_saveError != null) ...[
+                              const SizedBox(height: 6),
+                              Text(
+                                _saveError!,
+                                style: const TextStyle(
+                                  color: L1PuzzleTheme.red,
+                                  fontSize: 12,
+                                ),
+                              ),
+                            ],
+                            SizedBox(height: compact ? 6 : 8),
+                            Align(
+                              alignment: Alignment.centerRight,
+                              child: Text(
+                                '${_lineIndex + 1}/${widget.lines.length}  ·  CLICK / SPACE · ESC TO CLOSE',
+                                style: TextStyle(
+                                  color: L1PuzzleTheme.muted,
+                                  fontFamily: 'monospace',
+                                  fontSize: compact ? 8 : 9,
+                                ),
+                                textAlign: TextAlign.right,
+                              ),
                             ),
                           ],
                         ),
-                        const SizedBox(height: 14),
-                        Text(
-                          line.text,
-                          style: const TextStyle(
-                            color: L1PuzzleTheme.text,
-                            fontSize: 17,
-                            height: 1.5,
-                          ),
-                        ),
-                        if (_saveError != null) ...[
-                          const SizedBox(height: 8),
-                          Text(
-                            _saveError!,
-                            style: const TextStyle(
-                              color: L1PuzzleTheme.red,
-                              fontSize: 13,
-                            ),
-                          ),
-                        ],
-                        const SizedBox(height: 14),
-                        Align(
-                          alignment: Alignment.centerRight,
-                          child: Text(
-                            '${_lineIndex + 1}/${widget.lines.length}  ·  CLICK / SPACE · ESC TO CLOSE',
-                            style: const TextStyle(
-                              color: L1PuzzleTheme.muted,
-                              fontFamily: 'monospace',
-                              fontSize: 11,
-                            ),
-                          ),
-                        ),
-                      ],
+                      ),
                     ),
                   ),
-                ),
-              ),
+                );
+              },
             ),
           ),
         ),
