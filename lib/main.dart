@@ -34,7 +34,7 @@ class _MyAppState extends State<MyApp> {
 
   Future<void> _initializeFirebase() async {
     final minimumSplashDuration = Future<void>.delayed(
-      const Duration(milliseconds: 1200),
+      const Duration(milliseconds: 2500),
     );
     await Firebase.initializeApp(
       options: DefaultFirebaseOptions.currentPlatform,

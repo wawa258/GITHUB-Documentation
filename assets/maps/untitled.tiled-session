@@ -1,10 +1,13 @@
 {
-    "activeFile": "town.tmx",
+    "activeFile": "room_1_task_1.tmx",
     "expandedProjectPaths": [
         "tilesets",
         "."
     ],
     "fileStates": {
+        "": {
+            "scaleInDock": 1
+        },
         "C:/Users/gonza/Desktop/CODENECT PROJECT/OfficeComputer_Carpet_pipo_style.tsx": {
             "scaleInDock": 1
         },
@@ -46,9 +49,11 @@
             "scaleInDock": 1
         },
         "C:/Users/gonza/Desktop/story/backup/tilesets/town_extras.tsx": {
+            "dynamicWrapping": true,
             "scaleInDock": 1
         },
         "C:/Users/gonza/Desktop/story/backup/tilesets/town_tileset.tsx": {
+            "dynamicWrapping": true,
             "scaleInDock": 1
         },
         "C:/Users/gonza/Desktop/story/backup/tilesets/town_tileset_1.tsx": {
@@ -60,7 +65,7 @@
             "selectedLayer": 0,
             "viewCenter": {
                 "x": 800.1747106355101,
-                "y": 798.4276042804106
+                "y": 267.3072723302031
             }
         },
         "C:/Users/gonza/Desktop/tilesets/base_chip.tsx": {
@@ -125,6 +130,9 @@
         "Tiles.tsx": {
             "scaleInDock": 1
         },
+        "[A]Dirt1-Dirt2_pipo.tsx": {
+            "dynamicWrapping": false
+        },
         "[A]Water2_pipo.tsx": {
             "scaleInDock": 1,
             "scaleInEditor": 1
@@ -144,28 +152,32 @@
         },
         "room.tmx": {
             "expandedObjectLayers": [
-                6,
                 4,
-                7
+                7,
+                6
             ],
             "scale": 2,
             "selectedLayer": 6,
             "viewCenter": {
                 "x": 160,
-                "y": 160
+                "y": 159.75
             }
         },
         "room_1_task_1.tmx": {
             "expandedObjectLayers": [
-                6,
-                7
+                3,
+                7,
+                6
             ],
-            "scale": 2.33,
-            "selectedLayer": 5,
+            "scale": 1.5,
+            "selectedLayer": 7,
             "viewCenter": {
-                "x": 159.656652360515,
-                "y": 6.223175965665263
+                "x": 159.33333333333331,
+                "y": 151.66666666666666
             }
+        },
+        "room_1_task_1.tmx#Female 06-2": {
+            "scaleInDock": 1
         },
         "school_interior.tmx": {
             "expandedObjectLayers": [
@@ -199,6 +211,7 @@
             "scaleInDock": 1
         },
         "tilesets/metro_tiles.tsx": {
+            "dynamicWrapping": false,
             "scaleInDock": 1
         },
         "tilesets/spritesheet.tsx": {
@@ -217,6 +230,7 @@
             "scaleInDock": 0.75
         },
         "tilesets/town_mobile_atlas.tsx": {
+            "dynamicWrapping": false,
             "scaleInDock": 0.5
         },
         "tilesets/town_tileset.tsx": {
@@ -233,16 +247,16 @@
             "scale": 0.75,
             "selectedLayer": 16,
             "viewCenter": {
-                "x": 969.3333333333334,
-                "y": 682
+                "x": 698,
+                "y": 800.6666666666667
             }
         },
         "town_backup.tmx": {
-            "scale": 2,
-            "selectedLayer": 8,
+            "scale": 1.5,
+            "selectedLayer": 0,
             "viewCenter": {
-                "x": 1361,
-                "y": 446.75
+                "x": 506,
+                "y": 1056.3333333333333
             }
         },
         "town_extras.tsx": {
@@ -252,6 +266,7 @@
             "scaleInDock": 1
         },
         "town_tileset (1).tsx": {
+            "dynamicWrapping": false,
             "scaleInDock": 1,
             "scaleInEditor": 1
         },
@@ -263,7 +278,7 @@
         }
     },
     "last.externalTilesetPath": "C:/Users/gonza/Desktop/CODENECT PROJECT/codenect_project/assets/maps/tilesets",
-    "last.imagePath": "C:/Users/gonza/Desktop/CODENECT PROJECT/Pipoya RPG Tileset 32x32/Pipoya RPG Tileset 32x32/[A]_type2/not_animation",
+    "last.imagePath": "C:/Users/gonza/Desktop/CODENECT PROJECT/Pipoya RPG Tileset 32x32/Pipoya RPG Tileset 32x32/[A]_type3",
     "openFiles": [
         "room.tmx",
         "town.tmx",
@@ -281,17 +296,17 @@
     "project": "untitled.tiled-project",
     "recentFiles": [
         "room.tmx",
+        "town.tmx",
+        "[Base]BaseChip_pipo.tsx",
+        "town_tileset (1).tsx",
+        "OfficeComputer_Carpet_pipo_style.tsx",
         "[A]Water2_pipo.tsx",
         "town_backup.tmx",
         "C:/Users/gonza/Desktop/story/backup/town_backup.tmx",
         "tilesets/task_room_female.tsx",
         "tilesets/task_room_office.tsx",
         "school_interior.tmx",
-        "room_1_task_1.tmx",
-        "OfficeComputer_Carpet_pipo_style.tsx",
-        "town_tileset (1).tsx",
-        "[Base]BaseChip_pipo.tsx",
-        "town.tmx"
+        "room_1_task_1.tmx"
     ],
     "tileset.lastUsedFormat": "tsx"
 }

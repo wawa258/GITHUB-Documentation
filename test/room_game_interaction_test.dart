@@ -320,10 +320,8 @@ void main() {
       final game = RoomGame();
       final tiled = await game.loadMap(MapNames.miaRoom);
       final map = tiled.tileMap.map;
-      final interactions = game
-          .interactZonesFromMap(map, mapName: MapNames.miaRoom)
-          .map((zone) => zone.action)
-          .toSet();
+      final zones = game.interactZonesFromMap(map, mapName: MapNames.miaRoom);
+      final interactions = zones.map((zone) => zone.action).toSet();
       final spawn = RoomGame.playerSpawnFromMap(
         map,
         objectName: MapObjectIds.miaRoomSpawn,
@@ -340,18 +338,45 @@ void main() {
         playerFootHitboxHeight,
       );
       final exitBounds = Rect.fromLTWH(exit.x, exit.y, exit.width, exit.height);
+      final miaPosition = RoomGame.miaPositionFromMap(map);
+      final miaBounds = RoomGame.miaCollisionBoundsFromMap(map);
+      final miaTalkZone = zones.singleWhere(
+        (zone) => zone.action == MapObjectIds.miaNpc,
+      );
+      final adjacentPlayerFeet = Rect.fromLTWH(
+        miaPosition.x - 32 + playerFootHitboxX,
+        miaPosition.y + playerFootHitboxY,
+        playerFootHitboxWidth,
+        playerFootHitboxHeight,
+      );
+      final miaTalkBounds = Rect.fromLTWH(
+        miaTalkZone.position.x,
+        miaTalkZone.position.y,
+        miaTalkZone.size.x,
+        miaTalkZone.size.y,
+      );
 
       expect(spawn, Vector2(160.714, 260));
       expect(footBounds.overlaps(exitBounds), isFalse);
-      expect(RoomGame.miaPositionFromMap(map), Vector2(174, 180));
+      expect(miaPosition.x, closeTo(189.568, 0.001));
+      expect(miaPosition.y, closeTo(137.03, 0.001));
+      expect(
+        miaTalkBounds.overlaps(adjacentPlayerFeet),
+        isTrue,
+        reason:
+            '$miaTalkBounds should contain adjacent player feet '
+            '$adjacentPlayerFeet',
+      );
       expect(RoomGame.collisionBoundsFromMap(map), hasLength(10));
       expect(map.tilesets.map((tileset) => tileset.source), [
         'tilesets/base_chip.tsx',
-        'tilesets/task_room_female.tsx',
+        null,
         'tilesets/task_room_office.tsx',
         'tilesets/base_chip.tsx',
+        'tilesets/Female 02-1.tsx',
       ]);
       expect(map.tilesets.map((tileset) => tileset.tileWidth), [
+        32,
         32,
         32,
         32,
@@ -362,21 +387,20 @@ void main() {
         32,
         32,
         32,
+        32,
       ]);
       expect(map.tilesets.map((tileset) => tileset.image?.source), [
         'base_chip_extruded.png',
-        'female_06-2.png',
+        'tilesets/female_06-2.png',
         'office_carpet_extruded.png',
         'base_chip_extruded.png',
+        'Female 02-1.png',
       ]);
-      expect(
-        RoomGame.collisionBoundsFromMap(map),
-        contains(const Rect.fromLTWH(174, 180, 32, 32)),
-      );
-      expect(
-        RoomGame.miaCollisionBoundsFromMap(map),
-        const Rect.fromLTWH(174, 180, 32, 32),
-      );
+      expect(RoomGame.collisionBoundsFromMap(map), contains(miaBounds));
+      expect(miaBounds.left, closeTo(189.568, 0.001));
+      expect(miaBounds.top, closeTo(137.03, 0.001));
+      expect(miaBounds.width, closeTo(32, 0.001));
+      expect(miaBounds.height, closeTo(32, 0.001));
       expect(
         interactions,
         containsAll([
@@ -836,6 +860,10 @@ void main() {
         'miaDialogue',
         (context, game) => const SizedBox(),
       );
+      game.overlays.addEntry(
+        'levelOneFinalTest',
+        (context, game) => const SizedBox(),
+      );
       await game.onLoad();
       await game.saveLevelOneProgress(
         const L1T1Progress(completed: true, introSeen: true, score: 100),
@@ -936,9 +964,14 @@ void main() {
       game.closePuzzle();
       expect(game.objectiveHint.value, l1T5TaskCompleteHint);
       expect(game.taskPcMarkerVisible.value, isFalse);
+      game.setMovementDirection(Vector2(1, 0));
+      expect(game.movementDirection.x, 1);
+      game.setMovementDirection(Vector2.zero());
 
       game.interact(MapObjectIds.miaNpc);
-      expect(game.activeDialogue, [l1T5ClosingDialogue]);
+      expect(game.activeDialogue, l1T5FinalTestDialogue);
+      await game.finishMiaDialogue();
+      expect(game.overlays.isActive('levelOneFinalTest'), isTrue);
       expect((await state.loadL1T1()).completed, isTrue);
       expect((await state.loadL1T2()).completed, isTrue);
       expect((await state.loadL1T3()).completed, isTrue);

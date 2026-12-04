@@ -70,10 +70,14 @@ void main() {
               widget is Image &&
               widget.image is AssetImage &&
               (widget.image as AssetImage).assetName ==
-                  'assets/images/login_bg.jpg',
+                  'assets/images/codenect-loading-background.png',
         ),
         findsOneWidget,
       );
+      final background = find.byKey(const ValueKey('loading-background'));
+      final initialBackgroundX = tester.getTopLeft(background).dx;
+      await tester.pump(const Duration(seconds: 6));
+      expect(tester.getTopLeft(background).dx, isNot(initialBackgroundX));
       expect(find.bySemanticsLabel('Codenect logo'), findsOneWidget);
       expect(find.byKey(const ValueKey('pixel-loading-meter')), findsOneWidget);
       expect(find.byType(LinearProgressIndicator), findsNothing);

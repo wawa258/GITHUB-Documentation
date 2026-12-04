@@ -34,6 +34,7 @@ import 'ui/game_hud.dart';
 import 'ui/game_pause_menu.dart';
 import 'ui/intro_dialogue.dart';
 import 'ui/mia_dialogue_screen.dart';
+import 'ui/level_one_final_test_screen.dart';
 import 'ui/lesson_screen.dart';
 import 'ui/puzzle_screen.dart';
 import 'ui/map_transition_overlay.dart';
@@ -457,6 +458,10 @@ class _RoomScreenState extends State<RoomScreen>
                           onPause: _togglePauseMenu,
                         );
                       },
+                      'levelOneFinalTest': (context, game) =>
+                          LevelOneFinalTestScreen(
+                            onExit: _game.leaveLevelOneFinalTest,
+                          ),
                       'puzzle': (context, game) =>
                           _game.activePuzzleId == l1T5Puzzle.id
                           ? PuzzleScreen<L1T5Progress>(
@@ -597,9 +602,14 @@ class _RoomScreenState extends State<RoomScreen>
                 left: 0,
                 right: 0,
                 child: AnimatedBuilder(
-                  animation: _game.uiOpen,
+                  animation: Listenable.merge([
+                    _game.uiOpen,
+                    _game.pauseMenuOpen,
+                  ]),
                   builder: (context, child) {
                     final hudHidden =
+                        _game.uiOpen.value ||
+                        _game.pauseMenuOpen.value ||
                         (_game.isPuzzleOverlayActive &&
                             !widget.showHudDuringPuzzle) ||
                         (_game.isMapTransitionActive &&
@@ -690,15 +700,22 @@ class _RoomScreenState extends State<RoomScreen>
                     child: AnimatedBuilder(
                       animation: Listenable.merge([
                         _game.uiOpen,
+                        _game.pauseMenuOpen,
                         _game.mapTransitionReady,
                       ]),
-                      builder: (context, child) => IgnorePointer(
-                        ignoring:
-                            _showBlackCover ||
-                            _game.isDoorTransitionActive ||
-                            (_game.isMapTransitionActive &&
-                                !_game.mapTransitionReady.value),
-                        child: child,
+                      builder: (context, child) => Offstage(
+                        offstage:
+                            _game.uiOpen.value ||
+                            _game.pauseMenuOpen.value ||
+                            _showBlackCover,
+                        child: IgnorePointer(
+                          ignoring:
+                              _showBlackCover ||
+                              _game.isDoorTransitionActive ||
+                              (_game.isMapTransitionActive &&
+                                  !_game.mapTransitionReady.value),
+                          child: child,
+                        ),
                       ),
                       child: _RoomFloatingButton(
                         tooltip: GameHudStrings.menuTooltip,
@@ -1198,7 +1215,7 @@ class RoomGame extends FlameGame with HasCollisionDetection {
     '../../../OfficeComputer_Carpet_pipo_style.tsx':
         'tilesets/task_room_office.tsx',
   };
-  static const _miaSpritePath = 'assets/maps/tilesets/female_06-2.png';
+  static const _miaSpritePath = 'assets/maps/tilesets/Female 02-1.png';
   static const townCameraTilesWide = 15;
   static const townCameraTilesHigh = 10;
   static const _baseLayerNames = {'floor', 'Tile Layer 2', 'design', 'wall'};
@@ -1253,6 +1270,10 @@ class RoomGame extends FlameGame with HasCollisionDetection {
   bool _initialLoadReady = false;
   bool _isTownMap = false;
   bool _isTaskRoom = false;
+  bool _isShowingFinalTestIntro = false;
+  bool _isShowingFinaleClosingDialogue = false;
+  bool _l1FinaleStarted = false;
+  MiaCharacter? _miaCharacter;
   List<DialogueLine>? _activeDialogue;
   GameFlowProgress _flowProgress = GameFlowProgress.initial;
   L1T1Progress _levelOneProgress = L1T1Progress.initial;
@@ -1296,6 +1317,7 @@ class RoomGame extends FlameGame with HasCollisionDetection {
       'doorTransition',
       'miaDialogue',
       'puzzle',
+      'levelOneFinalTest',
     }.contains,
   );
 
@@ -1467,7 +1489,11 @@ class RoomGame extends FlameGame with HasCollisionDetection {
         _leaveTutorial(transition);
         return;
       case MapTriggerAction.miaPc:
-        if (_isTaskRoom) _openPuzzle();
+        if (_isTaskRoom && _levelFiveProgress.completed && _l1FinaleStarted) {
+          showOverlay('levelOneFinalTest');
+        } else if (_isTaskRoom) {
+          _openPuzzle();
+        }
         return;
       case MapTriggerAction.miaNpc:
         if (_isTaskRoom) _openMiaDialogue();
@@ -1657,6 +1683,23 @@ class RoomGame extends FlameGame with HasCollisionDetection {
   }
 
   Future<void> finishMiaDialogue() async {
+    if (_isShowingFinalTestIntro) {
+      _isShowingFinalTestIntro = false;
+      _activeDialogue = null;
+      hideOverlay('miaDialogue');
+      if (_player?.isMounted == true && _miaCharacter?.isMounted == true) {
+        _beginL1Finale();
+      } else {
+        showOverlay('levelOneFinalTest');
+      }
+      return;
+    }
+    if (_isShowingFinaleClosingDialogue) {
+      _isShowingFinaleClosingDialogue = false;
+      _activeDialogue = null;
+      _releaseTaskOverlay('miaDialogue');
+      return;
+    }
     if (!_levelOneProgress.introSeen && !_levelOneProgress.completed) {
       await saveLevelOneProgress(_levelOneProgress.copyWith(introSeen: true));
     } else if (_levelOneProgress.completed &&
@@ -1740,7 +1783,34 @@ class RoomGame extends FlameGame with HasCollisionDetection {
     _releaseTaskOverlay('puzzle');
   }
 
+  void _beginL1Finale() {
+    if (_l1FinaleStarted) return;
+    _l1FinaleStarted = true;
+    inputLocked.value = true;
+    resumeEngine();
+    async.unawaited(_startL1FinaleSequence());
+  }
+
+  Future<void> _startL1FinaleSequence() async {
+    await player.walkTo(Vector2(128, 128));
+    if (!isMounted) return;
+    pauseEngine();
+    showOverlay('levelOneFinalTest');
+  }
+
+  void leaveLevelOneFinalTest() {
+    hideOverlay('levelOneFinalTest');
+    final player = _player;
+    if (player != null) _miaCharacter?.facePosition(player.center);
+    _activeDialogue = l1T5FinaleDialogue;
+    _isShowingFinaleClosingDialogue = true;
+    pauseEngine();
+    showOverlay('miaDialogue');
+  }
+
   void cancelMiaDialogue() {
+    _isShowingFinalTestIntro = false;
+    _isShowingFinaleClosingDialogue = false;
     _activeDialogue = null;
     _releaseTaskOverlay('miaDialogue');
   }
@@ -1775,9 +1845,14 @@ class RoomGame extends FlameGame with HasCollisionDetection {
       _activeDialogue = l1T4IntroDialogue;
     } else if (!_levelFiveProgress.completed) {
       _activeDialogue = l1T5IntroDialogue;
+    } else if (!_l1FinaleStarted) {
+      _activeDialogue = l1T5FinalTestDialogue;
+      _isShowingFinalTestIntro = true;
     } else {
       _activeDialogue = [l1T5ClosingDialogue];
     }
+    final player = _player;
+    if (player != null) _miaCharacter?.facePosition(player.center);
     pauseEngine();
     showOverlay('miaDialogue');
   }
@@ -2273,6 +2348,13 @@ class RoomGame extends FlameGame with HasCollisionDetection {
         MapTriggerAction.miaNpc => false,
         _ => true,
       };
+      final zonePosition = Vector2(object.x * xScale, object.y * yScale);
+      final zoneSize = Vector2(object.width * xScale, object.height * yScale);
+      if (route.action == MapTriggerAction.miaNpc) {
+        const talkProximityPadding = 20.0;
+        zonePosition.sub(Vector2.all(talkProximityPadding));
+        zoneSize.add(Vector2.all(talkProximityPadding * 2));
+      }
       zones.add(
         InteractZone(
           action: route.objectId,
@@ -2298,8 +2380,8 @@ class RoomGame extends FlameGame with HasCollisionDetection {
                                     !_levelTwoProgress.completed
                         : _levelOneProgress.introSeen &&
                               !_levelOneProgress.completed),
-          position: Vector2(object.x * xScale, object.y * yScale),
-          size: Vector2(object.width * xScale, object.height * yScale),
+          position: zonePosition,
+          size: zoneSize,
         ),
       );
     }
@@ -2568,6 +2650,7 @@ class RoomGame extends FlameGame with HasCollisionDetection {
     _collisionBounds = nextCollisionBounds;
     _mapSize = nextMapSize;
     _player = newPlayer;
+    _miaCharacter = mia;
     _isTownMap = normalizedName == MapNames.town;
     _isTaskRoom = isTaskRoom;
     _mapComponents = nextComponents;
@@ -2720,7 +2803,7 @@ class InteractZone extends PositionComponent with CollisionCallbacks {
     debugMode = false;
     final prompt = switch (action) {
       MapObjectIds.tutorialPc || MapObjectIds.miaPc => 'E  INTERACT',
-      MapObjectIds.miaNpc => 'E  TALK',
+      MapObjectIds.miaNpc => '',
       MapObjectIds.door2 ||
       MapObjectIds.door3 ||
       MapObjectIds.door4 ||
@@ -2824,16 +2907,35 @@ class MiaCharacter extends PositionComponent {
   MiaCharacter({required Vector2 position, required SpriteSheet spriteSheet})
     : super(position: position, size: Vector2.all(RoomGame._tileSize)) {
     debugMode = false;
-    add(
-      SpriteAnimationComponent(
-        animation: SpriteAnimation.spriteList([
-          spriteSheet.getSprite(1, 0),
-        ], stepTime: 1),
-        size: Vector2.all(RoomGame._tileSize),
-        paint: _pixelArtSpritePaint(),
-        playing: false,
-      ),
+    _spriteSheet = spriteSheet;
+    _facingRow = 0;
+    _sprite = SpriteAnimationComponent(
+      animation: SpriteAnimation.spriteList([
+        spriteSheet.getSprite(0, 1),
+      ], stepTime: 1),
+      size: Vector2.all(RoomGame._tileSize),
+      paint: _pixelArtSpritePaint(),
+      playing: false,
     );
+    add(_sprite);
+  }
+
+  late final SpriteAnimationComponent _sprite;
+  late final SpriteSheet _spriteSheet;
+  int _facingRow = 1;
+
+  void facePosition(Vector2 target) {
+    final delta = target - center;
+    if (delta.x.abs() > delta.y.abs()) {
+      _facingRow = delta.x > 0 ? 2 : 1;
+    } else {
+      _facingRow = delta.y > 0 ? 0 : 3;
+    }
+    _sprite
+      ..animation = SpriteAnimation.spriteList([
+        _spriteSheet.getSprite(_facingRow, 1),
+      ], stepTime: 1)
+      ..playing = false;
   }
 }
 
@@ -2888,6 +2990,8 @@ class Player extends PositionComponent with CollisionCallbacks {
   late final SpriteAnimationComponent _bodySprite;
   late final SpriteAnimationComponent _hairSprite;
   final Vector2 _direction = Vector2.zero();
+  Vector2? _walkTarget;
+  async.Completer<void>? _walkCompleter;
   int _facingRow = 0;
   bool _walking = false;
 
@@ -2922,15 +3026,44 @@ class Player extends PositionComponent with CollisionCallbacks {
     _updateAnimation();
   }
 
+  Future<void> walkTo(Vector2 target) {
+    if (_walkTarget != null) {
+      throw StateError('The player is already walking to a destination.');
+    }
+    if ((target - position).length < 1) return Future<void>.value();
+    _walkTarget = target.clone();
+    final completer = async.Completer<void>();
+    _walkCompleter = completer;
+    return completer.future;
+  }
+
   @override
   void update(double dt) {
     super.update(dt);
+    final target = _walkTarget;
+    final distance = 90 * dt.clamp(0, 0.1);
+    if (target != null) {
+      final delta = target - position;
+      if (delta.length <= distance) {
+        position.setFrom(target);
+        _walkTarget = null;
+        setMovementDirection(Vector2.zero());
+        _snapSpritePositionToPixelGrid();
+        _walkCompleter?.complete();
+        _walkCompleter = null;
+        return;
+      }
+      if (delta.x.abs() >= delta.y.abs()) {
+        setMovementDirection(Vector2(delta.x.sign, 0));
+      } else {
+        setMovementDirection(Vector2(0, delta.y.sign));
+      }
+    }
     if (_direction.length2 == 0) {
       _snapSpritePositionToPixelGrid();
       return;
     }
 
-    final distance = 90 * dt.clamp(0, 0.1);
     final steps = math.max(1, (distance / 4).ceil());
     final step = _direction * (distance / steps);
     for (var i = 0; i < steps; i++) {
