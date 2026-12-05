@@ -70,6 +70,7 @@ flutter:
 
   assets:
     - assets/images/
+    - assets/images/codenect_background_layers/
     - assets/sprites/
     - assets/maps/
     - assets/maps/tilesets/

@@ -5,10 +5,10 @@ import 'package:google_fonts/google_fonts.dart';
 
 import 'auth_database.dart';
 import 'create_player_screen.dart';
-import 'screens/game_loading_screen.dart';
 import 'screens/lobby_screen.dart';
 import 'screens/offline_mode_gate.dart';
 import 'services/offline_progress_sync_service.dart';
+import 'ui/animated_codenect_background.dart';
 import 'ui/pixel_wordmark.dart';
 
 const String signUpRouteName = '/sign-up';
@@ -351,19 +351,7 @@ class _Background extends StatelessWidget {
     return Stack(
       fit: StackFit.expand,
       children: [
-        Image.asset(
-          'assets/images/login_bg.jpg',
-          fit: BoxFit.cover,
-          errorBuilder: (_, _, _) => const DecoratedBox(
-            decoration: BoxDecoration(
-              gradient: LinearGradient(
-                begin: Alignment.topLeft,
-                end: Alignment.bottomRight,
-                colors: [Color(0xFF0D0620), Color(0xFF2A1668)],
-              ),
-            ),
-          ),
-        ),
+        const AnimatedCodenectBackground(),
         const DecoratedBox(
           decoration: BoxDecoration(
             gradient: LinearGradient(
@@ -1418,9 +1406,6 @@ class _AuthGateState extends State<AuthGate> {
           );
         }
         if (!snapshot.hasData) {
-          if (snapshot.connectionState == ConnectionState.waiting) {
-            return const GameLoadingScreen(message: 'CHECKING PLAYER');
-          }
           return LoginPage(onOfflineMode: _enterOfflineMode);
         }
         return _PlayerGate(

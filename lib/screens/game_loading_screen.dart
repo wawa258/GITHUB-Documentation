@@ -1,22 +1,24 @@
-import 'dart:math' as math;
-
 import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
 
+import '../ui/animated_codenect_background.dart';
 import '../ui/pixel_wordmark.dart';
 
 class GameLoadingScreen extends StatefulWidget {
   const GameLoadingScreen({
     super.key,
-    this.message = 'LOADING...',
+    this.message = 'LOADING..',
     this.error,
     this.onRetry,
+    this.onComplete,
   });
 
   final String message;
   final Object? error;
   final VoidCallback? onRetry;
+  final VoidCallback? onComplete;
 
+  static const minimumDisplayDuration = Duration(seconds: 10);
   static const _ink = Color(0xFF0D0620);
   static const _gold = Color(0xFFFFC933);
   static const _violet = Color(0xFF8F6BFF);
@@ -27,20 +29,27 @@ class GameLoadingScreen extends StatefulWidget {
 
 class _GameLoadingScreenState extends State<GameLoadingScreen>
     with SingleTickerProviderStateMixin {
-  late final AnimationController _sceneAnimation;
+  late final AnimationController _progressAnimation;
 
   @override
   void initState() {
     super.initState();
-    _sceneAnimation = AnimationController(
-      vsync: this,
-      duration: const Duration(seconds: 24),
-    )..repeat(reverse: true);
+    _progressAnimation =
+        AnimationController(
+            vsync: this,
+            duration: GameLoadingScreen.minimumDisplayDuration,
+          )
+          ..addStatusListener((status) {
+            if (status == AnimationStatus.completed) {
+              widget.onComplete?.call();
+            }
+          })
+          ..forward();
   }
 
   @override
   void dispose() {
-    _sceneAnimation.dispose();
+    _progressAnimation.dispose();
     super.dispose();
   }
 
@@ -51,114 +60,85 @@ class _GameLoadingScreenState extends State<GameLoadingScreen>
       backgroundColor: GameLoadingScreen._ink,
       body: LayoutBuilder(
         builder: (context, constraints) {
-          final compact =
-              constraints.maxWidth < 600 || constraints.maxHeight < 480;
-          final wordmarkSize = (constraints.maxWidth * 0.055).clamp(22.0, 56.0);
-          final meterWidth = (constraints.maxWidth - 48).clamp(0.0, 520.0);
-          final panRange = constraints.maxWidth * 0.015;
-          return ClipRect(
-            child: Stack(
-              fit: StackFit.expand,
-              clipBehavior: Clip.hardEdge,
-              children: [
-                AnimatedBuilder(
-                  animation: _sceneAnimation,
-                  builder: (context, child) => Positioned(
-                    left: -2 * panRange + 2 * panRange * _sceneAnimation.value,
-                    top: 0,
-                    width: constraints.maxWidth + 2 * panRange,
-                    height: constraints.maxHeight,
-                    child: child!,
-                  ),
-                  child: Image.asset(
-                    'assets/images/codenect-loading-background.png',
-                    key: const ValueKey('loading-background'),
-                    fit: BoxFit.cover,
-                    filterQuality: FilterQuality.medium,
-                    errorBuilder: (_, _, _) =>
-                        const ColoredBox(color: GameLoadingScreen._ink),
-                  ),
-                ),
-                Positioned.fill(
-                  child: IgnorePointer(
-                    child: CustomPaint(
-                      painter: _LoadingScenePainter(_sceneAnimation),
-                    ),
-                  ),
-                ),
-                Positioned.fill(
-                  child: IgnorePointer(
-                    child: CustomPaint(
-                      painter: _LoadingFireflyPainter(_sceneAnimation),
-                    ),
-                  ),
-                ),
-                const DecoratedBox(
-                  decoration: BoxDecoration(
-                    gradient: LinearGradient(
-                      begin: Alignment.topCenter,
-                      end: Alignment.bottomCenter,
-                      colors: [
-                        Color(0x1A0D0620),
-                        Color(0x260D0620),
-                        Color(0x1A0D0620),
-                      ],
-                    ),
-                  ),
-                ),
-                SafeArea(
+          final logoSize = (constraints.maxWidth * 0.047).clamp(20.0, 48.0);
+          final statusSize = (constraints.maxWidth * 0.019).clamp(9.0, 16.0);
+          final barWidth = (constraints.maxWidth * 0.28).clamp(120.0, 320.0);
+          final barHeight = (constraints.maxHeight * 0.08).clamp(16.0, 30.0);
+          return Stack(
+            fit: StackFit.expand,
+            children: [
+              const AnimatedCodenectBackground(),
+              if (!hasError) ...[
+                Positioned(
+                  top: constraints.maxHeight * 0.29,
+                  left: 12,
+                  right: 12,
                   child: Center(
-                    child: SingleChildScrollView(
-                      padding: EdgeInsets.all(compact ? 16 : 24),
-                      child: ConstrainedBox(
-                        constraints: const BoxConstraints(maxWidth: 560),
-                        child: Column(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            Semantics(
-                              label: 'Codenect logo',
-                              image: true,
-                              child: ExcludeSemantics(
-                                child: PixelWordmark(size: wordmarkSize),
-                              ),
-                            ),
-                            SizedBox(height: compact ? 24 : 40),
-                            if (hasError)
-                              _LoadingError(
-                                error: widget.error!,
-                                onRetry: widget.onRetry,
-                              )
-                            else ...[
-                              Text(
-                                widget.message,
-                                textAlign: TextAlign.center,
-                                style: GoogleFonts.pressStart2p(
-                                  color: Colors.white,
-                                  fontSize: compact ? 12 : 16,
-                                  height: 1.5,
-                                  shadows: const [
-                                    Shadow(
-                                      color: GameLoadingScreen._ink,
-                                      offset: Offset(2, 2),
-                                      blurRadius: 2,
-                                    ),
-                                  ],
-                                ),
-                              ),
-                              SizedBox(height: compact ? 12 : 18),
-                              SizedBox(
-                                width: meterWidth,
-                                child: const _PixelLoadingBar(),
-                              ),
-                            ],
-                          ],
-                        ),
+                    child: Semantics(
+                      label: 'Codenect logo',
+                      image: true,
+                      child: ExcludeSemantics(
+                        child: PixelWordmark(size: logoSize),
                       ),
                     ),
                   ),
                 ),
+                Positioned(
+                  top: constraints.maxHeight * 0.545,
+                  left: 12,
+                  right: 12,
+                  child: Semantics(
+                    label: widget.message,
+                    liveRegion: true,
+                    child: Text(
+                      widget.message,
+                      textAlign: TextAlign.center,
+                      style: GoogleFonts.pressStart2p(
+                        color: Colors.white,
+                        fontSize: statusSize,
+                        shadows: const [
+                          Shadow(
+                            color: GameLoadingScreen._ink,
+                            offset: Offset(2, 2),
+                            blurRadius: 2,
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                ),
+                Positioned(
+                  top: constraints.maxHeight * 0.63,
+                  left: 0,
+                  right: 0,
+                  child: Center(
+                    child: AnimatedBuilder(
+                      animation: _progressAnimation,
+                      builder: (context, child) {
+                        final progress = _progressAnimation.value;
+                        return _PixelLoadingBar(
+                          width: barWidth,
+                          height: barHeight,
+                          progress: progress,
+                        );
+                      },
+                    ),
+                  ),
+                ),
               ],
-            ),
+              if (hasError)
+                SafeArea(
+                  child: Center(
+                    child: Padding(
+                      padding: const EdgeInsets.all(24),
+                      child: _LoadingError(
+                        error: widget.error!,
+                        onRetry: widget.onRetry,
+                      ),
+                    ),
+                  ),
+                ),
+            ],
           );
         },
       ),
@@ -166,133 +146,73 @@ class _GameLoadingScreenState extends State<GameLoadingScreen>
   }
 }
 
-class _LoadingScenePainter extends CustomPainter {
-  _LoadingScenePainter(this.animation) : super(repaint: animation);
+class _PixelLoadingBar extends StatelessWidget {
+  const _PixelLoadingBar({
+    required this.width,
+    required this.height,
+    required this.progress,
+  });
 
-  final Animation<double> animation;
+  final double width;
+  final double height;
+  final double progress;
 
   @override
-  void paint(Canvas canvas, Size size) {
-    final phase = animation.value * math.pi * 2;
-    final drift = math.sin(phase);
-    final cloudPaint = Paint()
-      ..color = const Color(0x1DAD9DFF)
-      ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 8);
-
-    _paintCloud(
-      canvas,
-      Offset(
-        size.width * 0.16 + drift * size.width * 0.018,
-        size.height * 0.22,
-      ),
-      size.width * 0.2,
-      size.height * 0.07,
-      cloudPaint,
-    );
-    _paintCloud(
-      canvas,
-      Offset(
-        size.width * 0.77 - drift * size.width * 0.014,
-        size.height * 0.31,
-      ),
-      size.width * 0.17,
-      size.height * 0.06,
-      cloudPaint,
-    );
-
-    final sway = drift * size.width * 0.003;
-    final branchPaint = Paint()
-      ..color = const Color(0x228F6BFF)
-      ..style = PaintingStyle.stroke
-      ..strokeCap = StrokeCap.round
-      ..strokeWidth = math.max(1.5, size.width * 0.002);
-    final leftBranch = Path()
-      ..moveTo(size.width * 0.035, size.height * 0.61)
-      ..quadraticBezierTo(
-        size.width * 0.075 + sway,
-        size.height * 0.53,
-        size.width * 0.14 + sway,
-        size.height * 0.43,
-      );
-    final rightBranch = Path()
-      ..moveTo(size.width * 0.965, size.height * 0.62)
-      ..quadraticBezierTo(
-        size.width * 0.925 + sway,
-        size.height * 0.53,
-        size.width * 0.86 + sway,
-        size.height * 0.43,
-      );
-    canvas
-      ..drawPath(leftBranch, branchPaint)
-      ..drawPath(rightBranch, branchPaint);
-  }
-
-  void _paintCloud(
-    Canvas canvas,
-    Offset center,
-    double width,
-    double height,
-    Paint paint,
-  ) {
-    canvas
-      ..drawOval(
-        Rect.fromCenter(center: center, width: width, height: height),
-        paint,
-      )
-      ..drawOval(
-        Rect.fromCenter(
-          center: center.translate(-width * 0.18, -height * 0.2),
-          width: width * 0.48,
-          height: height * 0.95,
+  Widget build(BuildContext context) {
+    const segmentCount = 16;
+    final fill = progress.clamp(0.0, 1.0) * segmentCount;
+    return Semantics(
+      key: const ValueKey('loading-progress-semantics'),
+      label: 'Loading progress',
+      value: '${(progress.clamp(0.0, 1.0) * 100).round()}%',
+      child: ExcludeSemantics(
+        child: Container(
+          key: const ValueKey('pixel-loading-meter'),
+          width: width,
+          height: height,
+          padding: const EdgeInsets.all(3),
+          decoration: BoxDecoration(
+            color: const Color(0xFF170E20),
+            border: Border.all(color: const Color(0xFFB98845), width: 2),
+          ),
+          child: Row(
+            children: [
+              for (var index = 0; index < segmentCount; index++)
+                Expanded(
+                  child: Padding(
+                    padding: EdgeInsets.only(
+                      right: index == segmentCount - 1 ? 0 : 2,
+                    ),
+                    child: LayoutBuilder(
+                      builder: (context, constraints) => Stack(
+                        fit: StackFit.expand,
+                        children: [
+                          const ColoredBox(color: Color(0xFF302038)),
+                          Positioned(
+                            left: 0,
+                            top: 0,
+                            bottom: 0,
+                            width:
+                                constraints.maxWidth *
+                                (fill - index).clamp(0.0, 1.0),
+                            child: ColoredBox(
+                              key: ValueKey(
+                                'pixel-loading-segment-$index-fill',
+                              ),
+                              color: GameLoadingScreen._gold,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                ),
+            ],
+          ),
         ),
-        paint,
-      )
-      ..drawOval(
-        Rect.fromCenter(
-          center: center.translate(width * 0.17, -height * 0.16),
-          width: width * 0.42,
-          height: height * 0.85,
-        ),
-        paint,
-      );
-  }
-
-  @override
-  bool shouldRepaint(covariant _LoadingScenePainter oldDelegate) => false;
-}
-
-class _LoadingFireflyPainter extends CustomPainter {
-  _LoadingFireflyPainter(this.animation) : super(repaint: animation);
-
-  final Animation<double> animation;
-
-  @override
-  void paint(Canvas canvas, Size size) {
-    final phase = animation.value * math.pi * 2;
-    final center = Offset(
-      size.width * 0.72 + math.sin(phase) * size.width * 0.004,
-      size.height * 0.62 + math.cos(phase) * size.height * 0.006,
+      ),
     );
-    final pulse = (math.sin(phase) + 1) / 2;
-    final radius = size.shortestSide * (0.012 + pulse * 0.009);
-    final glow = Paint()
-      ..shader = RadialGradient(
-        colors: [
-          GameLoadingScreen._gold.withValues(alpha: 0.48 + pulse * 0.2),
-          GameLoadingScreen._gold.withValues(alpha: 0),
-        ],
-      ).createShader(Rect.fromCircle(center: center, radius: radius));
-    canvas
-      ..drawCircle(center, radius, glow)
-      ..drawCircle(
-        center,
-        math.max(2, size.shortestSide * 0.003),
-        Paint()..color = GameLoadingScreen._gold,
-      );
   }
-
-  @override
-  bool shouldRepaint(covariant _LoadingFireflyPainter oldDelegate) => false;
 }
 
 class _LoadingError extends StatelessWidget {
@@ -347,75 +267,6 @@ class _LoadingError extends StatelessWidget {
           ],
         ],
       ),
-    );
-  }
-}
-
-class _PixelLoadingBar extends StatefulWidget {
-  const _PixelLoadingBar();
-
-  @override
-  State<_PixelLoadingBar> createState() => _PixelLoadingBarState();
-}
-
-class _PixelLoadingBarState extends State<_PixelLoadingBar>
-    with SingleTickerProviderStateMixin {
-  static const _segmentCount = 12;
-  static const _activeCount = 3;
-
-  late final AnimationController _controller = AnimationController(
-    vsync: this,
-    duration: const Duration(milliseconds: 1400),
-  )..repeat();
-
-  @override
-  void dispose() {
-    _controller.dispose();
-    super.dispose();
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    return AnimatedBuilder(
-      animation: _controller,
-      builder: (context, child) {
-        final start =
-            ((_controller.value * (_segmentCount + _activeCount)).floor() -
-                    _activeCount)
-                .clamp(0, _segmentCount - _activeCount);
-        return Container(
-          key: const ValueKey('pixel-loading-meter'),
-          height: 24,
-          padding: const EdgeInsets.all(4),
-          decoration: BoxDecoration(
-            color: const Color(0xFF120927),
-            border: Border.all(color: GameLoadingScreen._violet, width: 2),
-          ),
-          child: Row(
-            children: [
-              for (var index = 0; index < _segmentCount; index++)
-                Expanded(
-                  child: AnimatedContainer(
-                    duration: const Duration(milliseconds: 90),
-                    margin: EdgeInsets.only(
-                      right: index == _segmentCount - 1 ? 0 : 4,
-                    ),
-                    decoration: BoxDecoration(
-                      color: index >= start && index < start + _activeCount
-                          ? GameLoadingScreen._gold
-                          : const Color(0xFF39275F),
-                      border: Border.all(
-                        color: index >= start && index < start + _activeCount
-                            ? const Color(0xFFFFE58A)
-                            : const Color(0xFF5A4488),
-                      ),
-                    ),
-                  ),
-                ),
-            ],
-          ),
-        );
-      },
     );
   }
 }

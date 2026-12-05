@@ -9,6 +9,7 @@ import '../create_player_screen.dart';
 import '../room_game.dart';
 import '../services/game_progress_service.dart';
 import '../services/offline_progress_sync_service.dart';
+import '../ui/animated_codenect_background.dart';
 
 /// The lobby is designed on a 1280x720 stage (same as the SVG) and scaled to
 /// fit the window, so nothing is ever cropped. Invisible "hot spots" sit on top
@@ -314,12 +315,7 @@ class _LobbyScreenState extends State<LobbyScreen> {
             height: 720,
             child: Stack(
               children: [
-                Image.asset(
-                  'assets/images/login_bg.jpg',
-                  width: 1280,
-                  height: 720,
-                  fit: BoxFit.fill,
-                ),
+                const Positioned.fill(child: AnimatedCodenectBackground()),
                 SvgPicture.asset(
                   'assets/images/codenect-main-lobby.svg',
                   width: 1280,
@@ -341,8 +337,7 @@ class _LobbyScreenState extends State<LobbyScreen> {
                           top: -7.1123 - 108.569,
                           width: 1280,
                           height: 771.207,
-                          child: Image.asset(
-                            'assets/images/login_bg.jpg',
+                          child: const AnimatedCodenectBackground(
                             fit: BoxFit.fill,
                           ),
                         ),
@@ -474,8 +469,8 @@ class _LobbyScreenState extends State<LobbyScreen> {
                       widget.onLinkAccount == null
                           ? 'Signed in as ${p.name}.'
                           : 'Offline progress is saved on this device.',
-                        signOut: widget.onLinkAccount == null,
-                        linkAccount: widget.onLinkAccount,
+                      signOut: widget.onLinkAccount == null,
+                      linkAccount: widget.onLinkAccount,
                       )),
 
                 // ---------- left menu ----------

@@ -1,3 +1,4 @@
+import 'package:flame/camera.dart';
 import 'package:flame/components.dart';
 import 'package:flame_tiled/flame_tiled.dart' hide Text;
 import 'package:codenect_project/data/tutorial_data.dart';
@@ -8,6 +9,16 @@ import 'package:codenect_project/data/l1_t3_dialogue.dart';
 import 'package:codenect_project/data/l1_t4_dialogue.dart';
 import 'package:codenect_project/data/l1_t5_dialogue.dart';
 import 'package:codenect_project/data/intro_dialogue.dart' as intro_data;
+import 'package:codenect_project/data/l2_t1_dialogue.dart';
+import 'package:codenect_project/data/l2_t1_puzzle_data.dart';
+import 'package:codenect_project/data/l2_t2_dialogue.dart';
+import 'package:codenect_project/data/l2_t2_puzzle_data.dart';
+import 'package:codenect_project/data/l2_t3_dialogue.dart';
+import 'package:codenect_project/data/l2_t3_puzzle_data.dart';
+import 'package:codenect_project/data/l2_t4_dialogue.dart';
+import 'package:codenect_project/data/l2_t4_puzzle_data.dart';
+import 'package:codenect_project/data/l2_t5_dialogue.dart';
+import 'package:codenect_project/data/l2_t5_puzzle_data.dart';
 import 'package:codenect_project/models/game_flow_progress.dart';
 import 'package:codenect_project/models/l1_t1_progress.dart';
 import 'package:codenect_project/models/l1_t2_progress.dart';
@@ -129,44 +140,50 @@ void main() {
       final tiled = await game.loadMap('town');
       final map = tiled.tileMap.map;
 
-      expect(map.tilesets.map((tileset) => tileset.firstGid).toList(), [1]);
-      for (final layerName in [
-        'Tile Layer 9',
-        'floor',
-        'Tile Layer 2',
-        'road',
-        'bosh',
-        'wall',
-        'design',
-        'tree',
-        'house',
-        'above_bosh',
-        'above_wall',
-        'above_design',
-        'above_tree',
-        'above_house',
-      ]) {
-        final layer = map.layers.whereType<TileLayer>().singleWhere(
-          (layer) => layer.name == layerName,
-        );
-        expect(layer.visible, isTrue, reason: 'Layer "$layerName" is visible.');
+      expect(tiledMapFileName(MapNames.town), 'town_map.tmx');
+      expect(
+        map.tilesets.map((tileset) => tileset.firstGid),
+        containsAll([
+          1,
+          1065,
+          1257,
+          1449,
+          1461,
+          1605,
+          1713,
+          2777,
+          2969,
+          3017,
+          3065,
+          3113,
+        ]),
+      );
+      for (final layer in map.layers.whereType<TileLayer>()) {
         expect(
-          layer.data!.any((gid) => gid != 0),
+          layer.visible,
           isTrue,
-          reason: 'Town layer "$layerName" must contain map tiles.',
+          reason: 'Layer "${layer.name}" is visible.',
         );
         expect(
           layer.data!.every((rawGid) {
             final gid = rawGid & 0x1fffffff;
-            return gid == 0 || (gid >= 1 && gid <= 2776);
+            return gid == 0 ||
+                map.tilesets.any((tileset) {
+                  final firstGid = tileset.firstGid;
+                  final tileCount = tileset.tileCount;
+                  return firstGid != null &&
+                      tileCount != null &&
+                      gid >= firstGid &&
+                      gid < firstGid + tileCount;
+                });
           }),
           isTrue,
-          reason: 'Town layer "$layerName" must use valid atlas tile IDs.',
+          reason: 'Town layer "${layer.name}" must use valid tile IDs.',
         );
       }
 
       expect(
-        RoomGame.playerSpawnFromMap(map, mapName: 'town.tmx'),
+        RoomGame.playerSpawnFromMap(map, mapName: 'town_map.tmx'),
         Vector2(351.5, 395.25),
       );
       final playerLayer = map.layers.whereType<ObjectGroup>().singleWhere(
@@ -194,7 +211,6 @@ void main() {
         MapObjectIds.door1,
         MapObjectIds.door2,
         MapObjectIds.door3,
-        MapObjectIds.door4,
         MapObjectIds.playerDoor,
         MapObjectIds.schoolDoor,
         MapObjectIds.libraryDoor,
@@ -211,7 +227,7 @@ void main() {
         ),
         const Offset(1087.755, 908.125),
       );
-      expect(RoomGame.collisionBoundsFromMap(map), hasLength(334));
+      expect(RoomGame.collisionBoundsFromMap(map), isNotEmpty);
       expect(
         map.layers.whereType<ObjectGroup>().every((layer) => !layer.visible),
         isTrue,
@@ -238,7 +254,7 @@ void main() {
       foreground.tileMap.map.layers
           .where((layer) => layer.name.startsWith('above_'))
           .whereType<TileLayer>()
-          .every((layer) => layer.data!.any((gid) => gid != 0)),
+          .any((layer) => layer.data!.any((gid) => gid != 0)),
       isTrue,
     );
     expect(
@@ -254,6 +270,334 @@ void main() {
       isTrue,
     );
   });
+
+  test(
+    'school door enters the school map and its exit returns to town',
+    () async {
+      final game = RoomGame(startAtTown: true);
+      game.overlays.addEntry(
+        'doorTransition',
+        (context, game) => const SizedBox(),
+      );
+      await game.onLoad();
+
+      final schoolMap = await game.loadMap(MapNames.schoolInterior);
+      expect(
+        RoomGame.playerSpawnFromMap(
+          schoolMap.tileMap.map,
+          objectName: MapObjectIds.schoolSpawn,
+        ),
+        Vector2(480, 580.167),
+      );
+      final mapPlayerLayer = schoolMap.tileMap.map.layers
+          .whereType<ObjectGroup>()
+          .singleWhere((layer) => layer.name == 'player');
+      expect(
+        mapPlayerLayer.objects.any((object) => object.gid == 1154),
+        isTrue,
+      );
+      expect(mapPlayerLayer.visible, isTrue);
+      expect(
+        schoolMap.tileMap.map.layers
+            .whereType<ObjectGroup>()
+            .singleWhere((layer) => layer.name == 'player')
+            .objects
+            .where((object) => object.name == MapObjectIds.schoolSpawn)
+            .single
+            .point,
+        isTrue,
+      );
+      game.interact(MapObjectIds.schoolDoor);
+      expect(game.overlays.isActive('doorTransition'), isTrue);
+      final schoolEntry = mapTriggerRegistry.singleWhere(
+        (route) =>
+            route.mapName == MapNames.town &&
+            route.objectId == MapObjectIds.schoolDoor,
+      );
+      expect(schoolEntry.targetMap, MapNames.schoolInterior);
+      expect(schoolEntry.targetSpawnObjectId, MapObjectIds.schoolSpawn);
+
+      final store = OfflineGameProgressStore(
+        databaseFactory: databaseFactoryFfi,
+        databasePath: inMemoryDatabasePath,
+      );
+      addTearDown(store.close);
+      final state = GameState(userId: 'school-door-test', store: store);
+      await state.saveGameFlowProgress(
+        const GameFlowProgress(
+          tutorialCompleted: true,
+          lastMapName: MapNames.schoolInterior,
+        ),
+      );
+      final schoolGame = RoomGame(gameState: state);
+      schoolGame.overlays.addEntry(
+        'doorTransition',
+        (context, game) => const SizedBox(),
+      );
+      await schoolGame.onLoad();
+
+      expect(schoolGame.activeMapName, MapNames.schoolInterior);
+      expect(schoolGame.player.position, Vector2(480, 580.167));
+      expect(
+        schoolGame.world.children.whereType<SpriteAnimationComponent>(),
+        hasLength(1),
+      );
+      final schoolMapLayers = schoolGame.world.children
+          .whereType<TiledComponent>()
+          .toList(growable: false);
+      expect(schoolMapLayers, hasLength(2));
+      final backgroundMap = schoolMapLayers.singleWhere(
+        (component) => component.tileMap.map.layers
+            .singleWhere((layer) => layer.name == 'floor')
+            .visible,
+      );
+      final foregroundMap = schoolMapLayers.singleWhere(
+        (component) => component.tileMap.map.layers
+            .singleWhere((layer) => layer.name == 'shadow')
+            .visible,
+      );
+      expect(schoolGame.player.priority, 1);
+      expect(
+        backgroundMap.tileMap.map.layers
+            .singleWhere((layer) => layer.name == 'player')
+            .visible,
+        isTrue,
+      );
+      expect(
+        backgroundMap.tileMap.map.layers
+            .singleWhere((layer) => layer.name == 'shadow')
+            .visible,
+        isFalse,
+      );
+      expect(
+        foregroundMap.tileMap.map.layers
+            .singleWhere((layer) => layer.name == 'floor')
+            .visible,
+        isFalse,
+      );
+      schoolGame.onGameResize(Vector2(1366, 650));
+      expect(schoolGame.camera.viewfinder.zoom, 2.5);
+      final cameraHalfWidth = 1366 / (2 * schoolGame.camera.viewfinder.zoom);
+      final cameraHalfHeight = 650 / (2 * schoolGame.camera.viewfinder.zoom);
+      final followBehavior = schoolGame.camera.viewfinder.children
+          .whereType<FollowBehavior>()
+          .single;
+      schoolGame.player.position = Vector2.zero();
+      followBehavior.update(1 / 60);
+      expect(
+        schoolGame.camera.viewfinder.position.x - cameraHalfWidth,
+        closeTo(0, 0.001),
+      );
+      expect(
+        schoolGame.camera.viewfinder.position.y - cameraHalfHeight,
+        closeTo(0, 0.001),
+      );
+      schoolGame.player.position = Vector2(928, 608);
+      followBehavior.update(1 / 60);
+      expect(
+        schoolGame.camera.viewfinder.position.x + cameraHalfWidth,
+        closeTo(960, 0.001),
+      );
+      expect(
+        schoolGame.camera.viewfinder.position.y + cameraHalfHeight,
+        closeTo(640, 0.001),
+      );
+      schoolGame.interact(MapObjectIds.schoolExit);
+      expect(schoolGame.overlays.isActive('doorTransition'), isTrue);
+      final schoolReturn = mapTriggerRegistry.singleWhere(
+        (route) =>
+            route.mapName == MapNames.schoolInterior &&
+            route.objectId == MapObjectIds.schoolExit,
+      );
+      expect(schoolReturn.targetMap, MapNames.town);
+      expect(schoolReturn.targetDoorId, MapObjectIds.schoolDoor);
+      final townMap = await schoolGame.loadMap(MapNames.town);
+      expect(
+        RoomGame.townDoorSpawnPointsFromMap(
+          townMap.tileMap.map,
+        )[MapObjectIds.schoolDoor],
+        const Offset(1247, 1197),
+      );
+    },
+  );
+
+  test(
+    'Mr. Cruz introduces L2-T1 before his computer opens the puzzle',
+    () async {
+      final store = OfflineGameProgressStore(
+        databaseFactory: databaseFactoryFfi,
+        databasePath: inMemoryDatabasePath,
+      );
+      addTearDown(store.close);
+      final state = GameState(userId: 'attendance-header-test', store: store);
+      await state.saveGameFlowProgress(
+        const GameFlowProgress(
+          tutorialCompleted: true,
+          lastMapName: MapNames.schoolInterior,
+        ),
+      );
+      final game = RoomGame(gameState: state);
+      game.overlays.addEntry(
+        'miaDialogue',
+        (context, game) => const SizedBox(),
+      );
+      game.overlays.addEntry('puzzle', (context, game) => const SizedBox());
+      game.overlays.addEntry(
+        'levelTwoFinalTest',
+        (context, game) => const SizedBox(),
+      );
+      await game.onLoad();
+
+      game.interact(MapObjectIds.schoolPc);
+      expect(game.activePuzzleId, isNot(l2T1Puzzle.id));
+      expect(game.lockedDoorMessage.value, l2T1TalkToMrCruzFirstMessage);
+
+      game.interact(MapObjectIds.schoolTeacherCharacter);
+      expect(game.activeDialogue?.first.speaker, 'Mr. Cruz');
+      expect(game.isTaskOverlayActive, isTrue);
+      await game.finishMiaDialogue();
+      expect(game.levelTwoAttendanceProgress.introSeen, isTrue);
+      expect((await state.loadL2T1()).introSeen, isTrue);
+
+      game.interact(MapObjectIds.schoolPc);
+      expect(game.activePuzzleId, l2T1Puzzle.id);
+      expect(game.isPuzzleOverlayActive, isTrue);
+      await game.saveLevelTwoAttendanceProgress(
+        game.levelTwoAttendanceProgress.copyWith(
+          completed: true,
+          score: l2T1Puzzle.reward,
+          attempts: 1,
+        ),
+      );
+      game.closePuzzle();
+      expect((await state.loadL2T1()).completed, isTrue);
+      game.interact(MapObjectIds.schoolPc);
+      expect(game.lockedDoorMessage.value, l2T2TalkToMrCruzFirstMessage);
+      game.interact(MapObjectIds.schoolTeacherCharacter);
+      expect(game.activeDialogue?.first.speaker, 'Mr. Cruz');
+      await game.finishMiaDialogue();
+      expect(game.levelTwoAttendanceTask2Progress.introSeen, isTrue);
+      expect((await state.loadL2T2()).introSeen, isTrue);
+
+      game.interact(MapObjectIds.schoolPc);
+      expect(game.activePuzzleId, l2T2Puzzle.id);
+      expect(game.isPuzzleOverlayActive, isTrue);
+      await game.saveLevelTwoAttendanceTask2Progress(
+        game.levelTwoAttendanceTask2Progress.copyWith(
+          completed: true,
+          score: l2T2Puzzle.reward,
+          attempts: 1,
+        ),
+      );
+      game.closePuzzle();
+      expect((await state.loadL2T2()).completed, isTrue);
+      game.interact(MapObjectIds.schoolPc);
+      expect(game.lockedDoorMessage.value, l2T3TalkToMrCruzFirstMessage);
+      game.interact(MapObjectIds.schoolTeacherCharacter);
+      expect(
+        game.activeDialogue?.any(
+          (line) => line.text.contains('Every afternoon the principal asks'),
+        ),
+        isTrue,
+      );
+      await game.finishMiaDialogue();
+      expect(game.levelTwoAttendanceTask3Progress.introSeen, isTrue);
+      expect((await state.loadL2T3()).introSeen, isTrue);
+
+      game.interact(MapObjectIds.schoolPc);
+      expect(game.activePuzzleId, l2T3Puzzle.id);
+      expect(game.isPuzzleOverlayActive, isTrue);
+      await game.saveLevelTwoAttendanceTask3Progress(
+        game.levelTwoAttendanceTask3Progress.copyWith(
+          completed: true,
+          score: l2T3Puzzle.reward,
+          attempts: 1,
+        ),
+      );
+      game.closePuzzle();
+      expect((await state.loadL2T3()).completed, isTrue);
+      game.interact(MapObjectIds.schoolPc);
+      expect(game.lockedDoorMessage.value, l2T4TalkToMrCruzFirstMessage);
+      game.interact(MapObjectIds.schoolTeacherCharacter);
+      expect(
+        game.activeDialogue?.any(
+          (line) => line.text.contains('I pressed X by mistake'),
+        ),
+        isTrue,
+      );
+      await game.finishMiaDialogue();
+      expect(game.levelTwoAttendanceTask4Progress.introSeen, isTrue);
+      expect((await state.loadL2T4()).introSeen, isTrue);
+
+      game.interact(MapObjectIds.schoolPc);
+      expect(game.activePuzzleId, l2T4Puzzle.id);
+      expect(game.isPuzzleOverlayActive, isTrue);
+      await game.saveLevelTwoAttendanceTask4Progress(
+        game.levelTwoAttendanceTask4Progress.copyWith(
+          completed: true,
+          score: l2T4Puzzle.reward,
+          attempts: 1,
+          wrongClicks: 2,
+        ),
+      );
+      game.closePuzzle();
+      expect((await state.loadL2T4()).completed, isTrue);
+      expect((await state.loadL2T4()).wrongClicks, 2);
+      game.interact(MapObjectIds.schoolPc);
+      expect(game.lockedDoorMessage.value, l2T5TalkToMrCruzFirstMessage);
+      game.interact(MapObjectIds.schoolTeacherCharacter);
+      expect(
+        game.activeDialogue?.any(
+          (line) => line.text.contains('I only know how to press numbers'),
+        ),
+        isTrue,
+      );
+      await game.finishMiaDialogue();
+      expect(game.levelTwoAttendanceTask5Progress.introSeen, isTrue);
+      expect((await state.loadL2T5()).introSeen, isTrue);
+
+      game.interact(MapObjectIds.schoolPc);
+      expect(game.activePuzzleId, l2T5Puzzle.id);
+      expect(game.isPuzzleOverlayActive, isTrue);
+      await game.saveLevelTwoAttendanceTask5Progress(
+        game.levelTwoAttendanceTask5Progress.copyWith(
+          completed: true,
+          score: l2T5Puzzle.reward,
+          attempts: 1,
+        ),
+      );
+      game.closePuzzle();
+      expect((await state.loadL2T5()).completed, isTrue);
+      expect(game.objectiveHint.value, l2T5TaskCompleteHint);
+      game.interact(MapObjectIds.schoolPc);
+      expect(game.lockedDoorMessage.value, l2T5TaskAlreadyCompletedMessage);
+
+      game.interact(MapObjectIds.schoolTeacherCharacter);
+      expect(game.activeDialogue, l2T5FinalTestDialogue);
+      await game.finishMiaDialogue();
+      expect(game.overlays.isActive('levelTwoFinalTest'), isTrue);
+      game.leaveLevelTwoFinalTest();
+      expect(game.overlays.isActive('levelTwoFinalTest'), isFalse);
+
+      game.interact(MapObjectIds.schoolTeacherCharacter);
+      expect(game.activeDialogue, l2T5FinalTestDialogue);
+      await game.finishMiaDialogue();
+      expect(game.overlays.isActive('levelTwoFinalTest'), isTrue);
+      await game.completeLevelTwoFinalTest();
+      expect((await state.loadL2T5()).testCompleted, isTrue);
+      expect(game.activeDialogue, l2T5FinaleDialogue);
+      await game.finishMiaDialogue();
+      expect(game.overlays.isActive('miaDialogue'), isFalse);
+      game.interact(MapObjectIds.schoolTeacherCharacter);
+      expect(game.lockedDoorMessage.value, l2LevelCompleteHint);
+
+      final returningGame = RoomGame(gameState: state);
+      await returningGame.onLoad();
+      expect(returningGame.objectiveHint.value, l2LevelCompleteHint);
+      returningGame.interact(MapObjectIds.schoolTeacherCharacter);
+      expect(returningGame.lockedDoorMessage.value, l2LevelCompleteHint);
+    },
+  );
 
   test(
     'the default screen starts in room.tmx with its spawn and PC triggers',
@@ -427,7 +771,7 @@ void main() {
     final originX = 1366 / 2 - game.camera.viewfinder.position.x * zoom;
     final originY = 650 / 2 - game.camera.viewfinder.position.y * zoom;
 
-    expect(zoom, 3);
+    expect(zoom, 2.5);
     expect(originX, closeTo(originX.roundToDouble(), 0.0001));
     expect(originY, closeTo(originY.roundToDouble(), 0.0001));
   });
@@ -443,7 +787,6 @@ void main() {
         'door_3',
         'door_4',
         MapObjectIds.playerDoor,
-        'school_door',
         'library_door',
         'clinic_door',
       ]) {

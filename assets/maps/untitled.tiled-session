@@ -1,8 +1,8 @@
 {
     "activeFile": "room_1_task_1.tmx",
     "expandedProjectPaths": [
-        "tilesets",
-        "."
+        ".",
+        "tilesets"
     ],
     "fileStates": {
         "": {
@@ -39,6 +39,7 @@
             "scaleInDock": 1
         },
         "C:/Users/gonza/Desktop/story/backup/tilesets/male_01-2.tsx": {
+            "dynamicWrapping": true,
             "scaleInDock": 1
         },
         "C:/Users/gonza/Desktop/story/backup/tilesets/metro_tiles.tsx": {
@@ -131,7 +132,41 @@
             "scaleInDock": 1
         },
         "[A]Dirt1-Dirt2_pipo.tsx": {
-            "dynamicWrapping": false
+            "dynamicWrapping": false,
+            "scaleInDock": 1,
+            "scaleInEditor": 1
+        },
+        "[A]Flower_pipo.tsx": {
+            "scaleInDock": 1,
+            "scaleInEditor": 1
+        },
+        "[A]Grass1-Dirt2_pipo.tsx": {
+            "scaleInDock": 1,
+            "scaleInEditor": 1
+        },
+        "[A]Grass1-Dirt3_pipo.tsx": {
+            "scaleInDock": 1,
+            "scaleInEditor": 1
+        },
+        "[A]Grass1-Grass2_pipo.tsx": {
+            "scaleInDock": 1,
+            "scaleInEditor": 1
+        },
+        "[A]Grass1-Grass4_pipo.tsx": {
+            "scaleInDock": 1,
+            "scaleInEditor": 1
+        },
+        "[A]Grass1_pipo.tsx": {
+            "scaleInDock": 1,
+            "scaleInEditor": 1
+        },
+        "[A]Grass2_pipo.tsx": {
+            "scaleInDock": 2,
+            "scaleInEditor": 1
+        },
+        "[A]Wall-Up2_pipo.tsx": {
+            "scaleInDock": 1,
+            "scaleInEditor": 1
         },
         "[A]Water2_pipo.tsx": {
             "scaleInDock": 1,
@@ -150,6 +185,14 @@
         "metro_tiles.tsx": {
             "scaleInDock": 1
         },
+        "player_home.tmx": {
+            "scale": 2.10484375,
+            "selectedLayer": 0,
+            "viewCenter": {
+                "x": 160.1068962957464,
+                "y": 160.1068962957464
+            }
+        },
         "room.tmx": {
             "expandedObjectLayers": [
                 4,
@@ -165,15 +208,15 @@
         },
         "room_1_task_1.tmx": {
             "expandedObjectLayers": [
-                3,
                 7,
-                6
+                6,
+                3
             ],
-            "scale": 1.5,
+            "scale": 2,
             "selectedLayer": 7,
             "viewCenter": {
-                "x": 159.33333333333331,
-                "y": 151.66666666666666
+                "x": 263,
+                "y": 158.75
             }
         },
         "room_1_task_1.tmx#Female 06-2": {
@@ -181,17 +224,20 @@
         },
         "school_interior.tmx": {
             "expandedObjectLayers": [
-                9,
-                10
+                10,
+                12,
+                8,
+                9
             ],
-            "scale": 1,
-            "selectedLayer": 10,
+            "scale": 3,
+            "selectedLayer": 4,
             "viewCenter": {
-                "x": 480,
-                "y": 319.5
+                "x": 431.66666666666663,
+                "y": 317.66666666666663
             }
         },
         "school_tileset.tsx": {
+            "dynamicWrapping": false,
             "scaleInDock": 1
         },
         "task_room_female.tsx": {
@@ -200,15 +246,22 @@
         "task_room_office.tsx": {
             "scaleInDock": 1
         },
+        "tilesets/Female 02-1.tsx": {
+            "scaleInDock": 1,
+            "scaleInEditor": 1
+        },
         "tilesets/Female 06-2.tsx": {
             "dynamicWrapping": false,
-            "scaleInDock": 1
+            "scaleInDock": 1,
+            "scaleInEditor": 1
         },
         "tilesets/base_chip.tsx": {
-            "scaleInDock": 1
+            "scaleInDock": 1.5
         },
         "tilesets/male_01-2.tsx": {
-            "scaleInDock": 1
+            "dynamicWrapping": false,
+            "scaleInDock": 1,
+            "scaleInEditor": 1
         },
         "tilesets/metro_tiles.tsx": {
             "dynamicWrapping": false,
@@ -252,11 +305,16 @@
             }
         },
         "town_backup.tmx": {
-            "scale": 1.5,
-            "selectedLayer": 0,
+            "expandedObjectLayers": [
+                10,
+                12,
+                13
+            ],
+            "scale": 0.75,
+            "selectedLayer": 9,
             "viewCenter": {
-                "x": 506,
-                "y": 1056.3333333333333
+                "x": 644,
+                "y": 706.6666666666666
             }
         },
         "town_extras.tsx": {
@@ -264,6 +322,18 @@
         },
         "town_extras_tileset.tsx": {
             "scaleInDock": 1
+        },
+        "town_map.tmx": {
+            "expandedObjectLayers": [
+                10,
+                12
+            ],
+            "scale": 2,
+            "selectedLayer": 9,
+            "viewCenter": {
+                "x": 797.5,
+                "y": 1204.25
+            }
         },
         "town_tileset (1).tsx": {
             "dynamicWrapping": false,
@@ -278,7 +348,7 @@
         }
     },
     "last.externalTilesetPath": "C:/Users/gonza/Desktop/CODENECT PROJECT/codenect_project/assets/maps/tilesets",
-    "last.imagePath": "C:/Users/gonza/Desktop/CODENECT PROJECT/Pipoya RPG Tileset 32x32/Pipoya RPG Tileset 32x32/[A]_type3",
+    "last.imagePath": "C:/Users/gonza/Desktop/CODENECT PROJECT/PIPOYA FREE RPG Character Sprites 32x32/PIPOYA FREE RPG Character Sprites 32x32/Japanese school characters/school uniform 1",
     "openFiles": [
         "room.tmx",
         "town.tmx",
@@ -291,7 +361,21 @@
         "tilesets/task_room_female.tsx",
         "C:/Users/gonza/Desktop/story/backup/town_backup.tmx",
         "town_backup.tmx",
-        "[A]Water2_pipo.tsx"
+        "[A]Water2_pipo.tsx",
+        "tilesets/Female 06-2.tsx",
+        "tilesets/male_01-2.tsx",
+        "tilesets/Female 06-2.tsx",
+        "tilesets/Female 02-1.tsx",
+        "[A]Grass2_pipo.tsx",
+        "[A]Grass1_pipo.tsx",
+        "[A]Flower_pipo.tsx",
+        "[A]Dirt1-Dirt2_pipo.tsx",
+        "[A]Wall-Up2_pipo.tsx",
+        "[A]Grass1-Grass4_pipo.tsx",
+        "[A]Grass1-Grass4_pipo.tsx",
+        "[A]Grass1-Grass2_pipo.tsx",
+        "[A]Grass1-Dirt3_pipo.tsx",
+        "[A]Grass1-Dirt2_pipo.tsx"
     ],
     "project": "untitled.tiled-project",
     "recentFiles": [
@@ -300,13 +384,13 @@
         "[Base]BaseChip_pipo.tsx",
         "town_tileset (1).tsx",
         "OfficeComputer_Carpet_pipo_style.tsx",
-        "[A]Water2_pipo.tsx",
-        "town_backup.tmx",
-        "C:/Users/gonza/Desktop/story/backup/town_backup.tmx",
-        "tilesets/task_room_female.tsx",
-        "tilesets/task_room_office.tsx",
-        "school_interior.tmx",
-        "room_1_task_1.tmx"
+        "[A]Grass1-Dirt2_pipo.tsx",
+        "[A]Grass1-Dirt3_pipo.tsx",
+        "[A]Grass1-Grass2_pipo.tsx",
+        "[A]Grass1-Grass4_pipo.tsx",
+        "[A]Wall-Up2_pipo.tsx",
+        "[A]Dirt1-Dirt2_pipo.tsx",
+        "[A]Flower_pipo.tsx"
     ],
     "tileset.lastUsedFormat": "tsx"
 }

@@ -10,6 +10,7 @@ import 'login_page.dart';
 import 'room_game.dart';
 import 'screens/game_loading_screen.dart';
 import 'sign_up_page.dart';
+import 'ui/press_enter_screen.dart';
 
 const _roomGameOnly = bool.fromEnvironment('ROOM_GAME_ONLY');
 
@@ -31,19 +32,25 @@ class MyApp extends StatefulWidget {
 
 class _MyAppState extends State<MyApp> {
   late Future<void>? _startup = _roomGameOnly ? null : _initializeFirebase();
+  bool _hasEnteredTitleScreen = false;
+  bool _loadingAnimationComplete = false;
 
   Future<void> _initializeFirebase() async {
-    final minimumSplashDuration = Future<void>.delayed(
-      const Duration(milliseconds: 2500),
-    );
     await Firebase.initializeApp(
       options: DefaultFirebaseOptions.currentPlatform,
     );
-    await minimumSplashDuration;
   }
 
   void _retryStartup() {
-    setState(() => _startup = _initializeFirebase());
+    setState(() {
+      _loadingAnimationComplete = false;
+      _startup = _initializeFirebase();
+    });
+  }
+
+  void _onLoadingAnimationComplete() {
+    if (_loadingAnimationComplete || !mounted) return;
+    setState(() => _loadingAnimationComplete = true);
   }
 
   @override
@@ -66,13 +73,24 @@ class _MyAppState extends State<MyApp> {
           : FutureBuilder<void>(
               future: _startup,
               builder: (context, snapshot) {
-                if (snapshot.connectionState != ConnectionState.done) {
-                  return const GameLoadingScreen();
-                }
                 if (snapshot.hasError) {
                   return GameLoadingScreen(
+                    key: ValueKey(_startup),
                     error: snapshot.error,
                     onRetry: _retryStartup,
+                  );
+                }
+                if (snapshot.connectionState != ConnectionState.done ||
+                    !_loadingAnimationComplete) {
+                  return GameLoadingScreen(
+                    key: ValueKey(_startup),
+                    onComplete: _onLoadingAnimationComplete,
+                  );
+                }
+                if (!_hasEnteredTitleScreen) {
+                  return PressEnterScreen(
+                    onEnter: () =>
+                        setState(() => _hasEnteredTitleScreen = true),
                   );
                 }
                 return const AuthGate();

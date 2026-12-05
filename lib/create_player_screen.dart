@@ -5,6 +5,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:google_fonts/google_fonts.dart';
 
+import 'ui/animated_codenect_background.dart';
+
 /* ======================================================================
    CONFIG â€“ match these to your sprite sheets
    ====================================================================== */
@@ -302,42 +304,41 @@ class _CreatePlayerScreenState extends State<CreatePlayerScreen> {
           child: SizedBox(
             width: 1280,
             height: 720,
-            child: DecoratedBox(
-              decoration: const BoxDecoration(
-                gradient: RadialGradient(
-                  center: Alignment(0, -0.2),
-                  radius: 0.75,
-                  colors: [
-                    Color(0xFF4B2A9C),
-                    Color(0xFF1F1052),
-                    Color(0xFF0D0620),
-                  ],
-                  stops: [0, 0.55, 1],
-                ),
-              ),
-              child: Stack(
-                fit: StackFit.expand,
-                children: [
-                  const CustomPaint(painter: _GridPainter()),
-                  if (_sheetLoadError case final error?)
-                    Center(
-                      child: Padding(
-                        padding: const EdgeInsets.all(32),
-                        child: Text(
-                          'Unable to load player sprites.\n$error',
-                          textAlign: TextAlign.center,
-                          style: inter(14, Colors.white),
-                        ),
-                      ),
-                    )
-                  else if (ready)
-                    _content()
-                  else
-                    const Center(
-                      child: CircularProgressIndicator(color: cGold),
+            child: Stack(
+              fit: StackFit.expand,
+              children: [
+                const AnimatedCodenectBackground(),
+                const DecoratedBox(
+                  decoration: BoxDecoration(
+                    gradient: RadialGradient(
+                      center: Alignment(0, -0.2),
+                      radius: 0.75,
+                      colors: [
+                        Color(0x554B2A9C),
+                        Color(0x661F1052),
+                        Color(0x990D0620),
+                      ],
+                      stops: [0, 0.55, 1],
                     ),
-                ],
-              ),
+                  ),
+                ),
+                const CustomPaint(painter: _GridPainter()),
+                if (_sheetLoadError case final error?)
+                  Center(
+                    child: Padding(
+                      padding: const EdgeInsets.all(32),
+                      child: Text(
+                        'Unable to load player sprites.\n$error',
+                        textAlign: TextAlign.center,
+                        style: inter(14, Colors.white),
+                      ),
+                    ),
+                  )
+                else if (ready)
+                  _content()
+                else
+                  const Center(child: CircularProgressIndicator(color: cGold)),
+              ],
             ),
           ),
         ),

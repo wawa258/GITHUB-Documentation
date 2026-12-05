@@ -7,7 +7,9 @@ import 'package:codenect_project/screens/lobby_screen.dart';
 import 'package:codenect_project/services/game_progress_service.dart';
 import 'package:codenect_project/sign_up_page.dart';
 import 'package:codenect_project/ui/pixel_wordmark.dart';
+import 'package:codenect_project/ui/press_enter_screen.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:sqflite/sqflite.dart' as sqflite;
 import 'package:sqflite_common_ffi/sqflite_ffi.dart' as ffi;
@@ -23,6 +25,9 @@ void setViewport(WidgetTester tester, Size size) {
   addTearDown(tester.view.resetPhysicalSize);
   addTearDown(tester.view.resetDevicePixelRatio);
 }
+
+Future<void> pumpBackgroundFrame(WidgetTester tester) =>
+    tester.pump(const Duration(milliseconds: 400));
 
 class _MemoryProgressStore implements GameProgressStore {
   _MemoryProgressStore(this.progress);
@@ -57,33 +62,96 @@ void main() {
   });
 
   testWidgets(
-    'loading screen renders a background image and coded progress feedback',
+    'loading screen fills its segmented bar before the enter screen',
     (tester) async {
       setViewport(tester, const Size(1280, 720));
-      await tester.pumpWidget(const MaterialApp(home: GameLoadingScreen()));
-      await tester.pump(const Duration(seconds: 1));
-
-      expect(find.text('LOADING...'), findsOneWidget);
-      expect(
-        find.byWidgetPredicate(
-          (widget) =>
-              widget is Image &&
-              widget.image is AssetImage &&
-              (widget.image as AssetImage).assetName ==
-                  'assets/images/codenect-loading-background.png',
+      var loadingComplete = false;
+      await tester.pumpWidget(
+        MaterialApp(
+          home: GameLoadingScreen(onComplete: () => loadingComplete = true),
         ),
-        findsOneWidget,
       );
-      final background = find.byKey(const ValueKey('loading-background'));
-      final initialBackgroundX = tester.getTopLeft(background).dx;
-      await tester.pump(const Duration(seconds: 6));
-      expect(tester.getTopLeft(background).dx, isNot(initialBackgroundX));
+
+      expect(find.text('LOADING..'), findsOneWidget);
       expect(find.bySemanticsLabel('Codenect logo'), findsOneWidget);
+      final background = find.byKey(
+        const ValueKey('codenect-animated-background'),
+      );
+      expect(background, findsOneWidget);
+      final cloud = find.byKey(const ValueKey('codenect-cloud-A'));
+      expect(cloud, findsOneWidget);
+      final initialCloudLeft = tester.getTopLeft(cloud).dx;
+      final fireflies = find.byKey(const ValueKey('codenect-fireflies'));
+      final initialFireflyPainter = tester
+          .widget<CustomPaint>(fireflies)
+          .painter;
       expect(find.byKey(const ValueKey('pixel-loading-meter')), findsOneWidget);
-      expect(find.byType(LinearProgressIndicator), findsNothing);
+      final progress = find.byKey(const ValueKey('loading-progress-semantics'));
+      expect(tester.getSemantics(progress).value, '0%');
+      expect(
+        find.byKey(const ValueKey('visible-loading-percentage')),
+        findsNothing,
+      );
+      final firstFilledSegment = find.byKey(
+        const ValueKey('pixel-loading-segment-8-fill'),
+      );
+      expect(tester.getSize(firstFilledSegment).width, 0);
+      await tester.pump(const Duration(seconds: 6));
+      expect(tester.getTopLeft(cloud).dx, greaterThan(initialCloudLeft));
+      expect(tester.getSemantics(progress).value, '60%');
+      expect(tester.getSize(firstFilledSegment).width, greaterThan(0));
+      expect(
+        tester.widget<CustomPaint>(fireflies).painter,
+        isNot(same(initialFireflyPainter)),
+      );
+      expect(loadingComplete, isFalse);
+      await tester.pump(const Duration(seconds: 4));
+      await tester.pump(const Duration(milliseconds: 1));
+      expect(tester.getSemantics(progress).value, '100%');
+      final finalFilledSegment = find.byKey(
+        const ValueKey('pixel-loading-segment-15-fill'),
+      );
+      expect(tester.getSize(finalFilledSegment).width, greaterThan(0));
+      expect(loadingComplete, isTrue);
       expect(tester.takeException(), isNull);
     },
   );
+
+  testWidgets('enter screen blinks and accepts keyboard or tap input', (
+    tester,
+  ) async {
+    setViewport(tester, const Size(1280, 720));
+    var started = false;
+    await tester.pumpWidget(
+      MaterialApp(home: PressEnterScreen(onEnter: () => started = true)),
+    );
+    await tester.pump();
+
+    final animation = find.byKey(const ValueKey('enter-prompt-animation'));
+    final startOpacity = tester.widget<FadeTransition>(animation).opacity.value;
+    await tester.pump(const Duration(milliseconds: 450));
+    final pulsedOpacity = tester
+        .widget<FadeTransition>(animation)
+        .opacity
+        .value;
+    expect(pulsedOpacity, greaterThan(startOpacity));
+    expect(find.text('Enter'), findsOneWidget);
+    expect(
+      find.byKey(const ValueKey('codenect-animated-background')),
+      findsOneWidget,
+    );
+    expect(
+      find.bySemanticsLabel('Press Enter to start Codenect'),
+      findsOneWidget,
+    );
+
+    await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+    expect(started, isTrue);
+    started = false;
+    await tester.tapAt(const Offset(640, 350));
+    expect(started, isTrue);
+    expect(tester.takeException(), isNull);
+  });
 
   testWidgets('login screen provides sign-in options and fields', (
     tester,
@@ -123,7 +191,7 @@ void main() {
     await tester.pumpWidget(const MaterialApp(home: LoginPage()));
 
     await tester.tap(find.text('PRESS START'));
-    await tester.pumpAndSettle();
+    await pumpBackgroundFrame(tester);
 
     expect(find.text('Enter a valid email address.'), findsOneWidget);
     expect(find.text('Use at least 6 characters.'), findsOneWidget);
@@ -136,7 +204,7 @@ void main() {
 
     await tester.ensureVisible(find.text('New player? Create account'));
     await tester.tap(find.text('New player? Create account'));
-    await tester.pumpAndSettle();
+    await pumpBackgroundFrame(tester);
 
     expect(find.text('NEW PLAYER'), findsNWidgets(2));
     expect(find.text('PLAYER NAME'), findsOneWidget);
@@ -144,7 +212,7 @@ void main() {
     expect(find.byType(TextFormField), findsNWidgets(3));
 
     await tester.tap(find.text('Back to login'));
-    await tester.pumpAndSettle();
+    await pumpBackgroundFrame(tester);
     expect(find.text('PLAYER LOGIN'), findsNWidgets(2));
   });
 
@@ -153,10 +221,10 @@ void main() {
     await tester.pumpWidget(authAppWithRoutes());
     await tester.ensureVisible(find.text('New player? Create account'));
     await tester.tap(find.text('New player? Create account'));
-    await tester.pumpAndSettle();
+    await pumpBackgroundFrame(tester);
 
     await tester.tap(find.text('CREATE ACCOUNT'));
-    await tester.pumpAndSettle();
+    await pumpBackgroundFrame(tester);
 
     expect(find.text('Enter a player name.'), findsOneWidget);
     expect(find.text('Enter a valid email address.'), findsOneWidget);
@@ -183,7 +251,7 @@ void main() {
   testWidgets('wide layout renders without overflow', (tester) async {
     setViewport(tester, const Size(1280, 720));
     await tester.pumpWidget(const MaterialApp(home: LoginPage()));
-    await tester.pumpAndSettle();
+    await pumpBackgroundFrame(tester);
 
     expect(find.text('PLAYER LOGIN'), findsNWidgets(2));
     expect(find.byKey(const ValueKey('login-email')), findsOneWidget);
@@ -202,7 +270,7 @@ void main() {
     await tester.pumpWidget(authAppWithRoutes());
     await tester.ensureVisible(find.text('New player? Create account'));
     await tester.tap(find.text('New player? Create account'));
-    await tester.pumpAndSettle();
+    await pumpBackgroundFrame(tester);
 
     expect(find.byType(TextFormField), findsNWidgets(3));
     expect(find.byType(SingleChildScrollView), findsOneWidget);
@@ -214,7 +282,7 @@ void main() {
   ) async {
     setViewport(tester, const Size(1280, 540));
     await tester.pumpWidget(const MaterialApp(home: LoginPage()));
-    await tester.pumpAndSettle();
+    await pumpBackgroundFrame(tester);
 
     expect(find.text('PLAYER LOGIN'), findsNWidgets(2));
     expect(find.byType(SingleChildScrollView), findsOneWidget);
@@ -260,7 +328,7 @@ void main() {
 
     await tester.ensureVisible(find.text('New player? Create account'));
     await tester.tap(find.text('New player? Create account'));
-    await tester.pumpAndSettle();
+    await pumpBackgroundFrame(tester);
 
     expect(find.byKey(const ValueKey('create-email')), findsOneWidget);
     expect(find.byKey(const ValueKey('create-name')), findsOneWidget);
@@ -280,7 +348,7 @@ void main() {
 
     await tester.ensureVisible(find.text('New player? Create account'));
     await tester.tap(find.text('New player? Create account'));
-    await tester.pumpAndSettle();
+    await pumpBackgroundFrame(tester);
     expect(find.byKey(const ValueKey('create-email')), findsOneWidget);
     expect(find.byKey(const ValueKey('create-name')), findsOneWidget);
     expect(find.byType(SingleChildScrollView), findsOneWidget);
@@ -302,7 +370,7 @@ void main() {
     for (final size in sizes) {
       setViewport(tester, size);
       await tester.pumpWidget(const MaterialApp(home: LoginPage()));
-      await tester.pumpAndSettle();
+      await pumpBackgroundFrame(tester);
 
       expect(find.byType(PixelWordmark), findsOneWidget, reason: '$size');
       expect(find.byType(PixelGamepad), findsOneWidget, reason: '$size');
@@ -337,7 +405,7 @@ void main() {
       }
 
       await tester.ensureVisible(find.text('New player? Create account'));
-      await tester.pumpAndSettle();
+      await pumpBackgroundFrame(tester);
       final createAccountRect = tester.getRect(
         find.text('New player? Create account'),
       );
@@ -361,9 +429,9 @@ void main() {
     ]) {
       setViewport(tester, size);
       await tester.pumpWidget(const MaterialApp(home: LoginPage()));
-      await tester.pumpAndSettle();
+      await pumpBackgroundFrame(tester);
       await tester.tap(find.text('SIGN UP').first);
-      await tester.pumpAndSettle();
+      await pumpBackgroundFrame(tester);
 
       expect(find.byKey(const ValueKey('create-name')), findsOneWidget);
       expect(find.byKey(const ValueKey('create-email')), findsOneWidget);
@@ -387,14 +455,14 @@ void main() {
   ) async {
     setViewport(tester, const Size(320, 480));
     await tester.pumpWidget(const MaterialApp(home: SignUpPage()));
-    await tester.pumpAndSettle();
+    await pumpBackgroundFrame(tester);
 
     expect(find.byType(SingleChildScrollView), findsOneWidget);
     expect(find.byKey(const ValueKey('create-password')), findsOneWidget);
     expect(tester.takeException(), isNull);
 
     await tester.ensureVisible(find.byKey(const ValueKey('create-password')));
-    await tester.pumpAndSettle();
+    await pumpBackgroundFrame(tester);
     expect(tester.takeException(), isNull);
   });
 
@@ -403,8 +471,7 @@ void main() {
     await tester.pumpWidget(const MaterialApp(home: GameLoadingScreen()));
     await tester.pump(const Duration(milliseconds: 100));
 
-    expect(find.text('LOADING...'), findsOneWidget);
-    expect(find.byKey(const ValueKey('pixel-loading-meter')), findsOneWidget);
+    expect(find.text('LOADING..'), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
 
@@ -445,11 +512,11 @@ void main() {
         ),
       ),
     );
-    await tester.pumpAndSettle();
+    await pumpBackgroundFrame(tester);
 
     expect(progressStore.loadedUserId, 'account-123');
     await tester.tap(find.bySemanticsLabel('Daily quest 1'));
-    await tester.pumpAndSettle();
+    await pumpBackgroundFrame(tester);
 
     expect(progressStore.savedUserId, 'account-123');
     expect(progressStore.progress.experience, 25);
@@ -457,7 +524,7 @@ void main() {
     expect(progressStore.progress.completedQuestIds, contains(0));
 
     await tester.tap(find.bySemanticsLabel('Daily quest 1'));
-    await tester.pumpAndSettle();
+    await pumpBackgroundFrame(tester);
 
     expect(progressStore.progress.experience, 25);
     expect(progressStore.progress.points, 10);

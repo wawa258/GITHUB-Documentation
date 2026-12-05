@@ -571,73 +571,89 @@ class _PuzzleScreenState<P extends PuzzleProgress<P>>
   );
 
   Widget _editor(bool compact) {
-    final textSize = compact ? 13.0 : 16.0;
-    return Container(
-      decoration: BoxDecoration(
-        color: L1PuzzleTheme.editor,
-        border: Border.all(color: L1PuzzleTheme.border, width: 2),
-      ),
-      child: Column(
-        children: [
-          Container(
-            height: compact ? 28 : 34,
-            color: L1PuzzleTheme.panelHeader,
-            padding: const EdgeInsets.symmetric(horizontal: 10),
-            child: Row(
-              children: [
-                Text(
-                  data.fileName,
-                  style: TextStyle(
-                    color: L1PuzzleTheme.text,
-                    fontFamily: 'monospace',
-                    fontSize: compact ? 9 : 11,
-                  ),
-                ),
-                const Spacer(),
-                Text(
-                  'C / PUZZLE EDITOR',
-                  style: TextStyle(
-                    color: L1PuzzleTheme.codeBlue,
-                    fontFamily: 'monospace',
-                    fontSize: compact ? 7 : 9,
-                  ),
-                ),
-              ],
-            ),
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final longestLine = <int>[
+          ...data.fixedLines.values.map((line) => line.length),
+          ...data.blanks.map(
+            (blank) => blank.before.length + 10 + blank.after.length,
           ),
-          Expanded(
-            child: Padding(
-              padding: EdgeInsets.fromLTRB(12, compact ? 14 : 22, 8, 8),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  Expanded(
-                    child: SingleChildScrollView(
-                      child: SingleChildScrollView(
-                        scrollDirection: Axis.horizontal,
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            for (
-                              var line = 1;
-                              line <= data.lineCount;
-                              line++
-                            ) ...[
-                              _codeLine(line, textSize),
-                              SizedBox(height: compact ? 10 : 16),
-                            ],
-                          ],
-                        ),
+        ].reduce((left, right) => left > right ? left : right);
+        final maximumTextSize = compact ? 13.0 : 16.0;
+        final textSize = math
+            .min(
+              maximumTextSize,
+              (constraints.maxWidth - 56) / (longestLine * 0.62),
+            )
+            .clamp(10.0, maximumTextSize);
+        return Container(
+          decoration: BoxDecoration(
+            color: L1PuzzleTheme.editor,
+            border: Border.all(color: L1PuzzleTheme.border, width: 2),
+          ),
+          child: Column(
+            children: [
+              Container(
+                height: compact ? 28 : 34,
+                color: L1PuzzleTheme.panelHeader,
+                padding: const EdgeInsets.symmetric(horizontal: 10),
+                child: Row(
+                  children: [
+                    Text(
+                      data.fileName,
+                      style: TextStyle(
+                        color: L1PuzzleTheme.text,
+                        fontFamily: 'monospace',
+                        fontSize: compact ? 9 : 11,
                       ),
                     ),
-                  ),
-                ],
+                    const Spacer(),
+                    Text(
+                      'C / PUZZLE EDITOR',
+                      style: TextStyle(
+                        color: L1PuzzleTheme.codeBlue,
+                        fontFamily: 'monospace',
+                        fontSize: compact ? 7 : 9,
+                      ),
+                    ),
+                  ],
+                ),
               ),
-            ),
+              Expanded(
+                child: Padding(
+                  padding: EdgeInsets.fromLTRB(12, compact ? 14 : 22, 8, 8),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      Expanded(
+                        child: SingleChildScrollView(
+                          child: SingleChildScrollView(
+                            scrollDirection: Axis.horizontal,
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                for (
+                                  var line = 1;
+                                  line <= data.lineCount;
+                                  line++
+                                ) ...[
+                                  _codeLine(line, textSize),
+                                  SizedBox(height: compact ? 10 : 16),
+                                ],
+                              ],
+                            ),
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+              if (_completed) _completionStrip(compact),
+            ],
           ),
-          if (_completed) _completionStrip(compact),
-        ],
-      ),
+        );
+      },
     );
   }
 
@@ -761,8 +777,10 @@ class _PuzzleScreenState<P extends PuzzleProgress<P>>
       },
       onAcceptWithDetails: (details) => _place(index, details.data),
       builder: (context, candidates, rejected) => GestureDetector(
+        behavior: HitTestBehavior.opaque,
         onTap: value == null ? null : () => _clear(index),
         child: Container(
+          key: ValueKey('answer-blank-$index'),
           constraints: const BoxConstraints(minWidth: 62),
           padding: const EdgeInsets.symmetric(horizontal: 2),
           decoration: BoxDecoration(
@@ -824,7 +842,18 @@ class _PuzzleScreenState<P extends PuzzleProgress<P>>
             child: Wrap(
               spacing: 8,
               runSpacing: 8,
-              children: [for (final chip in _pool) _answerChip(chip, compact)],
+              children: [
+                for (var index = 0; index < _pool.length; index++)
+                  _answerChip(
+                    _pool[index],
+                    compact,
+                    keySuffix:
+                        _pool.indexOf(_pool[index]) ==
+                            _pool.lastIndexOf(_pool[index])
+                        ? ''
+                        : '-$index',
+                  ),
+              ],
             ),
           ),
         },
@@ -1003,7 +1032,12 @@ class _PuzzleScreenState<P extends PuzzleProgress<P>>
 
   Widget _predictionChoices(bool compact) => LayoutBuilder(
     builder: (context, constraints) {
-      final cardWidth = (constraints.maxWidth - 8) / 2;
+      final singleColumn = data.choices.any(
+        (choice) => choice.output.length > 36,
+      );
+      final columnCount = singleColumn ? 1 : 2;
+      final cardWidth =
+          (constraints.maxWidth - 8 * (columnCount - 1)) / columnCount;
       return SingleChildScrollView(
         child: Wrap(
           spacing: 8,
@@ -1012,7 +1046,9 @@ class _PuzzleScreenState<P extends PuzzleProgress<P>>
             for (final choice in data.choices)
               SizedBox(
                 width: cardWidth,
-                height: compact ? 96 : 116,
+                height: singleColumn
+                    ? (compact ? 72 : 78)
+                    : (compact ? 96 : 116),
                 child: _predictionChoiceCard(choice, compact),
               ),
           ],
@@ -1070,10 +1106,10 @@ class _PuzzleScreenState<P extends PuzzleProgress<P>>
     );
   }
 
-  Widget _answerChip(String chip, bool compact) {
+  Widget _answerChip(String chip, bool compact, {String keySuffix = ''}) {
     final used = _answers.contains(chip);
     final chipWidget = InkWell(
-      key: ValueKey('answer-chip-$chip'),
+      key: ValueKey('answer-chip-$chip$keySuffix'),
       onTap: used ? null : () => _fillFirstEmpty(chip),
       child: Container(
         constraints: BoxConstraints(minHeight: compact ? 34 : 40),

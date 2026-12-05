@@ -4,6 +4,7 @@ class MapNames {
   static const tutorialRoom = 'room';
   static const town = 'town';
   static const miaRoom = 'room_1_task_1';
+  static const schoolInterior = 'school_interior';
   static const legacyMiaRoom = 'Room_1 for task 1';
 }
 
@@ -18,6 +19,13 @@ class MapObjectIds {
   static const miaPc = 'laptop_interact';
   static const miaNpc = 'mia_interact';
   static const miaExit = 'room_exit';
+  static const schoolSpawn = 'spawn_point';
+  static const schoolExit = 'exit_school';
+  static const schoolTeacher1 = 'school_npc_teacher_1';
+  static const schoolTeacher2 = 'school_npc_teacher_2';
+  static const schoolPrincipal = 'school_npc_principal';
+  static const schoolPc = 'Mr. Cruz PC';
+  static const schoolTeacherCharacter = 'Mr. Cruz';
   static const door1 = 'door_1';
   static const door2 = 'door_2';
   static const door3 = 'door_3';
@@ -33,6 +41,8 @@ enum MapTriggerAction {
   tutorialExit,
   miaPc,
   miaNpc,
+  schoolPc,
+  schoolNpc,
   townDoor,
   lockedDoor,
   miaExit,
@@ -86,6 +96,15 @@ const mapObjectMaps = <String, MapObjectMapDefinition>{
       MapObjectIds.miaExit,
     },
   ),
+  MapNames.schoolInterior: MapObjectMapDefinition(
+    spawnObjectId: MapObjectIds.schoolSpawn,
+    objectIds: <String>{
+      MapObjectIds.schoolSpawn,
+      MapObjectIds.schoolExit,
+      MapObjectIds.schoolPc,
+      MapObjectIds.schoolTeacherCharacter,
+    },
+  ),
   MapNames.town: MapObjectMapDefinition(
     spawnObjectId: MapObjectIds.townSpawn,
     objectIds: <String>{
@@ -93,7 +112,6 @@ const mapObjectMaps = <String, MapObjectMapDefinition>{
       MapObjectIds.door1,
       MapObjectIds.door2,
       MapObjectIds.door3,
-      MapObjectIds.door4,
       MapObjectIds.playerDoor,
       MapObjectIds.schoolDoor,
       MapObjectIds.libraryDoor,
@@ -134,12 +152,6 @@ const mapTriggerRegistry = <MapTriggerDefinition>[
   ),
   MapTriggerDefinition(
     mapName: MapNames.town,
-    objectId: MapObjectIds.door4,
-    action: MapTriggerAction.lockedDoor,
-    lockedMessage: 'This door is locked for now.',
-  ),
-  MapTriggerDefinition(
-    mapName: MapNames.town,
     objectId: MapObjectIds.playerDoor,
     action: MapTriggerAction.lockedDoor,
     lockedMessage: 'This door is locked for now.',
@@ -147,8 +159,9 @@ const mapTriggerRegistry = <MapTriggerDefinition>[
   MapTriggerDefinition(
     mapName: MapNames.town,
     objectId: MapObjectIds.schoolDoor,
-    action: MapTriggerAction.lockedDoor,
-    lockedMessage: 'This door is locked for now.',
+    action: MapTriggerAction.townDoor,
+    targetMap: MapNames.schoolInterior,
+    targetSpawnObjectId: MapObjectIds.schoolSpawn,
   ),
   MapTriggerDefinition(
     mapName: MapNames.town,
@@ -179,7 +192,27 @@ const mapTriggerRegistry = <MapTriggerDefinition>[
     targetMap: MapNames.town,
     targetDoorId: MapObjectIds.door1,
   ),
+  MapTriggerDefinition(
+    mapName: MapNames.schoolInterior,
+    objectId: MapObjectIds.schoolExit,
+    action: MapTriggerAction.townDoor,
+    targetMap: MapNames.town,
+    targetDoorId: MapObjectIds.schoolDoor,
+  ),
+  MapTriggerDefinition(
+    mapName: MapNames.schoolInterior,
+    objectId: MapObjectIds.schoolPc,
+    action: MapTriggerAction.schoolPc,
+  ),
+  MapTriggerDefinition(
+    mapName: MapNames.schoolInterior,
+    objectId: MapObjectIds.schoolTeacherCharacter,
+    action: MapTriggerAction.schoolNpc,
+  ),
 ];
 
-String tiledMapFileName(String mapName) =>
-    mapName.endsWith('.tmx') ? mapName : '$mapName.tmx';
+String tiledMapFileName(String mapName) => mapName == MapNames.town
+    ? 'town_map.tmx'
+    : mapName.endsWith('.tmx')
+    ? mapName
+    : '$mapName.tmx';
