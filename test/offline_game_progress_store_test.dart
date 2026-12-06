@@ -13,6 +13,12 @@ import 'package:codenect_project/models/l2_t2_progress.dart';
 import 'package:codenect_project/models/l2_t3_progress.dart';
 import 'package:codenect_project/models/l2_t4_progress.dart';
 import 'package:codenect_project/models/l2_t5_progress.dart';
+import 'package:codenect_project/models/l3_t1_progress.dart';
+import 'package:codenect_project/models/l3_t2_progress.dart';
+import 'package:codenect_project/models/l3_t3_progress.dart';
+import 'package:codenect_project/models/l3_t4_progress.dart';
+import 'package:codenect_project/models/l3_t5_progress.dart';
+import 'package:codenect_project/models/l3_t6_progress.dart';
 import 'package:flutter/foundation.dart'
     show TargetPlatform, debugDefaultTargetPlatformOverride;
 import 'package:flutter_test/flutter_test.dart';
@@ -748,6 +754,497 @@ void main() {
     expect(restored.tutorialSkipped, isTrue);
     expect(restored.lastMapName, 'town');
   });
+
+  test(
+    'upgrading a v15 clinic database preserves L3-T1 and adds L3-T2 and L3-T3',
+    () async {
+      final directory = await Directory.systemTemp.createTemp(
+        'codenect-v15-level-three-',
+      );
+      addTearDown(() => directory.delete(recursive: true));
+      final databasePath = p.join(directory.path, 'progress.db');
+      final oldDatabase = await databaseFactoryFfi.openDatabase(
+        databasePath,
+        options: sqflite.OpenDatabaseOptions(
+          version: 15,
+          onCreate: (database, version) async {
+            await database.execute('''
+            CREATE TABLE level_three_task_progress (
+              user_id TEXT PRIMARY KEY NOT NULL,
+              completed INTEGER NOT NULL,
+              intro_seen INTEGER NOT NULL,
+              score INTEGER NOT NULL,
+              attempts INTEGER NOT NULL,
+              wrong_clicks INTEGER NOT NULL DEFAULT 0,
+              updated_at TEXT NOT NULL
+            )
+          ''');
+            await database.insert('level_three_task_progress', {
+              'user_id': 'returning-clinic',
+              'completed': 1,
+              'intro_seen': 1,
+              'score': 950,
+              'attempts': 2,
+              'wrong_clicks': 0,
+              'updated_at': DateTime.now().toUtc().toIso8601String(),
+            });
+          },
+        ),
+      );
+      await oldDatabase.close();
+
+      final store = OfflineGameProgressStore(
+        databaseFactory: databaseFactoryFfi,
+        databasePath: databasePath,
+      );
+      addTearDown(store.close);
+
+      final restoredTaskOne = await store.loadL3T1('returning-clinic');
+      expect(restoredTaskOne.completed, isTrue);
+      expect(restoredTaskOne.introSeen, isTrue);
+      expect(restoredTaskOne.score, 950);
+      expect(restoredTaskOne.attempts, 2);
+      final initialTaskTwo = await store.loadL3T2('returning-clinic');
+      expect(initialTaskTwo.completed, isFalse);
+      expect(initialTaskTwo.introSeen, isFalse);
+      expect(initialTaskTwo.score, 0);
+      expect(initialTaskTwo.attempts, 0);
+      final initialTaskThree = await store.loadL3T3('returning-clinic');
+      expect(initialTaskThree.completed, isFalse);
+      expect(initialTaskThree.introSeen, isFalse);
+      await store.saveL3T2(
+        'returning-clinic',
+        const L3T2Progress(introSeen: true),
+      );
+      expect((await store.loadL3T2('returning-clinic')).introSeen, isTrue);
+      expect((await store.loadL3T1('returning-clinic')).completed, isTrue);
+      await store.saveL3T3(
+        'returning-clinic',
+        const L3T3Progress(introSeen: true),
+      );
+      expect((await store.loadL3T3('returning-clinic')).introSeen, isTrue);
+      expect((await store.loadL3T2('returning-clinic')).introSeen, isTrue);
+      expect((await store.loadL3T1('returning-clinic')).completed, isTrue);
+    },
+  );
+
+  test(
+    'upgrading a v16 clinic database adds L3-T3 and L3-T4 without data loss',
+    () async {
+      final directory = await Directory.systemTemp.createTemp(
+        'codenect-v16-level-three-',
+      );
+      addTearDown(() => directory.delete(recursive: true));
+      final databasePath = p.join(directory.path, 'progress.db');
+      final oldDatabase = await databaseFactoryFfi.openDatabase(
+        databasePath,
+        options: sqflite.OpenDatabaseOptions(
+          version: 16,
+          onCreate: (database, version) async {
+            await database.execute('''
+            CREATE TABLE level_three_task_progress (
+              user_id TEXT PRIMARY KEY NOT NULL,
+              completed INTEGER NOT NULL,
+              intro_seen INTEGER NOT NULL,
+              score INTEGER NOT NULL,
+              attempts INTEGER NOT NULL,
+              wrong_clicks INTEGER NOT NULL DEFAULT 0,
+              task2_completed INTEGER NOT NULL DEFAULT 0,
+              task2_intro_seen INTEGER NOT NULL DEFAULT 0,
+              task2_score INTEGER NOT NULL DEFAULT 0,
+              task2_attempts INTEGER NOT NULL DEFAULT 0,
+              task2_wrong_clicks INTEGER NOT NULL DEFAULT 0,
+              updated_at TEXT NOT NULL
+            )
+          ''');
+            await database.insert('level_three_task_progress', {
+              'user_id': 'returning-clinic-v16',
+              'completed': 1,
+              'intro_seen': 1,
+              'score': 950,
+              'attempts': 2,
+              'wrong_clicks': 0,
+              'task2_completed': 1,
+              'task2_intro_seen': 1,
+              'task2_score': 900,
+              'task2_attempts': 1,
+              'task2_wrong_clicks': 0,
+              'updated_at': DateTime.now().toUtc().toIso8601String(),
+            });
+          },
+        ),
+      );
+      await oldDatabase.close();
+
+      final store = OfflineGameProgressStore(
+        databaseFactory: databaseFactoryFfi,
+        databasePath: databasePath,
+      );
+      addTearDown(store.close);
+
+      expect((await store.loadL3T1('returning-clinic-v16')).completed, isTrue);
+      expect((await store.loadL3T2('returning-clinic-v16')).completed, isTrue);
+      final initialTaskThree = await store.loadL3T3('returning-clinic-v16');
+      expect(initialTaskThree.completed, isFalse);
+      expect(initialTaskThree.introSeen, isFalse);
+      expect(initialTaskThree.score, 0);
+      expect(initialTaskThree.attempts, 0);
+      const taskThree = L3T3Progress(
+        completed: true,
+        introSeen: true,
+        score: 850,
+        attempts: 2,
+        wrongClicks: 1,
+      );
+      await store.saveL3T3('returning-clinic-v16', taskThree);
+      await store.saveL3T2(
+        'returning-clinic-v16',
+        const L3T2Progress(completed: true, introSeen: true, score: 900),
+      );
+      await store.saveL3T1(
+        'returning-clinic-v16',
+        const L3T1Progress(completed: true, introSeen: true, score: 950),
+      );
+      final restoredTaskThree = await store.loadL3T3('returning-clinic-v16');
+      expect(restoredTaskThree.completed, taskThree.completed);
+      expect(restoredTaskThree.introSeen, taskThree.introSeen);
+      expect(restoredTaskThree.score, taskThree.score);
+      expect(restoredTaskThree.attempts, taskThree.attempts);
+      expect(restoredTaskThree.wrongClicks, taskThree.wrongClicks);
+      expect((await store.loadL3T2('returning-clinic-v16')).completed, isTrue);
+      expect((await store.loadL3T1('returning-clinic-v16')).completed, isTrue);
+    },
+  );
+
+  test(
+    'upgrading a v17 clinic database adds L3-T4 and L3-T5 without data loss',
+    () async {
+      final directory = await Directory.systemTemp.createTemp(
+        'codenect-v17-level-three-',
+      );
+      addTearDown(() => directory.delete(recursive: true));
+      final databasePath = p.join(directory.path, 'progress.db');
+      final oldDatabase = await databaseFactoryFfi.openDatabase(
+        databasePath,
+        options: sqflite.OpenDatabaseOptions(
+          version: 17,
+          onCreate: (database, version) async {
+            await database.execute('''
+            CREATE TABLE level_three_task_progress (
+              user_id TEXT PRIMARY KEY NOT NULL,
+              completed INTEGER NOT NULL,
+              intro_seen INTEGER NOT NULL,
+              score INTEGER NOT NULL,
+              attempts INTEGER NOT NULL,
+              wrong_clicks INTEGER NOT NULL DEFAULT 0,
+              task2_completed INTEGER NOT NULL DEFAULT 0,
+              task2_intro_seen INTEGER NOT NULL DEFAULT 0,
+              task2_score INTEGER NOT NULL DEFAULT 0,
+              task2_attempts INTEGER NOT NULL DEFAULT 0,
+              task2_wrong_clicks INTEGER NOT NULL DEFAULT 0,
+              task3_completed INTEGER NOT NULL DEFAULT 0,
+              task3_intro_seen INTEGER NOT NULL DEFAULT 0,
+              task3_score INTEGER NOT NULL DEFAULT 0,
+              task3_attempts INTEGER NOT NULL DEFAULT 0,
+              task3_wrong_clicks INTEGER NOT NULL DEFAULT 0,
+              updated_at TEXT NOT NULL
+            )
+          ''');
+            await database.insert('level_three_task_progress', {
+              'user_id': 'returning-clinic-v17',
+              'completed': 1,
+              'intro_seen': 1,
+              'score': 950,
+              'attempts': 2,
+              'wrong_clicks': 0,
+              'task2_completed': 1,
+              'task2_intro_seen': 1,
+              'task2_score': 900,
+              'task2_attempts': 2,
+              'task2_wrong_clicks': 0,
+              'task3_completed': 1,
+              'task3_intro_seen': 1,
+              'task3_score': 850,
+              'task3_attempts': 3,
+              'task3_wrong_clicks': 1,
+              'updated_at': DateTime.now().toUtc().toIso8601String(),
+            });
+          },
+        ),
+      );
+      await oldDatabase.close();
+
+      final store = OfflineGameProgressStore(
+        databaseFactory: databaseFactoryFfi,
+        databasePath: databasePath,
+      );
+      addTearDown(store.close);
+
+      expect((await store.loadL3T1('returning-clinic-v17')).completed, isTrue);
+      expect((await store.loadL3T2('returning-clinic-v17')).completed, isTrue);
+      expect((await store.loadL3T3('returning-clinic-v17')).completed, isTrue);
+      final initialTaskFour = await store.loadL3T4('returning-clinic-v17');
+      expect(initialTaskFour.completed, isFalse);
+      expect(initialTaskFour.introSeen, isFalse);
+      final initialTaskFive = await store.loadL3T5('returning-clinic-v17');
+      expect(initialTaskFive.completed, isFalse);
+      expect(initialTaskFive.introSeen, isFalse);
+
+      const taskFour = L3T4Progress(
+        completed: true,
+        introSeen: true,
+        score: 800,
+        attempts: 2,
+        wrongClicks: 1,
+      );
+      await store.saveL3T4('returning-clinic-v17', taskFour);
+      const taskFive = L3T5Progress(
+        completed: true,
+        introSeen: true,
+        score: 750,
+        attempts: 2,
+        wrongClicks: 1,
+      );
+      await store.saveL3T5('returning-clinic-v17', taskFive);
+      await store.saveL3T3(
+        'returning-clinic-v17',
+        const L3T3Progress(completed: true, introSeen: true, score: 850),
+      );
+      await store.saveL3T2(
+        'returning-clinic-v17',
+        const L3T2Progress(completed: true, introSeen: true, score: 900),
+      );
+      await store.saveL3T1(
+        'returning-clinic-v17',
+        const L3T1Progress(completed: true, introSeen: true, score: 950),
+      );
+      final restoredTaskFour = await store.loadL3T4('returning-clinic-v17');
+      expect(restoredTaskFour.completed, taskFour.completed);
+      expect(restoredTaskFour.introSeen, taskFour.introSeen);
+      expect(restoredTaskFour.score, taskFour.score);
+      expect(restoredTaskFour.attempts, taskFour.attempts);
+      expect(restoredTaskFour.wrongClicks, taskFour.wrongClicks);
+      final restoredTaskFive = await store.loadL3T5('returning-clinic-v17');
+      expect(restoredTaskFive.completed, taskFive.completed);
+      expect(restoredTaskFive.introSeen, taskFive.introSeen);
+      expect(restoredTaskFive.score, taskFive.score);
+      expect(restoredTaskFive.attempts, taskFive.attempts);
+      expect(restoredTaskFive.wrongClicks, taskFive.wrongClicks);
+    },
+  );
+
+  test(
+    'upgrading a v18 clinic database adds L3-T5 without data loss',
+    () async {
+      final directory = await Directory.systemTemp.createTemp(
+        'codenect-v18-level-three-',
+      );
+      addTearDown(() => directory.delete(recursive: true));
+      final databasePath = p.join(directory.path, 'progress.db');
+      final oldDatabase = await databaseFactoryFfi.openDatabase(
+        databasePath,
+        options: sqflite.OpenDatabaseOptions(
+          version: 18,
+          onCreate: (database, version) async {
+            await database.execute('''
+            CREATE TABLE level_three_task_progress (
+              user_id TEXT PRIMARY KEY NOT NULL,
+              completed INTEGER NOT NULL,
+              intro_seen INTEGER NOT NULL,
+              score INTEGER NOT NULL,
+              attempts INTEGER NOT NULL,
+              wrong_clicks INTEGER NOT NULL DEFAULT 0,
+              task2_completed INTEGER NOT NULL DEFAULT 0,
+              task2_intro_seen INTEGER NOT NULL DEFAULT 0,
+              task2_score INTEGER NOT NULL DEFAULT 0,
+              task2_attempts INTEGER NOT NULL DEFAULT 0,
+              task2_wrong_clicks INTEGER NOT NULL DEFAULT 0,
+              task3_completed INTEGER NOT NULL DEFAULT 0,
+              task3_intro_seen INTEGER NOT NULL DEFAULT 0,
+              task3_score INTEGER NOT NULL DEFAULT 0,
+              task3_attempts INTEGER NOT NULL DEFAULT 0,
+              task3_wrong_clicks INTEGER NOT NULL DEFAULT 0,
+              task4_completed INTEGER NOT NULL DEFAULT 0,
+              task4_intro_seen INTEGER NOT NULL DEFAULT 0,
+              task4_score INTEGER NOT NULL DEFAULT 0,
+              task4_attempts INTEGER NOT NULL DEFAULT 0,
+              task4_wrong_clicks INTEGER NOT NULL DEFAULT 0,
+              updated_at TEXT NOT NULL
+            )
+          ''');
+            await database.insert('level_three_task_progress', {
+              'user_id': 'returning-clinic-v18',
+              'completed': 1,
+              'intro_seen': 1,
+              'score': 950,
+              'attempts': 2,
+              'wrong_clicks': 0,
+              'task2_completed': 1,
+              'task2_intro_seen': 1,
+              'task2_score': 900,
+              'task2_attempts': 2,
+              'task2_wrong_clicks': 0,
+              'task3_completed': 1,
+              'task3_intro_seen': 1,
+              'task3_score': 850,
+              'task3_attempts': 3,
+              'task3_wrong_clicks': 1,
+              'task4_completed': 1,
+              'task4_intro_seen': 1,
+              'task4_score': 800,
+              'task4_attempts': 2,
+              'task4_wrong_clicks': 0,
+              'updated_at': DateTime.now().toUtc().toIso8601String(),
+            });
+          },
+        ),
+      );
+      await oldDatabase.close();
+
+      final store = OfflineGameProgressStore(
+        databaseFactory: databaseFactoryFfi,
+        databasePath: databasePath,
+      );
+      addTearDown(store.close);
+
+      expect((await store.loadL3T1('returning-clinic-v18')).completed, isTrue);
+      expect((await store.loadL3T2('returning-clinic-v18')).completed, isTrue);
+      expect((await store.loadL3T3('returning-clinic-v18')).completed, isTrue);
+      expect((await store.loadL3T4('returning-clinic-v18')).completed, isTrue);
+      final initialTaskFive = await store.loadL3T5('returning-clinic-v18');
+      expect(initialTaskFive.completed, isFalse);
+      expect(initialTaskFive.introSeen, isFalse);
+
+      const taskFive = L3T5Progress(
+        completed: true,
+        introSeen: true,
+        score: 750,
+        attempts: 2,
+        wrongClicks: 1,
+      );
+      await store.saveL3T5('returning-clinic-v18', taskFive);
+      await store.saveL3T4(
+        'returning-clinic-v18',
+        const L3T4Progress(completed: true, introSeen: true, score: 800),
+      );
+      await store.saveL3T3(
+        'returning-clinic-v18',
+        const L3T3Progress(completed: true, introSeen: true, score: 850),
+      );
+      await store.saveL3T2(
+        'returning-clinic-v18',
+        const L3T2Progress(completed: true, introSeen: true, score: 900),
+      );
+      await store.saveL3T1(
+        'returning-clinic-v18',
+        const L3T1Progress(completed: true, introSeen: true, score: 950),
+      );
+      final restoredTaskFive = await store.loadL3T5('returning-clinic-v18');
+      expect(restoredTaskFive.completed, taskFive.completed);
+      expect(restoredTaskFive.introSeen, taskFive.introSeen);
+      expect(restoredTaskFive.score, taskFive.score);
+      expect(restoredTaskFive.attempts, taskFive.attempts);
+      expect(restoredTaskFive.wrongClicks, taskFive.wrongClicks);
+    },
+  );
+
+  test(
+    'upgrading a v19 clinic database adds L3-T6 and preserves progress',
+    () async {
+      final directory = await Directory.systemTemp.createTemp(
+        'codenect-v19-level-three-',
+      );
+      addTearDown(() => directory.delete(recursive: true));
+      final databasePath = p.join(directory.path, 'progress.db');
+      final oldDatabase = await databaseFactoryFfi.openDatabase(
+        databasePath,
+        options: sqflite.OpenDatabaseOptions(
+          version: 19,
+          onCreate: (database, version) async {
+            await database.execute('''
+            CREATE TABLE level_three_task_progress (
+              user_id TEXT PRIMARY KEY NOT NULL,
+              completed INTEGER NOT NULL,
+              intro_seen INTEGER NOT NULL,
+              score INTEGER NOT NULL,
+              attempts INTEGER NOT NULL,
+              wrong_clicks INTEGER NOT NULL DEFAULT 0,
+              task2_completed INTEGER NOT NULL DEFAULT 0,
+              task2_intro_seen INTEGER NOT NULL DEFAULT 0,
+              task2_score INTEGER NOT NULL DEFAULT 0,
+              task2_attempts INTEGER NOT NULL DEFAULT 0,
+              task2_wrong_clicks INTEGER NOT NULL DEFAULT 0,
+              task3_completed INTEGER NOT NULL DEFAULT 0,
+              task3_intro_seen INTEGER NOT NULL DEFAULT 0,
+              task3_score INTEGER NOT NULL DEFAULT 0,
+              task3_attempts INTEGER NOT NULL DEFAULT 0,
+              task3_wrong_clicks INTEGER NOT NULL DEFAULT 0,
+              task4_completed INTEGER NOT NULL DEFAULT 0,
+              task4_intro_seen INTEGER NOT NULL DEFAULT 0,
+              task4_score INTEGER NOT NULL DEFAULT 0,
+              task4_attempts INTEGER NOT NULL DEFAULT 0,
+              task4_wrong_clicks INTEGER NOT NULL DEFAULT 0,
+              task5_completed INTEGER NOT NULL DEFAULT 0,
+              task5_intro_seen INTEGER NOT NULL DEFAULT 0,
+              task5_score INTEGER NOT NULL DEFAULT 0,
+              task5_attempts INTEGER NOT NULL DEFAULT 0,
+              task5_wrong_clicks INTEGER NOT NULL DEFAULT 0,
+              updated_at TEXT NOT NULL
+            )
+          ''');
+            await database.insert('level_three_task_progress', {
+              'user_id': 'returning-clinic-v19',
+              'completed': 1,
+              'intro_seen': 1,
+              'score': 950,
+              'attempts': 1,
+              'wrong_clicks': 0,
+              'task5_completed': 1,
+              'task5_intro_seen': 1,
+              'task5_score': 750,
+              'task5_attempts': 2,
+              'task5_wrong_clicks': 1,
+              'updated_at': DateTime.now().toUtc().toIso8601String(),
+            });
+          },
+        ),
+      );
+      await oldDatabase.close();
+
+      final store = OfflineGameProgressStore(
+        databaseFactory: databaseFactoryFfi,
+        databasePath: databasePath,
+      );
+      addTearDown(store.close);
+
+      expect((await store.loadL3T1('returning-clinic-v19')).completed, isTrue);
+      expect((await store.loadL3T5('returning-clinic-v19')).score, 750);
+      expect((await store.loadL3T6('returning-clinic-v19')).completed, isFalse);
+
+      const taskSix = L3T6Progress(
+        completed: true,
+        introSeen: true,
+        testCompleted: true,
+        score: 700,
+        attempts: 2,
+        wrongClicks: 1,
+      );
+      await store.saveL3T6('returning-clinic-v19', taskSix);
+      await store.saveL3T1(
+        'returning-clinic-v19',
+        const L3T1Progress(completed: true, introSeen: true, score: 950),
+      );
+
+      final restoredTaskSix = await store.loadL3T6('returning-clinic-v19');
+      expect(restoredTaskSix.completed, taskSix.completed);
+      expect(restoredTaskSix.introSeen, taskSix.introSeen);
+      expect(restoredTaskSix.testCompleted, taskSix.testCompleted);
+      expect(restoredTaskSix.score, taskSix.score);
+      expect(restoredTaskSix.attempts, taskSix.attempts);
+      expect(restoredTaskSix.wrongClicks, taskSix.wrongClicks);
+      expect((await store.loadL3T5('returning-clinic-v19')).score, 750);
+    },
+  );
 
   test(
     'upgrading a v3 flow database avoids replaying intro or choice',

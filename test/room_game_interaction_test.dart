@@ -19,6 +19,19 @@ import 'package:codenect_project/data/l2_t4_dialogue.dart';
 import 'package:codenect_project/data/l2_t4_puzzle_data.dart';
 import 'package:codenect_project/data/l2_t5_dialogue.dart';
 import 'package:codenect_project/data/l2_t5_puzzle_data.dart';
+import 'package:codenect_project/data/l3_t1_dialogue.dart';
+import 'package:codenect_project/data/l3_t1_puzzle_data.dart';
+import 'package:codenect_project/data/l3_t2_dialogue.dart';
+import 'package:codenect_project/data/l3_t2_puzzle_data.dart';
+import 'package:codenect_project/data/l3_t3_dialogue.dart';
+import 'package:codenect_project/data/l3_t3_puzzle_data.dart';
+import 'package:codenect_project/data/l3_t4_dialogue.dart';
+import 'package:codenect_project/data/l3_t4_puzzle_data.dart';
+import 'package:codenect_project/data/l3_t5_dialogue.dart';
+import 'package:codenect_project/data/l3_t5_puzzle_data.dart';
+import 'package:codenect_project/data/l3_t6_dialogue.dart';
+import 'package:codenect_project/data/l3_t6_puzzle_data.dart';
+import 'package:codenect_project/data/l3_final_test_dialogue.dart';
 import 'package:codenect_project/models/game_flow_progress.dart';
 import 'package:codenect_project/models/l1_t1_progress.dart';
 import 'package:codenect_project/models/l1_t2_progress.dart';
@@ -232,6 +245,381 @@ void main() {
         map.layers.whereType<ObjectGroup>().every((layer) => !layer.visible),
         isTrue,
       );
+    },
+  );
+
+  test('clinic door enters Clinic_map and its exit returns to town', () async {
+    final game = RoomGame(startAtTown: true);
+    game.overlays.addEntry(
+      'doorTransition',
+      (context, game) => const SizedBox(),
+    );
+    await game.onLoad();
+
+    final clinicMap = await game.loadMap(MapNames.clinic);
+    expect(tiledMapFileName(MapNames.clinic), 'Clinic_map.tmx');
+    expect(
+      RoomGame.playerSpawnFromMap(
+        clinicMap.tileMap.map,
+        objectName: MapObjectIds.spawnPoint,
+        mapName: tiledMapFileName(MapNames.clinic),
+      ),
+      Vector2(256, 484.667),
+    );
+
+    final clinicEntry = mapTriggerRegistry.singleWhere(
+      (route) =>
+          route.mapName == MapNames.town &&
+          route.objectId == MapObjectIds.clinicDoor,
+    );
+    expect(clinicEntry.targetMap, MapNames.clinic);
+    expect(clinicEntry.targetSpawnObjectId, MapObjectIds.spawnPoint);
+    game.interact(MapObjectIds.clinicDoor);
+    expect(game.overlays.isActive('doorTransition'), isTrue);
+
+    final clinicExit = mapTriggerRegistry.singleWhere(
+      (route) =>
+          route.mapName == MapNames.clinic &&
+          route.objectId == MapObjectIds.clinicExit,
+    );
+    expect(clinicExit.targetMap, MapNames.town);
+    expect(clinicExit.targetDoorId, MapObjectIds.clinicDoor);
+    expect(
+      game
+          .interactZonesFromMap(clinicMap.tileMap.map, mapName: MapNames.clinic)
+          .map((zone) => zone.action),
+      contains(MapObjectIds.clinicExit),
+    );
+
+    final store = OfflineGameProgressStore(
+      databaseFactory: databaseFactoryFfi,
+      databasePath: inMemoryDatabasePath,
+    );
+    addTearDown(store.close);
+    final state = GameState(userId: 'clinic-door-test', store: store);
+    await state.saveGameFlowProgress(
+      const GameFlowProgress(
+        tutorialCompleted: true,
+        lastMapName: MapNames.clinic,
+      ),
+    );
+    final clinicGame = RoomGame(gameState: state);
+    clinicGame.overlays.addEntry(
+      'doorTransition',
+      (context, game) => const SizedBox(),
+    );
+    await clinicGame.onLoad();
+    expect(clinicGame.activeMapName, MapNames.clinic);
+    clinicGame.interact(MapObjectIds.clinicExit);
+    expect(clinicGame.isDoorTransitionActive, isTrue);
+  });
+
+  test(
+    'Dr. Reyes unlocks L3-T1 through L3-T6 from the clinic computer',
+    () async {
+      final store = OfflineGameProgressStore(
+        databaseFactory: databaseFactoryFfi,
+        databasePath: inMemoryDatabasePath,
+      );
+      addTearDown(store.close);
+      final state = GameState(userId: 'clinic-l3-t1-test', store: store);
+      await state.saveGameFlowProgress(
+        const GameFlowProgress(
+          tutorialCompleted: true,
+          lastMapName: MapNames.clinic,
+        ),
+      );
+      final game = RoomGame(gameState: state);
+      game.overlays.addEntry(
+        'miaDialogue',
+        (context, game) => const SizedBox(),
+      );
+      game.overlays.addEntry('puzzle', (context, game) => const SizedBox());
+      game.overlays.addEntry(
+        'levelThreeFinalTest',
+        (context, game) => const SizedBox(),
+      );
+      await game.onLoad();
+
+      final doctor = game.world.children.whereType<FacingCharacter>().single;
+      final zones = game.world.children.whereType<InteractZone>();
+      final doctorZone = zones.singleWhere(
+        (zone) => zone.action == MapObjectIds.clinicNpc,
+      );
+      final computerZone = zones.singleWhere(
+        (zone) => zone.action == MapObjectIds.clinicComputer,
+      );
+      expect(doctorZone.activateOnTouch, isFalse);
+      expect(computerZone.activateOnTouch, isFalse);
+
+      game.interact(MapObjectIds.clinicNpc);
+      expect(game.activeDialogue, isNull);
+      game.interact(MapObjectIds.clinicComputer);
+      expect(game.lockedDoorMessage.value, isNull);
+
+      doctorZone.onCollisionStart(<Vector2>{}, game.player);
+      expect(game.nearZone.value, MapObjectIds.clinicNpc);
+      game.interact(MapObjectIds.clinicComputer);
+      expect(game.lockedDoorMessage.value, isNull);
+      doctorZone.onCollisionEnd(game.player);
+      computerZone.onCollisionStart(<Vector2>{}, game.player);
+      game.interact(MapObjectIds.clinicComputer);
+      expect(game.lockedDoorMessage.value, l3T1TalkToDoctorFirstMessage);
+      computerZone.onCollisionEnd(game.player);
+      doctorZone.onCollisionStart(<Vector2>{}, game.player);
+      game.interact(MapObjectIds.clinicNpc);
+      expect(game.activeDialogue, l3T1IntroDialogue);
+      expect(doctor.facingRow, 2);
+
+      await game.finishMiaDialogue();
+      expect(game.levelThreeClinicProgress.introSeen, isTrue);
+      expect((await state.loadL3T1()).introSeen, isTrue);
+      expect(game.objectiveHint.value, l3T1GoToComputerHint);
+
+      doctorZone.onCollisionEnd(game.player);
+      computerZone.onCollisionStart(<Vector2>{}, game.player);
+      game.interact(MapObjectIds.clinicComputer);
+      expect(game.activePuzzleId, l3T1Puzzle.id);
+      expect(game.isPuzzleOverlayActive, isTrue);
+
+      await game.saveLevelThreeClinicProgress(
+        game.levelThreeClinicProgress.copyWith(
+          completed: true,
+          score: l3T1Puzzle.reward,
+          attempts: 1,
+        ),
+      );
+      game.closePuzzle();
+      expect((await state.loadL3T1()).completed, isTrue);
+      expect(game.objectiveHint.value, l3T2TalkToDoctorHint);
+
+      game.interact(MapObjectIds.clinicComputer);
+      expect(game.lockedDoorMessage.value, l3T2TalkToDoctorFirstMessage);
+      computerZone.onCollisionEnd(game.player);
+      doctorZone.onCollisionStart(<Vector2>{}, game.player);
+      game.interact(MapObjectIds.clinicNpc);
+      expect(game.activeDialogue, l3T2IntroDialogue);
+      await game.finishMiaDialogue();
+      expect(game.levelThreeClinicTask2Progress.introSeen, isTrue);
+      expect((await state.loadL3T2()).introSeen, isTrue);
+      expect(game.objectiveHint.value, l3T2GoToComputerHint);
+
+      doctorZone.onCollisionEnd(game.player);
+      computerZone.onCollisionStart(<Vector2>{}, game.player);
+      game.interact(MapObjectIds.clinicComputer);
+      expect(game.activePuzzleId, l3T2Puzzle.id);
+      expect(game.isPuzzleOverlayActive, isTrue);
+      await game.saveLevelThreeClinicTask2Progress(
+        game.levelThreeClinicTask2Progress.copyWith(
+          completed: true,
+          score: l3T2Puzzle.reward,
+          attempts: 1,
+        ),
+      );
+      game.closePuzzle();
+      expect((await state.loadL3T2()).completed, isTrue);
+      expect(game.objectiveHint.value, l3T3TalkToDoctorHint);
+
+      game.interact(MapObjectIds.clinicComputer);
+      expect(game.lockedDoorMessage.value, l3T3TalkToDoctorFirstMessage);
+      computerZone.onCollisionEnd(game.player);
+      doctorZone.onCollisionStart(<Vector2>{}, game.player);
+      game.interact(MapObjectIds.clinicNpc);
+      expect(game.activeDialogue, l3T3IntroDialogue);
+      await game.finishMiaDialogue();
+      expect(game.levelThreeClinicTask3Progress.introSeen, isTrue);
+      expect((await state.loadL3T3()).introSeen, isTrue);
+      expect(game.objectiveHint.value, l3T3GoToComputerHint);
+
+      doctorZone.onCollisionEnd(game.player);
+      computerZone.onCollisionStart(<Vector2>{}, game.player);
+      game.interact(MapObjectIds.clinicComputer);
+      expect(game.activePuzzleId, l3T3Puzzle.id);
+      expect(game.isPuzzleOverlayActive, isTrue);
+      await game.saveLevelThreeClinicTask3Progress(
+        game.levelThreeClinicTask3Progress.copyWith(
+          completed: true,
+          score: l3T3Puzzle.reward,
+          attempts: 1,
+        ),
+      );
+      game.closePuzzle();
+      expect((await state.loadL3T3()).completed, isTrue);
+      await game.saveLevelThreeClinicProgress(
+        game.levelThreeClinicProgress.copyWith(score: l3T1Puzzle.reward),
+      );
+      expect((await state.loadL3T2()).completed, isTrue);
+      expect((await state.loadL3T3()).completed, isTrue);
+      expect(game.objectiveHint.value, l3T4TalkToDoctorHint);
+
+      game.interact(MapObjectIds.clinicComputer);
+      expect(game.lockedDoorMessage.value, l3T4TalkToDoctorFirstMessage);
+      computerZone.onCollisionEnd(game.player);
+      doctorZone.onCollisionStart(<Vector2>{}, game.player);
+      game.interact(MapObjectIds.clinicNpc);
+      expect(game.activeDialogue, l3T4IntroDialogue);
+      await game.finishMiaDialogue();
+      expect(game.levelThreeClinicTask4Progress.introSeen, isTrue);
+      expect((await state.loadL3T4()).introSeen, isTrue);
+      expect(game.objectiveHint.value, l3T4GoToComputerHint);
+
+      doctorZone.onCollisionEnd(game.player);
+      computerZone.onCollisionStart(<Vector2>{}, game.player);
+      game.interact(MapObjectIds.clinicComputer);
+      expect(game.activePuzzleId, l3T4Puzzle.id);
+      expect(game.isPuzzleOverlayActive, isTrue);
+      await game.saveLevelThreeClinicTask4Progress(
+        game.levelThreeClinicTask4Progress.copyWith(
+          completed: true,
+          score: l3T4Puzzle.reward,
+          attempts: 1,
+        ),
+      );
+      game.closePuzzle();
+      expect((await state.loadL3T4()).completed, isTrue);
+      expect(game.objectiveHint.value, l3T5TalkToDoctorHint);
+
+      game.interact(MapObjectIds.clinicComputer);
+      expect(game.lockedDoorMessage.value, l3T5TalkToDoctorFirstMessage);
+      computerZone.onCollisionEnd(game.player);
+      doctorZone.onCollisionStart(<Vector2>{}, game.player);
+      game.interact(MapObjectIds.clinicNpc);
+      expect(game.activeDialogue, l3T5IntroDialogue);
+      await game.finishMiaDialogue();
+      expect(game.levelThreeClinicTask5Progress.introSeen, isTrue);
+      expect((await state.loadL3T5()).introSeen, isTrue);
+      expect(game.objectiveHint.value, l3T5GoToComputerHint);
+
+      doctorZone.onCollisionEnd(game.player);
+      computerZone.onCollisionStart(<Vector2>{}, game.player);
+      game.interact(MapObjectIds.clinicComputer);
+      expect(game.activePuzzleId, l3T5Puzzle.id);
+      expect(game.isPuzzleOverlayActive, isTrue);
+      await game.saveLevelThreeClinicTask5Progress(
+        game.levelThreeClinicTask5Progress.copyWith(
+          completed: true,
+          score: l3T5Puzzle.reward,
+          attempts: 1,
+        ),
+      );
+      game.closePuzzle();
+      expect((await state.loadL3T5()).completed, isTrue);
+      expect(game.objectiveHint.value, l3T6TalkToDoctorHint);
+
+      game.interact(MapObjectIds.clinicComputer);
+      expect(game.lockedDoorMessage.value, l3T6TalkToDoctorFirstMessage);
+      computerZone.onCollisionEnd(game.player);
+      doctorZone.onCollisionStart(<Vector2>{}, game.player);
+      game.interact(MapObjectIds.clinicNpc);
+      expect(game.activeDialogue, l3T6IntroDialogue);
+      await game.finishMiaDialogue();
+      expect(game.levelThreeClinicTask6Progress.introSeen, isTrue);
+      expect((await state.loadL3T6()).introSeen, isTrue);
+      expect(game.objectiveHint.value, l3T6GoToComputerHint);
+
+      doctorZone.onCollisionEnd(game.player);
+      computerZone.onCollisionStart(<Vector2>{}, game.player);
+      game.interact(MapObjectIds.clinicComputer);
+      expect(game.activePuzzleId, l3T6Puzzle.id);
+      expect(game.isPuzzleOverlayActive, isTrue);
+      await game.saveLevelThreeClinicTask6Progress(
+        game.levelThreeClinicTask6Progress.copyWith(
+          completed: true,
+          score: l3T6Puzzle.reward,
+          attempts: 1,
+        ),
+      );
+      game.closePuzzle();
+      expect((await state.loadL3T6()).completed, isTrue);
+      expect(game.objectiveHint.value, l3FinalTestHint);
+
+      computerZone.onCollisionEnd(game.player);
+      doctorZone.onCollisionStart(<Vector2>{}, game.player);
+      game.interact(MapObjectIds.clinicNpc);
+      expect(game.activeDialogue, l3FinalTestIntroDialogue);
+      await game.finishMiaDialogue();
+      expect(game.overlays.isActive('levelThreeFinalTest'), isTrue);
+
+      await game.completeLevelThreeFinalTest();
+      expect((await state.loadL3T6()).testCompleted, isTrue);
+      expect(game.activeDialogue, l3FinaleDialogue);
+      await game.finishMiaDialogue();
+      expect(game.activeDialogue, isNull);
+      expect(game.objectiveHint.value, l3LevelCompleteHint);
+      game.interact(MapObjectIds.clinicNpc);
+      expect(game.lockedDoorMessage.value, l3LevelCompleteHint);
+    },
+  );
+
+  test(
+    'library door enters Library_map and its exit returns to town',
+    () async {
+      final game = RoomGame(startAtTown: true);
+      game.overlays.addEntry(
+        'doorTransition',
+        (context, game) => const SizedBox(),
+      );
+      await game.onLoad();
+
+      final libraryMap = await game.loadMap(MapNames.library);
+      expect(tiledMapFileName(MapNames.library), 'Library_map.tmx');
+      expect(
+        RoomGame.playerSpawnFromMap(
+          libraryMap.tileMap.map,
+          objectName: MapObjectIds.spawnPoint,
+          mapName: tiledMapFileName(MapNames.library),
+        ),
+        Vector2(245.333, 359.333),
+      );
+
+      final libraryEntry = mapTriggerRegistry.singleWhere(
+        (route) =>
+            route.mapName == MapNames.town &&
+            route.objectId == MapObjectIds.libraryDoor,
+      );
+      expect(libraryEntry.targetMap, MapNames.library);
+      expect(libraryEntry.targetSpawnObjectId, MapObjectIds.spawnPoint);
+      game.interact(MapObjectIds.libraryDoor);
+      expect(game.overlays.isActive('doorTransition'), isTrue);
+
+      final libraryExit = mapTriggerRegistry.singleWhere(
+        (route) =>
+            route.mapName == MapNames.library &&
+            route.objectId == MapObjectIds.libraryExit,
+      );
+      expect(libraryExit.targetMap, MapNames.town);
+      expect(libraryExit.targetDoorId, MapObjectIds.libraryDoor);
+      expect(
+        game
+            .interactZonesFromMap(
+              libraryMap.tileMap.map,
+              mapName: MapNames.library,
+            )
+            .map((zone) => zone.action),
+        contains(MapObjectIds.libraryExit),
+      );
+
+      final store = OfflineGameProgressStore(
+        databaseFactory: databaseFactoryFfi,
+        databasePath: inMemoryDatabasePath,
+      );
+      addTearDown(store.close);
+      final state = GameState(userId: 'library-door-test', store: store);
+      await state.saveGameFlowProgress(
+        const GameFlowProgress(
+          tutorialCompleted: true,
+          lastMapName: MapNames.library,
+        ),
+      );
+      final libraryGame = RoomGame(gameState: state);
+      libraryGame.overlays.addEntry(
+        'doorTransition',
+        (context, game) => const SizedBox(),
+      );
+      await libraryGame.onLoad();
+      expect(libraryGame.activeMapName, MapNames.library);
+      libraryGame.interact(MapObjectIds.libraryExit);
+      expect(libraryGame.isDoorTransitionActive, isTrue);
     },
   );
 

@@ -1,11 +1,12 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<map version="1.10" tiledversion="1.12.2" orientation="orthogonal" renderorder="right-down" width="30" height="20" tilewidth="32" tileheight="32" infinite="0" nextlayerid="13" nextobjectid="85">
+<map version="1.10" tiledversion="1.12.2" orientation="orthogonal" renderorder="right-down" width="30" height="20" tilewidth="32" tileheight="32" infinite="0" nextlayerid="13" nextobjectid="86">
  <tileset firstgid="1" source="school_tileset.tsx"/>
  <tileset firstgid="89" source="tilesets/base_chip.tsx"/>
  <tileset firstgid="1153" source="tilesets/male_01-2.tsx"/>
  <tileset firstgid="1165" source="[Base]BaseChip_pipo.tsx"/>
  <tileset firstgid="2229" source="tilesets/task_room_office.tsx"/>
  <tileset firstgid="3293" source="su1 teacher male 13.tsx"/>
+ <tileset firstgid="3305" source="Teacher fmale 04.tsx"/>
  <layer id="1" name="floor" width="30" height="20">
   <data encoding="csv">
 0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,
@@ -85,10 +86,10 @@
 0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,
 0,58,0,0,0,30,0,0,31,32,0,33,33,0,0,0,31,32,31,0,58,0,0,0,30,0,0,31,32,0,
 0,0,0,0,25,26,27,0,0,0,0,0,28,29,0,0,28,29,0,0,0,0,0,25,26,27,0,0,0,0,
-0,0,0,0,0,0,0,0,0,0,0,0,0,83,0,0,83,0,0,0,0,0,0,0,0,0,0,0,0,0,
+0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,
 0,0,23,24,0,0,23,24,0,0,0,0,0,0,0,0,0,0,34,0,0,23,24,0,0,23,24,0,0,0,
 0,0,73,0,0,0,73,0,0,0,0,0,28,29,0,0,28,29,0,0,0,73,0,0,0,73,0,0,0,0,
-0,0,23,24,0,0,23,24,0,0,0,0,0,83,0,0,83,0,0,0,0,23,24,0,0,23,24,0,0,0,
+0,0,23,24,0,0,23,24,0,0,0,0,0,0,0,0,0,0,0,0,0,23,24,0,0,23,24,0,0,0,
 0,0,73,0,0,0,73,0,0,74,0,0,0,0,0,0,0,0,0,0,0,73,0,0,0,73,0,0,74,0,
 0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,
 0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,
@@ -107,7 +108,7 @@
   <object id="80" name="spawn_point" x="480" y="580.167">
    <point/>
   </object>
-  <object id="81" gid="1154" x="459.833" y="577" width="32" height="32"/>
+  <object id="85" name="Ms. Santos" gid="3315" x="546" y="269.5" width="32" height="32"/>
  </objectgroup>
  <layer id="6" name="shadow" width="30" height="20">
   <data encoding="csv">

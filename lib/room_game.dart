@@ -33,6 +33,19 @@ import 'data/l2_t4_dialogue.dart';
 import 'data/l2_t4_puzzle_data.dart';
 import 'data/l2_t5_dialogue.dart';
 import 'data/l2_t5_puzzle_data.dart';
+import 'data/l3_t1_dialogue.dart';
+import 'data/l3_t1_puzzle_data.dart';
+import 'data/l3_t2_dialogue.dart';
+import 'data/l3_t2_puzzle_data.dart';
+import 'data/l3_t3_dialogue.dart';
+import 'data/l3_t3_puzzle_data.dart';
+import 'data/l3_t4_dialogue.dart';
+import 'data/l3_t4_puzzle_data.dart';
+import 'data/l3_t5_dialogue.dart';
+import 'data/l3_t5_puzzle_data.dart';
+import 'data/l3_t6_dialogue.dart';
+import 'data/l3_t6_puzzle_data.dart';
+import 'data/l3_final_test_dialogue.dart';
 import 'data/map_object_ids.dart';
 import 'data/intro_dialogue.dart' as intro_data;
 import 'data/tutorial_data.dart';
@@ -46,6 +59,7 @@ import 'ui/intro_dialogue.dart';
 import 'ui/mia_dialogue_screen.dart';
 import 'ui/level_one_final_test_screen.dart';
 import 'ui/level_two_final_test_screen.dart';
+import 'ui/level_three_final_test_screen.dart';
 import 'ui/lesson_screen.dart';
 import 'ui/puzzle_screen.dart';
 import 'ui/map_transition_overlay.dart';
@@ -63,6 +77,12 @@ import 'models/l2_t2_progress.dart';
 import 'models/l2_t3_progress.dart';
 import 'models/l2_t4_progress.dart';
 import 'models/l2_t5_progress.dart';
+import 'models/l3_t1_progress.dart';
+import 'models/l3_t2_progress.dart';
+import 'models/l3_t3_progress.dart';
+import 'models/l3_t4_progress.dart';
+import 'models/l3_t5_progress.dart';
+import 'models/l3_t6_progress.dart';
 import 'models/task_guide_entry.dart';
 import 'services/game_state.dart';
 
@@ -483,8 +503,67 @@ class _RoomScreenState extends State<RoomScreen>
                             onExit: _game.leaveLevelTwoFinalTest,
                             onComplete: _game.completeLevelTwoFinalTest,
                           ),
+                      'levelThreeFinalTest': (context, game) =>
+                          LevelThreeFinalTestScreen(
+                            onExit: _game.leaveLevelThreeFinalTest,
+                            onComplete: _game.completeLevelThreeFinalTest,
+                          ),
                       'puzzle': (context, game) =>
-                          _game.activePuzzleId == l2T5Puzzle.id
+                          _game.activePuzzleId == l3T6Puzzle.id
+                          ? PuzzleScreen<L3T6Progress>(
+                              data: l3T6Puzzle,
+                              progress: _game.levelThreeClinicTask6Progress,
+                              onProgressChanged:
+                                  _game.saveLevelThreeClinicTask6Progress,
+                              onDone: _game.closePuzzle,
+                              onPause: _togglePauseMenu,
+                            )
+                          : _game.activePuzzleId == l3T5Puzzle.id
+                          ? PuzzleScreen<L3T5Progress>(
+                              data: l3T5Puzzle,
+                              progress: _game.levelThreeClinicTask5Progress,
+                              onProgressChanged:
+                                  _game.saveLevelThreeClinicTask5Progress,
+                              onDone: _game.closePuzzle,
+                              onPause: _togglePauseMenu,
+                            )
+                          : _game.activePuzzleId == l3T4Puzzle.id
+                          ? PuzzleScreen<L3T4Progress>(
+                              data: l3T4Puzzle,
+                              progress: _game.levelThreeClinicTask4Progress,
+                              onProgressChanged:
+                                  _game.saveLevelThreeClinicTask4Progress,
+                              onDone: _game.closePuzzle,
+                              onPause: _togglePauseMenu,
+                            )
+                          : _game.activePuzzleId == l3T3Puzzle.id
+                          ? PuzzleScreen<L3T3Progress>(
+                              data: l3T3Puzzle,
+                              progress: _game.levelThreeClinicTask3Progress,
+                              onProgressChanged:
+                                  _game.saveLevelThreeClinicTask3Progress,
+                              onDone: _game.closePuzzle,
+                              onPause: _togglePauseMenu,
+                            )
+                          : _game.activePuzzleId == l3T2Puzzle.id
+                          ? PuzzleScreen<L3T2Progress>(
+                              data: l3T2Puzzle,
+                              progress: _game.levelThreeClinicTask2Progress,
+                              onProgressChanged:
+                                  _game.saveLevelThreeClinicTask2Progress,
+                              onDone: _game.closePuzzle,
+                              onPause: _togglePauseMenu,
+                            )
+                          : _game.activePuzzleId == l3T1Puzzle.id
+                          ? PuzzleScreen<L3T1Progress>(
+                              data: l3T1Puzzle,
+                              progress: _game.levelThreeClinicProgress,
+                              onProgressChanged:
+                                  _game.saveLevelThreeClinicProgress,
+                              onDone: _game.closePuzzle,
+                              onPause: _togglePauseMenu,
+                            )
+                          : _game.activePuzzleId == l2T5Puzzle.id
                           ? PuzzleScreen<L2T5Progress>(
                               data: l2T5Puzzle,
                               progress: _game.levelTwoAttendanceTask5Progress,
@@ -848,16 +927,18 @@ class _RoomScreenState extends State<RoomScreen>
                       final uiOpen = _game.uiOpen.value;
                       final label = switch (zone) {
                         MapObjectIds.tutorialPc ||
-                        MapObjectIds.miaPc => 'INTERACT',
-                        MapObjectIds.miaNpc => 'TALK',
+                        MapObjectIds.miaPc ||
+                        MapObjectIds.clinicComputer => 'INTERACT',
+                        MapObjectIds.miaNpc || MapObjectIds.clinicNpc => 'TALK',
                         MapObjectIds.door1 => 'ENTER',
                         MapObjectIds.playerDoor ||
                         MapObjectIds.door2 ||
                         MapObjectIds.door3 ||
                         MapObjectIds.door4 ||
                         MapObjectIds.schoolDoor ||
-                        MapObjectIds.libraryDoor ||
-                        MapObjectIds.clinicDoor => 'LOCKED',
+                        MapObjectIds.libraryDoor => 'ENTER',
+                        MapObjectIds.libraryExit => 'EXIT',
+                        MapObjectIds.clinicDoor => 'ENTER',
                         MapObjectIds.tutorialExit ||
                         MapObjectIds.miaExit => 'EXIT',
                         _ => 'INTERACT',
@@ -1277,6 +1358,7 @@ class RoomGame extends FlameGame with HasCollisionDetection {
   static const _legacyLayeredHomeMapName = 'player_home';
   static const _schoolTeacherSpritePath =
       'assets/maps/tilesets/su1 Student male 13.png';
+  static const _clinicDoctorSpritePath = 'assets/maps/tilesets/Male 04-2.png';
   // Resolve the current TMX's old source paths to the bundled tileset copies.
   static const _roomTilesetSourceAliases = <String, String>{
     '[Base]BaseChip_pipo.tsx': 'tilesets/base_chip.tsx',
@@ -1342,14 +1424,19 @@ class RoomGame extends FlameGame with HasCollisionDetection {
   bool _initialLoadReady = false;
   bool _isTownMap = false;
   bool _isSchoolMap = false;
+  bool _isClinicMap = false;
   bool _isTaskRoom = false;
   bool _isShowingFinalTestIntro = false;
   bool _isShowingFinaleClosingDialogue = false;
   bool _isShowingL2FinalTestIntro = false;
   bool _isShowingL2FinaleClosingDialogue = false;
+  bool _isShowingL3FinalTestIntro = false;
+  bool _isShowingL3FinaleClosingDialogue = false;
+  int? _activeClinicDialogueTask;
   int? _activeAttendanceDialogueTask;
   bool _l1FinaleStarted = false;
-  MiaCharacter? _miaCharacter;
+  FacingCharacter? _miaCharacter;
+  FacingCharacter? _clinicDoctorCharacter;
   List<DialogueLine>? _activeDialogue;
   GameFlowProgress _flowProgress = GameFlowProgress.initial;
   L1T1Progress _levelOneProgress = L1T1Progress.initial;
@@ -1362,6 +1449,12 @@ class RoomGame extends FlameGame with HasCollisionDetection {
   L2T3Progress _levelTwoAttendanceTask3Progress = L2T3Progress.initial;
   L2T4Progress _levelTwoAttendanceTask4Progress = L2T4Progress.initial;
   L2T5Progress _levelTwoAttendanceTask5Progress = L2T5Progress.initial;
+  L3T1Progress _levelThreeClinicProgress = L3T1Progress.initial;
+  L3T2Progress _levelThreeClinicTask2Progress = L3T2Progress.initial;
+  L3T3Progress _levelThreeClinicTask3Progress = L3T3Progress.initial;
+  L3T4Progress _levelThreeClinicTask4Progress = L3T4Progress.initial;
+  L3T5Progress _levelThreeClinicTask5Progress = L3T5Progress.initial;
+  L3T6Progress _levelThreeClinicTask6Progress = L3T6Progress.initial;
   String _activePuzzleId = l1T1Puzzle.id;
   Future<void> _pendingFlowSave = Future<void>.value();
   Player? _player;
@@ -1400,6 +1493,7 @@ class RoomGame extends FlameGame with HasCollisionDetection {
       'puzzle',
       'levelOneFinalTest',
       'levelTwoFinalTest',
+      'levelThreeFinalTest',
     }.contains,
   );
 
@@ -1428,6 +1522,23 @@ class RoomGame extends FlameGame with HasCollisionDetection {
 
   L2T5Progress get levelTwoAttendanceTask5Progress =>
       _levelTwoAttendanceTask5Progress;
+
+  L3T1Progress get levelThreeClinicProgress => _levelThreeClinicProgress;
+
+  L3T2Progress get levelThreeClinicTask2Progress =>
+      _levelThreeClinicTask2Progress;
+
+  L3T3Progress get levelThreeClinicTask3Progress =>
+      _levelThreeClinicTask3Progress;
+
+  L3T4Progress get levelThreeClinicTask4Progress =>
+      _levelThreeClinicTask4Progress;
+
+  L3T5Progress get levelThreeClinicTask5Progress =>
+      _levelThreeClinicTask5Progress;
+
+  L3T6Progress get levelThreeClinicTask6Progress =>
+      _levelThreeClinicTask6Progress;
 
   String get activePuzzleId => _activePuzzleId;
 
@@ -1574,6 +1685,11 @@ class RoomGame extends FlameGame with HasCollisionDetection {
       }
     }
     if (trigger == null) return;
+    if ((trigger.action == MapTriggerAction.clinicNpc ||
+            trigger.action == MapTriggerAction.clinicPc) &&
+        nearZone.value != objectId) {
+      return;
+    }
     lockedDoorMessage.value = null;
 
     switch (trigger.action) {
@@ -1596,6 +1712,60 @@ class RoomGame extends FlameGame with HasCollisionDetection {
         return;
       case MapTriggerAction.schoolNpc:
         if (_isSchoolMap) _openMrCruzDialogue();
+        return;
+      case MapTriggerAction.clinicNpc:
+        if (_isClinicMap) _openDrReyesDialogue();
+        return;
+      case MapTriggerAction.clinicPc:
+        if (!_isClinicMap) return;
+        if (!_levelThreeClinicProgress.completed) {
+          if (!_levelThreeClinicProgress.introSeen) {
+            lockedDoorMessage.value = l3T1TalkToDoctorFirstMessage;
+            return;
+          }
+          _activePuzzleId = l3T1Puzzle.id;
+          onPuzzleRequested?.call(l3T1Puzzle.id.toLowerCase());
+        } else if (!_levelThreeClinicTask2Progress.completed) {
+          if (!_levelThreeClinicTask2Progress.introSeen) {
+            lockedDoorMessage.value = l3T2TalkToDoctorFirstMessage;
+            return;
+          }
+          _activePuzzleId = l3T2Puzzle.id;
+          onPuzzleRequested?.call(l3T2Puzzle.id.toLowerCase());
+        } else if (!_levelThreeClinicTask3Progress.completed) {
+          if (!_levelThreeClinicTask3Progress.introSeen) {
+            lockedDoorMessage.value = l3T3TalkToDoctorFirstMessage;
+            return;
+          }
+          _activePuzzleId = l3T3Puzzle.id;
+          onPuzzleRequested?.call(l3T3Puzzle.id.toLowerCase());
+        } else if (!_levelThreeClinicTask4Progress.completed) {
+          if (!_levelThreeClinicTask4Progress.introSeen) {
+            lockedDoorMessage.value = l3T4TalkToDoctorFirstMessage;
+            return;
+          }
+          _activePuzzleId = l3T4Puzzle.id;
+          onPuzzleRequested?.call(l3T4Puzzle.id.toLowerCase());
+        } else if (!_levelThreeClinicTask5Progress.completed) {
+          if (!_levelThreeClinicTask5Progress.introSeen) {
+            lockedDoorMessage.value = l3T5TalkToDoctorFirstMessage;
+            return;
+          }
+          _activePuzzleId = l3T5Puzzle.id;
+          onPuzzleRequested?.call(l3T5Puzzle.id.toLowerCase());
+        } else if (!_levelThreeClinicTask6Progress.completed) {
+          if (!_levelThreeClinicTask6Progress.introSeen) {
+            lockedDoorMessage.value = l3T6TalkToDoctorFirstMessage;
+            return;
+          }
+          _activePuzzleId = l3T6Puzzle.id;
+          onPuzzleRequested?.call(l3T6Puzzle.id.toLowerCase());
+        } else {
+          lockedDoorMessage.value = l3T6TaskAlreadyCompletedMessage;
+          return;
+        }
+        pauseEngine();
+        showOverlay('puzzle');
         return;
       case MapTriggerAction.schoolPc:
         if (!_isSchoolMap) return;
@@ -1854,6 +2024,38 @@ class RoomGame extends FlameGame with HasCollisionDetection {
       _releaseTaskOverlay('miaDialogue');
       return;
     }
+    final clinicDialogueTask = _activeClinicDialogueTask;
+    if (clinicDialogueTask == 1) {
+      await saveLevelThreeClinicProgress(
+        _levelThreeClinicProgress.copyWith(introSeen: true),
+      );
+    } else if (clinicDialogueTask == 2) {
+      await saveLevelThreeClinicTask2Progress(
+        _levelThreeClinicTask2Progress.copyWith(introSeen: true),
+      );
+    } else if (clinicDialogueTask == 3) {
+      await saveLevelThreeClinicTask3Progress(
+        _levelThreeClinicTask3Progress.copyWith(introSeen: true),
+      );
+    } else if (clinicDialogueTask == 4) {
+      await saveLevelThreeClinicTask4Progress(
+        _levelThreeClinicTask4Progress.copyWith(introSeen: true),
+      );
+    } else if (clinicDialogueTask == 5) {
+      await saveLevelThreeClinicTask5Progress(
+        _levelThreeClinicTask5Progress.copyWith(introSeen: true),
+      );
+    } else if (clinicDialogueTask == 6) {
+      await saveLevelThreeClinicTask6Progress(
+        _levelThreeClinicTask6Progress.copyWith(introSeen: true),
+      );
+    }
+    if (clinicDialogueTask != null) {
+      _activeClinicDialogueTask = null;
+      _activeDialogue = null;
+      _releaseTaskOverlay('miaDialogue');
+      return;
+    }
     if (_isShowingL2FinalTestIntro) {
       _isShowingL2FinalTestIntro = false;
       _activeDialogue = null;
@@ -1861,8 +2063,21 @@ class RoomGame extends FlameGame with HasCollisionDetection {
       showOverlay('levelTwoFinalTest');
       return;
     }
+    if (_isShowingL3FinalTestIntro) {
+      _isShowingL3FinalTestIntro = false;
+      _activeDialogue = null;
+      hideOverlay('miaDialogue');
+      showOverlay('levelThreeFinalTest');
+      return;
+    }
     if (_isShowingL2FinaleClosingDialogue) {
       _isShowingL2FinaleClosingDialogue = false;
+      _activeDialogue = null;
+      _releaseTaskOverlay('miaDialogue');
+      return;
+    }
+    if (_isShowingL3FinaleClosingDialogue) {
+      _isShowingL3FinaleClosingDialogue = false;
       _activeDialogue = null;
       _releaseTaskOverlay('miaDialogue');
       return;
@@ -1988,6 +2203,48 @@ class RoomGame extends FlameGame with HasCollisionDetection {
     _updateObjectiveHints();
   }
 
+  Future<void> saveLevelThreeClinicProgress(L3T1Progress progress) async {
+    final store = gameState;
+    if (store != null) await store.saveL3T1(progress);
+    _levelThreeClinicProgress = progress;
+    _updateObjectiveHints();
+  }
+
+  Future<void> saveLevelThreeClinicTask2Progress(L3T2Progress progress) async {
+    final store = gameState;
+    if (store != null) await store.saveL3T2(progress);
+    _levelThreeClinicTask2Progress = progress;
+    _updateObjectiveHints();
+  }
+
+  Future<void> saveLevelThreeClinicTask3Progress(L3T3Progress progress) async {
+    final store = gameState;
+    if (store != null) await store.saveL3T3(progress);
+    _levelThreeClinicTask3Progress = progress;
+    _updateObjectiveHints();
+  }
+
+  Future<void> saveLevelThreeClinicTask4Progress(L3T4Progress progress) async {
+    final store = gameState;
+    if (store != null) await store.saveL3T4(progress);
+    _levelThreeClinicTask4Progress = progress;
+    _updateObjectiveHints();
+  }
+
+  Future<void> saveLevelThreeClinicTask5Progress(L3T5Progress progress) async {
+    final store = gameState;
+    if (store != null) await store.saveL3T5(progress);
+    _levelThreeClinicTask5Progress = progress;
+    _updateObjectiveHints();
+  }
+
+  Future<void> saveLevelThreeClinicTask6Progress(L3T6Progress progress) async {
+    final store = gameState;
+    if (store != null) await store.saveL3T6(progress);
+    _levelThreeClinicTask6Progress = progress;
+    _updateObjectiveHints();
+  }
+
   Future<void> persistProgress() async {
     final state = gameState;
     if (state == null) return;
@@ -2002,6 +2259,12 @@ class RoomGame extends FlameGame with HasCollisionDetection {
     await state.saveL2T3(_levelTwoAttendanceTask3Progress);
     await state.saveL2T4(_levelTwoAttendanceTask4Progress);
     await state.saveL2T5(_levelTwoAttendanceTask5Progress);
+    await state.saveL3T1(_levelThreeClinicProgress);
+    await state.saveL3T2(_levelThreeClinicTask2Progress);
+    await state.saveL3T3(_levelThreeClinicTask3Progress);
+    await state.saveL3T4(_levelThreeClinicTask4Progress);
+    await state.saveL3T5(_levelThreeClinicTask5Progress);
+    await state.saveL3T6(_levelThreeClinicTask6Progress);
     await state.saveGameFlowProgress(_flowProgress);
   }
 
@@ -2059,11 +2322,33 @@ class RoomGame extends FlameGame with HasCollisionDetection {
     showOverlay('miaDialogue');
   }
 
+  void leaveLevelThreeFinalTest() {
+    _isShowingL3FinalTestIntro = false;
+    _activeDialogue = null;
+    _releaseTaskOverlay('levelThreeFinalTest');
+  }
+
+  Future<void> completeLevelThreeFinalTest() async {
+    await saveLevelThreeClinicTask6Progress(
+      _levelThreeClinicTask6Progress.copyWith(testCompleted: true),
+    );
+    hideOverlay('levelThreeFinalTest');
+    final player = _player;
+    if (player != null) _clinicDoctorCharacter?.facePosition(player.center);
+    _activeDialogue = l3FinaleDialogue;
+    _isShowingL3FinaleClosingDialogue = true;
+    pauseEngine();
+    showOverlay('miaDialogue');
+  }
+
   void cancelMiaDialogue() {
     _isShowingFinalTestIntro = false;
     _isShowingFinaleClosingDialogue = false;
     _isShowingL2FinalTestIntro = false;
     _isShowingL2FinaleClosingDialogue = false;
+    _isShowingL3FinalTestIntro = false;
+    _isShowingL3FinaleClosingDialogue = false;
+    _activeClinicDialogueTask = null;
     _activeAttendanceDialogueTask = null;
     _activeDialogue = null;
     _releaseTaskOverlay('miaDialogue');
@@ -2078,6 +2363,9 @@ class RoomGame extends FlameGame with HasCollisionDetection {
     }
     if (_activeUiOverlays.contains('levelTwoFinalTest')) {
       leaveLevelTwoFinalTest();
+    }
+    if (_activeUiOverlays.contains('levelThreeFinalTest')) {
+      leaveLevelThreeFinalTest();
     }
   }
 
@@ -2163,6 +2451,63 @@ class RoomGame extends FlameGame with HasCollisionDetection {
     showOverlay('miaDialogue');
   }
 
+  void _openDrReyesDialogue() {
+    final player = _player;
+    if (player != null) _clinicDoctorCharacter?.facePosition(player.center);
+    if (!_levelThreeClinicProgress.completed) {
+      if (_levelThreeClinicProgress.introSeen) {
+        lockedDoorMessage.value = l3T1GoToComputerHint;
+        return;
+      }
+      _activeClinicDialogueTask = 1;
+      _activeDialogue = l3T1IntroDialogue;
+    } else if (!_levelThreeClinicTask2Progress.completed) {
+      if (_levelThreeClinicTask2Progress.introSeen) {
+        lockedDoorMessage.value = l3T2GoToComputerHint;
+        return;
+      }
+      _activeClinicDialogueTask = 2;
+      _activeDialogue = l3T2IntroDialogue;
+    } else if (!_levelThreeClinicTask3Progress.completed) {
+      if (_levelThreeClinicTask3Progress.introSeen) {
+        lockedDoorMessage.value = l3T3GoToComputerHint;
+        return;
+      }
+      _activeClinicDialogueTask = 3;
+      _activeDialogue = l3T3IntroDialogue;
+    } else if (!_levelThreeClinicTask4Progress.completed) {
+      if (_levelThreeClinicTask4Progress.introSeen) {
+        lockedDoorMessage.value = l3T4GoToComputerHint;
+        return;
+      }
+      _activeClinicDialogueTask = 4;
+      _activeDialogue = l3T4IntroDialogue;
+    } else if (!_levelThreeClinicTask5Progress.completed) {
+      if (_levelThreeClinicTask5Progress.introSeen) {
+        lockedDoorMessage.value = l3T5GoToComputerHint;
+        return;
+      }
+      _activeClinicDialogueTask = 5;
+      _activeDialogue = l3T5IntroDialogue;
+    } else if (!_levelThreeClinicTask6Progress.completed) {
+      if (_levelThreeClinicTask6Progress.introSeen) {
+        lockedDoorMessage.value = l3T6GoToComputerHint;
+        return;
+      }
+      _activeClinicDialogueTask = 6;
+      _activeDialogue = l3T6IntroDialogue;
+    } else if (_levelThreeClinicTask6Progress.testCompleted) {
+      lockedDoorMessage.value = l3LevelCompleteHint;
+      return;
+    } else {
+      _activeDialogue = l3FinalTestIntroDialogue;
+      _isShowingL3FinalTestIntro = true;
+    }
+    onDialogueRequested?.call('dr_reyes');
+    pauseEngine();
+    showOverlay('miaDialogue');
+  }
+
   void _openPuzzle() {
     if (!_levelOneProgress.completed) {
       if (!_levelOneProgress.introSeen) {
@@ -2243,6 +2588,148 @@ class RoomGame extends FlameGame with HasCollisionDetection {
       for (final zone in _mapComponents.whereType<InteractZone>()) {
         if (zone.action == MapObjectIds.tutorialPc) {
           zone.setTaskMarkerVisible(tutorialPcMarkerVisible.value);
+        }
+      }
+      return;
+    }
+
+    if (_isClinicMap) {
+      final taskOne = _levelThreeClinicProgress;
+      final taskTwo = _levelThreeClinicTask2Progress;
+      final taskThree = _levelThreeClinicTask3Progress;
+      final taskFour = _levelThreeClinicTask4Progress;
+      final taskFive = _levelThreeClinicTask5Progress;
+      final taskSix = _levelThreeClinicTask6Progress;
+      objectiveHint.value = !taskOne.completed
+          ? taskOne.introSeen
+                ? l3T1GoToComputerHint
+                : l3T1TalkToDoctorHint
+          : !taskTwo.completed
+          ? taskTwo.introSeen
+                ? l3T2GoToComputerHint
+                : l3T2TalkToDoctorHint
+          : !taskThree.completed
+          ? taskThree.introSeen
+                ? l3T3GoToComputerHint
+                : l3T3TalkToDoctorHint
+          : !taskFour.completed
+          ? taskFour.introSeen
+                ? l3T4GoToComputerHint
+                : l3T4TalkToDoctorHint
+          : !taskFive.completed
+          ? taskFive.introSeen
+                ? l3T5GoToComputerHint
+                : l3T5TalkToDoctorHint
+          : !taskSix.completed
+          ? taskSix.introSeen
+                ? l3T6GoToComputerHint
+                : l3T6TalkToDoctorHint
+          : taskSix.testCompleted
+          ? l3LevelCompleteHint
+          : l3FinalTestHint;
+      tutorialPcMarkerVisible.value = false;
+      taskPcMarkerVisible.value = !taskOne.completed
+          ? taskOne.introSeen
+          : !taskTwo.completed
+          ? taskTwo.introSeen
+          : !taskThree.completed
+          ? taskThree.introSeen
+          : !taskFour.completed
+          ? taskFour.introSeen
+          : !taskFive.completed
+          ? taskFive.introSeen
+          : taskSix.introSeen && !taskSix.completed;
+      taskGuideEntries.value = [
+        TaskGuideEntry(
+          title: 'L3-T1 · appointment_functions.h',
+          description: taskOne.completed
+              ? 'Task complete.'
+              : taskOne.introSeen
+              ? 'Go to the clinic computer to finish Task 1.'
+              : 'Talk to Dr. Reyes to get started.',
+          status: taskOne.completed
+              ? TaskGuideStatus.complete
+              : TaskGuideStatus.active,
+        ),
+        TaskGuideEntry(
+          title: 'L3-T2 · bookAppointment()',
+          description: taskTwo.completed
+              ? 'Task complete.'
+              : !taskOne.completed
+              ? 'Complete Task 1 to unlock this task.'
+              : taskTwo.introSeen
+              ? 'Go to the clinic computer to finish Task 2.'
+              : 'Talk to Dr. Reyes to get started.',
+          status: taskTwo.completed
+              ? TaskGuideStatus.complete
+              : taskOne.completed
+              ? TaskGuideStatus.active
+              : TaskGuideStatus.locked,
+        ),
+        TaskGuideEntry(
+          title: 'L3-T3 · viewAppointments()',
+          description: taskThree.completed
+              ? 'Task complete.'
+              : !taskTwo.completed
+              ? 'Complete Task 2 to unlock this task.'
+              : taskThree.introSeen
+              ? 'Go to the clinic computer to finish Task 3.'
+              : 'Talk to Dr. Reyes to get started.',
+          status: taskThree.completed
+              ? TaskGuideStatus.complete
+              : taskTwo.completed
+              ? TaskGuideStatus.active
+              : TaskGuideStatus.locked,
+        ),
+        TaskGuideEntry(
+          title: 'L3-T4 · searchAppointment()',
+          description: taskFour.completed
+              ? 'Task complete.'
+              : !taskThree.completed
+              ? 'Complete Task 3 to unlock this task.'
+              : taskFour.introSeen
+              ? 'Go to the clinic computer to finish Task 4.'
+              : 'Talk to Dr. Reyes to get started.',
+          status: taskFour.completed
+              ? TaskGuideStatus.complete
+              : taskThree.completed
+              ? TaskGuideStatus.active
+              : TaskGuideStatus.locked,
+        ),
+        TaskGuideEntry(
+          title: 'L3-T5 · cancelAppointment()',
+          description: taskFive.completed
+              ? 'Task complete.'
+              : !taskFour.completed
+              ? 'Complete Task 4 to unlock this task.'
+              : taskFive.introSeen
+              ? 'Go to the clinic computer to finish Task 5.'
+              : 'Talk to Dr. Reyes to get started.',
+          status: taskFive.completed
+              ? TaskGuideStatus.complete
+              : taskFour.completed
+              ? TaskGuideStatus.active
+              : TaskGuideStatus.locked,
+        ),
+        TaskGuideEntry(
+          title: 'L3-T6 · main.c',
+          description: taskSix.completed
+              ? 'Task complete.'
+              : !taskFive.completed
+              ? 'Complete Task 5 to unlock this task.'
+              : taskSix.introSeen
+              ? 'Go to the clinic computer to finish Task 6.'
+              : 'Talk to Dr. Reyes to get started.',
+          status: taskSix.completed
+              ? TaskGuideStatus.complete
+              : taskFive.completed
+              ? TaskGuideStatus.active
+              : TaskGuideStatus.locked,
+        ),
+      ];
+      for (final zone in _mapComponents.whereType<InteractZone>()) {
+        if (zone.action == MapObjectIds.clinicComputer) {
+          zone.setTaskMarkerVisible(taskPcMarkerVisible.value);
         }
       }
       return;
@@ -2749,6 +3236,74 @@ class RoomGame extends FlameGame with HasCollisionDetection {
     )..priority = 1;
   }
 
+  Future<FacingCharacter> _clinicDoctorFromMap(TiledMap map) async {
+    final characters = map.layers
+        .whereType<ObjectGroup>()
+        .expand((layer) => layer.objects)
+        .where((object) => object.name == MapObjectIds.clinicDoctorCharacter)
+        .toList(growable: false);
+    if (characters.length != 1 ||
+        characters.single.gid == null ||
+        characters.single.width <= 0 ||
+        characters.single.height <= 0 ||
+        characters.single.rotation != 0) {
+      throw StateError(
+        'Map "${tiledMapFileName(MapNames.clinic)}" must contain exactly one '
+        'unrotated tile object named '
+        '"${MapObjectIds.clinicDoctorCharacter}".',
+      );
+    }
+
+    final character = characters.single;
+    final gid = character.gid! & 0x1fffffff;
+    final tilesets = map.tilesets
+        .where((tileset) {
+          final firstGid = tileset.firstGid;
+          final tileCount = tileset.tileCount;
+          return firstGid != null &&
+              tileCount != null &&
+              gid >= firstGid &&
+              gid < firstGid + tileCount;
+        })
+        .toList(growable: false);
+    if (tilesets.length != 1 ||
+        tilesets.single.columns == null ||
+        tilesets.single.columns! <= 0) {
+      throw StateError(
+        'Map "${tiledMapFileName(MapNames.clinic)}" has no tileset for '
+        '"${MapObjectIds.clinicDoctorCharacter}" tile $gid.',
+      );
+    }
+
+    final tileset = tilesets.single;
+    final tileId = gid - tileset.firstGid!;
+    final image = await Images(prefix: '').load(_clinicDoctorSpritePath);
+    final spriteSheet = SpriteSheet(
+      image: image,
+      srcSize: Vector2.all(_tileSize),
+    );
+    final columns = tileset.columns!;
+    if (tileId >= spriteSheet.rows * spriteSheet.columns ||
+        columns != spriteSheet.columns) {
+      throw StateError(
+        'Map "${tiledMapFileName(MapNames.clinic)}" references tile $tileId '
+        'outside the bundled clinic character sheet.',
+      );
+    }
+
+    final xScale = _tileSize / map.tileWidth;
+    final yScale = _tileSize / map.tileHeight;
+    return FacingCharacter(
+      position: Vector2(
+        character.x * xScale,
+        (character.y - character.height) * yScale,
+      ),
+      spriteSheet: spriteSheet,
+      initialRow: tileId ~/ columns,
+      initialColumn: tileId % columns,
+    )..priority = 1;
+  }
+
   static Rect miaCollisionBoundsFromMap(
     TiledMap map, {
     String mapName = 'room_1_task_1.tmx',
@@ -2856,13 +3411,16 @@ class RoomGame extends FlameGame with HasCollisionDetection {
         MapTriggerAction.miaPc ||
         MapTriggerAction.miaNpc ||
         MapTriggerAction.schoolPc ||
-        MapTriggerAction.schoolNpc => false,
+        MapTriggerAction.schoolNpc ||
+        MapTriggerAction.clinicPc ||
+        MapTriggerAction.clinicNpc => false,
         _ => true,
       };
       final zonePosition = Vector2(object.x * xScale, object.y * yScale);
       final zoneSize = Vector2(object.width * xScale, object.height * yScale);
       if (route.action == MapTriggerAction.miaNpc ||
-          route.action == MapTriggerAction.schoolNpc) {
+          route.action == MapTriggerAction.schoolNpc ||
+          route.action == MapTriggerAction.clinicNpc) {
         const talkProximityPadding = 20.0;
         zonePosition.sub(Vector2.all(talkProximityPadding));
         zoneSize.add(Vector2.all(talkProximityPadding * 2));
@@ -2877,6 +3435,16 @@ class RoomGame extends FlameGame with HasCollisionDetection {
           ? _levelTwoAttendanceTask4Progress.introSeen
           : _levelTwoAttendanceTask5Progress.introSeen &&
                 !_levelTwoAttendanceTask5Progress.completed;
+      final clinicMarkerVisible = !_levelThreeClinicProgress.completed
+          ? _levelThreeClinicProgress.introSeen
+          : !_levelThreeClinicTask2Progress.completed
+          ? _levelThreeClinicTask2Progress.introSeen
+          : !_levelThreeClinicTask3Progress.completed
+          ? _levelThreeClinicTask3Progress.introSeen
+          : !_levelThreeClinicTask4Progress.completed
+          ? _levelThreeClinicTask4Progress.introSeen
+          : _levelThreeClinicTask5Progress.introSeen &&
+                !_levelThreeClinicTask5Progress.completed;
       zones.add(
         InteractZone(
           action: route.objectId,
@@ -2906,7 +3474,10 @@ class RoomGame extends FlameGame with HasCollisionDetection {
                                   !_levelOneProgress.completed) ||
                     normalizedMapName == MapNames.schoolInterior &&
                         route.action == MapTriggerAction.schoolPc &&
-                        attendanceMarkerVisible,
+                        attendanceMarkerVisible ||
+                    normalizedMapName == MapNames.clinic &&
+                        route.action == MapTriggerAction.clinicPc &&
+                        clinicMarkerVisible,
           position: zonePosition,
           size: zoneSize,
         ),
@@ -2928,6 +3499,12 @@ class RoomGame extends FlameGame with HasCollisionDetection {
       _levelTwoAttendanceTask3Progress = await state.loadL2T3();
       _levelTwoAttendanceTask4Progress = await state.loadL2T4();
       _levelTwoAttendanceTask5Progress = await state.loadL2T5();
+      _levelThreeClinicProgress = await state.loadL3T1();
+      _levelThreeClinicTask2Progress = await state.loadL3T2();
+      _levelThreeClinicTask3Progress = await state.loadL3T3();
+      _levelThreeClinicTask4Progress = await state.loadL3T4();
+      _levelThreeClinicTask5Progress = await state.loadL3T5();
+      _levelThreeClinicTask6Progress = await state.loadL3T6();
       _flowProgress = await state.loadGameFlowProgress();
     }
     l1T1Score.value = _levelOneProgress.score;
@@ -3192,7 +3769,7 @@ class RoomGame extends FlameGame with HasCollisionDetection {
       sheets.hair.image,
     ];
     final mia = isTaskRoom
-        ? MiaCharacter(
+        ? FacingCharacter(
             position: miaPositionFromMap(map, mapName: '$normalizedName.tmx'),
             spriteSheet: SpriteSheet(
               image: await Images(prefix: '').load(_miaSpritePath),
@@ -3202,6 +3779,9 @@ class RoomGame extends FlameGame with HasCollisionDetection {
         : null;
     final schoolTeacher = normalizedName == _schoolMapName
         ? await _schoolTeacherFromMap(map)
+        : null;
+    final clinicDoctor = normalizedName == MapNames.clinic
+        ? await _clinicDoctorFromMap(map)
         : null;
     final newPlayer =
         Player._(
@@ -3221,6 +3801,7 @@ class RoomGame extends FlameGame with HasCollisionDetection {
       newPlayer,
       ?schoolTeacher,
       ?upperMap,
+      ?clinicDoctor,
       ?mia,
     ];
 
@@ -3231,8 +3812,10 @@ class RoomGame extends FlameGame with HasCollisionDetection {
     _mapSize = nextMapSize;
     _player = newPlayer;
     _miaCharacter = mia;
+    _clinicDoctorCharacter = clinicDoctor;
     _isTownMap = normalizedName == MapNames.town;
     _isSchoolMap = normalizedName == _schoolMapName;
+    _isClinicMap = normalizedName == MapNames.clinic;
     _isTaskRoom = isTaskRoom;
     _mapComponents = nextComponents;
     _activeMapName = normalizedName;
@@ -3415,8 +3998,9 @@ class InteractZone extends PositionComponent with CollisionCallbacks {
       MapObjectIds.door4 ||
       MapObjectIds.playerDoor ||
       MapObjectIds.schoolDoor ||
-      MapObjectIds.libraryDoor ||
-      MapObjectIds.clinicDoor => 'E  LOCKED',
+      MapObjectIds.libraryDoor => 'E  ENTER',
+      MapObjectIds.libraryExit => 'E  EXIT',
+      MapObjectIds.clinicDoor => 'E  ENTER',
       _ => '',
     };
     if (prompt.isNotEmpty) {
@@ -3509,15 +4093,19 @@ class InteractZone extends PositionComponent with CollisionCallbacks {
   }
 }
 
-class MiaCharacter extends PositionComponent {
-  MiaCharacter({required Vector2 position, required SpriteSheet spriteSheet})
-    : super(position: position, size: Vector2.all(RoomGame._tileSize)) {
+class FacingCharacter extends PositionComponent {
+  FacingCharacter({
+    required Vector2 position,
+    required SpriteSheet spriteSheet,
+    this.initialRow = 0,
+    this.initialColumn = 1,
+  }) : super(position: position, size: Vector2.all(RoomGame._tileSize)) {
     debugMode = false;
     _spriteSheet = spriteSheet;
-    _facingRow = 0;
+    _facingRow = initialRow;
     _sprite = SpriteAnimationComponent(
       animation: SpriteAnimation.spriteList([
-        spriteSheet.getSprite(0, 1),
+        spriteSheet.getSprite(initialRow, initialColumn),
       ], stepTime: 1),
       size: Vector2.all(RoomGame._tileSize),
       paint: _pixelArtSpritePaint(),
@@ -3528,7 +4116,11 @@ class MiaCharacter extends PositionComponent {
 
   late final SpriteAnimationComponent _sprite;
   late final SpriteSheet _spriteSheet;
-  int _facingRow = 1;
+  final int initialRow;
+  final int initialColumn;
+  int _facingRow = 0;
+
+  int get facingRow => _facingRow;
 
   void facePosition(Vector2 target) {
     final delta = target - center;
@@ -3539,7 +4131,7 @@ class MiaCharacter extends PositionComponent {
     }
     _sprite
       ..animation = SpriteAnimation.spriteList([
-        _spriteSheet.getSprite(_facingRow, 1),
+        _spriteSheet.getSprite(_facingRow, initialColumn),
       ], stepTime: 1)
       ..playing = false;
   }

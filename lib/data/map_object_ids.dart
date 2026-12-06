@@ -5,6 +5,8 @@ class MapNames {
   static const town = 'town';
   static const miaRoom = 'room_1_task_1';
   static const schoolInterior = 'school_interior';
+  static const clinic = 'Clinic_map';
+  static const library = 'Library_map';
   static const legacyMiaRoom = 'Room_1 for task 1';
 }
 
@@ -33,7 +35,12 @@ class MapObjectIds {
   static const playerDoor = 'player_door';
   static const schoolDoor = 'school_door';
   static const libraryDoor = 'library_door';
+  static const libraryExit = 'library_exit';
   static const clinicDoor = 'clinic_door';
+  static const clinicExit = 'exit _door';
+  static const clinicNpc = 'Mr.Cruz interact Area';
+  static const clinicDoctorCharacter = 'Dr. Reyes';
+  static const clinicComputer = 'computer';
 }
 
 enum MapTriggerAction {
@@ -43,6 +50,8 @@ enum MapTriggerAction {
   miaNpc,
   schoolPc,
   schoolNpc,
+  clinicPc,
+  clinicNpc,
   townDoor,
   lockedDoor,
   miaExit,
@@ -105,6 +114,20 @@ const mapObjectMaps = <String, MapObjectMapDefinition>{
       MapObjectIds.schoolTeacherCharacter,
     },
   ),
+  MapNames.clinic: MapObjectMapDefinition(
+    spawnObjectId: MapObjectIds.spawnPoint,
+    objectIds: <String>{
+      MapObjectIds.spawnPoint,
+      MapObjectIds.clinicExit,
+      MapObjectIds.clinicNpc,
+      MapObjectIds.clinicDoctorCharacter,
+      MapObjectIds.clinicComputer,
+    },
+  ),
+  MapNames.library: MapObjectMapDefinition(
+    spawnObjectId: MapObjectIds.spawnPoint,
+    objectIds: <String>{MapObjectIds.spawnPoint, MapObjectIds.libraryExit},
+  ),
   MapNames.town: MapObjectMapDefinition(
     spawnObjectId: MapObjectIds.townSpawn,
     objectIds: <String>{
@@ -166,14 +189,30 @@ const mapTriggerRegistry = <MapTriggerDefinition>[
   MapTriggerDefinition(
     mapName: MapNames.town,
     objectId: MapObjectIds.libraryDoor,
-    action: MapTriggerAction.lockedDoor,
-    lockedMessage: 'This door is locked for now.',
+    action: MapTriggerAction.townDoor,
+    targetMap: MapNames.library,
+    targetSpawnObjectId: MapObjectIds.spawnPoint,
+  ),
+  MapTriggerDefinition(
+    mapName: MapNames.library,
+    objectId: MapObjectIds.libraryExit,
+    action: MapTriggerAction.townDoor,
+    targetMap: MapNames.town,
+    targetDoorId: MapObjectIds.libraryDoor,
   ),
   MapTriggerDefinition(
     mapName: MapNames.town,
     objectId: MapObjectIds.clinicDoor,
-    action: MapTriggerAction.lockedDoor,
-    lockedMessage: 'This door is locked for now.',
+    action: MapTriggerAction.townDoor,
+    targetMap: MapNames.clinic,
+    targetSpawnObjectId: MapObjectIds.spawnPoint,
+  ),
+  MapTriggerDefinition(
+    mapName: MapNames.clinic,
+    objectId: MapObjectIds.clinicExit,
+    action: MapTriggerAction.townDoor,
+    targetMap: MapNames.town,
+    targetDoorId: MapObjectIds.clinicDoor,
   ),
   MapTriggerDefinition(
     mapName: MapNames.miaRoom,
@@ -208,6 +247,16 @@ const mapTriggerRegistry = <MapTriggerDefinition>[
     mapName: MapNames.schoolInterior,
     objectId: MapObjectIds.schoolTeacherCharacter,
     action: MapTriggerAction.schoolNpc,
+  ),
+  MapTriggerDefinition(
+    mapName: MapNames.clinic,
+    objectId: MapObjectIds.clinicComputer,
+    action: MapTriggerAction.clinicPc,
+  ),
+  MapTriggerDefinition(
+    mapName: MapNames.clinic,
+    objectId: MapObjectIds.clinicNpc,
+    action: MapTriggerAction.clinicNpc,
   ),
 ];
 

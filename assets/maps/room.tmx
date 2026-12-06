@@ -66,7 +66,7 @@
    <point/>
   </object>
  </objectgroup>
- <objectgroup id="6" name="collision">
+ <objectgroup id="6" name="collision" visible="0">
   <object id="4" x="0.5" y="94.25" width="62.75" height="32"/>
   <object id="5" x="31.75" y="126.25" width="31.5" height="32.75"/>
   <object id="6" x="62.75" y="69" width="67.75" height="25.25"/>
@@ -80,7 +80,7 @@
   <object id="14" x="292.75" y="297" width="23.75" height="19.75"/>
   <object id="15" x="5.25" y="301.25" width="23" height="14.75"/>
  </objectgroup>
- <objectgroup id="7" name="interact">
+ <objectgroup id="7" name="interact" visible="0">
   <object id="16" name="tutorial_PC" x="228" y="125.25" width="56.75" height="14.75"/>
   <object id="17" name="exit_tutorial" x="63" y="301.25" width="33" height="17.75"/>
  </objectgroup>
