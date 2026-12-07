@@ -54,7 +54,7 @@ void main() {
       );
     }
 
-    await tester.tap(find.text('Submit answer'));
+    await tester.tap(find.text('Check answer'));
     await tester.pumpAndSettle();
 
     expect(progress.completed, isTrue);

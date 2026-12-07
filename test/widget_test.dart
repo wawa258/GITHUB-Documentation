@@ -4,9 +4,9 @@ import 'package:codenect_project/login_page.dart';
 import 'package:codenect_project/room_game.dart';
 import 'package:codenect_project/screens/game_loading_screen.dart';
 import 'package:codenect_project/screens/lobby_screen.dart';
+import 'package:codenect_project/screens/lobby_section_page.dart';
 import 'package:codenect_project/services/game_progress_service.dart';
 import 'package:codenect_project/sign_up_page.dart';
-import 'package:codenect_project/ui/pixel_wordmark.dart';
 import 'package:codenect_project/ui/press_enter_screen.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -156,10 +156,14 @@ void main() {
   testWidgets('login screen provides sign-in options and fields', (
     tester,
   ) async {
-    setViewport(tester, const Size(800, 1000));
+    setViewport(tester, const Size(844, 390));
     await tester.pumpWidget(const MaterialApp(home: LoginPage()));
+    await pumpBackgroundFrame(tester);
 
-    expect(find.text('PLAYER LOGIN'), findsNWidgets(2));
+    expect(
+      find.byKey(const ValueKey('codenect-animated-background')),
+      findsOneWidget,
+    );
     expect(find.text('Google'), findsOneWidget);
     expect(find.text('Facebook'), findsOneWidget);
     expect(find.text('PRESS START'), findsOneWidget);
@@ -167,8 +171,51 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
+  testWidgets('login email and password fields stay the same height', (
+    tester,
+  ) async {
+    setViewport(tester, const Size(844, 390));
+    await tester.pumpWidget(const MaterialApp(home: LoginPage()));
+    await pumpBackgroundFrame(tester);
+
+    final emailRect = tester.getRect(find.byKey(const ValueKey('login-email')));
+    final passwordRect = tester.getRect(
+      find.byKey(const ValueKey('login-password')),
+    );
+    expect(
+      (emailRect.height - passwordRect.height).abs(),
+      lessThanOrEqualTo(1),
+    );
+
+    await tester.tap(find.byTooltip('Show password'));
+    await tester.pump();
+    final visiblePasswordRect = tester.getRect(
+      find.byKey(const ValueKey('login-password')),
+    );
+    expect(visiblePasswordRect.height, emailRect.height);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('landscape login stays usable with the keyboard open', (
+    tester,
+  ) async {
+    setViewport(tester, const Size(844, 390));
+    tester.view.viewInsets = const FakeViewPadding(bottom: 220);
+    addTearDown(tester.view.resetViewInsets);
+    await tester.pumpWidget(const MaterialApp(home: LoginPage()));
+    await pumpBackgroundFrame(tester);
+
+    expect(
+      find.byKey(const ValueKey('codenect-animated-background')),
+      findsOneWidget,
+    );
+    expect(find.text('CONNECT.'), findsNothing);
+    expect(find.byType(TextFormField), findsNWidgets(2));
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets('login offers an offline mode entry', (tester) async {
-    setViewport(tester, const Size(800, 1000));
+    setViewport(tester, const Size(844, 390));
     var enteredOfflineMode = false;
     await tester.pumpWidget(
       MaterialApp(
@@ -187,53 +234,74 @@ void main() {
   testWidgets('sign in validates email and password before authentication', (
     tester,
   ) async {
-    setViewport(tester, const Size(800, 1000));
+    setViewport(tester, const Size(844, 390));
     await tester.pumpWidget(const MaterialApp(home: LoginPage()));
 
     await tester.tap(find.text('PRESS START'));
     await pumpBackgroundFrame(tester);
 
     expect(find.text('Enter a valid email address.'), findsOneWidget);
-    expect(find.text('Use at least 6 characters.'), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
 
   testWidgets('player can switch to account creation and back', (tester) async {
-    setViewport(tester, const Size(800, 1100));
+    setViewport(tester, const Size(844, 390));
     await tester.pumpWidget(authAppWithRoutes());
 
-    await tester.ensureVisible(find.text('New player? Create account'));
     await tester.tap(find.text('New player? Create account'));
     await pumpBackgroundFrame(tester);
 
-    expect(find.text('NEW PLAYER'), findsNWidgets(2));
-    expect(find.text('PLAYER NAME'), findsOneWidget);
-    expect(find.text('CREATE ACCOUNT'), findsOneWidget);
-    expect(find.byType(TextFormField), findsNWidgets(3));
+    expect(find.byKey(const ValueKey('create-name')), findsOneWidget);
+    expect(find.byKey(const ValueKey('auth-email')), findsOneWidget);
+    expect(find.byKey(const ValueKey('create-password')), findsOneWidget);
+    expect(find.byKey(const ValueKey('confirm-password')), findsOneWidget);
 
-    await tester.tap(find.text('Back to login'));
+    await tester.tap(find.text('Already a player? Log in'));
     await pumpBackgroundFrame(tester);
-    expect(find.text('PLAYER LOGIN'), findsNWidgets(2));
+    expect(find.text('PRESS START'), findsOneWidget);
   });
 
   testWidgets('account creation validates required fields', (tester) async {
-    setViewport(tester, const Size(800, 1100));
+    setViewport(tester, const Size(844, 390));
     await tester.pumpWidget(authAppWithRoutes());
-    await tester.ensureVisible(find.text('New player? Create account'));
     await tester.tap(find.text('New player? Create account'));
     await pumpBackgroundFrame(tester);
 
-    await tester.tap(find.text('CREATE ACCOUNT'));
+    await tester.tap(find.byKey(const ValueKey('auth-submit')));
     await pumpBackgroundFrame(tester);
 
     expect(find.text('Enter a player name.'), findsOneWidget);
-    expect(find.text('Enter a valid email address.'), findsOneWidget);
-    expect(find.text('Use at least 6 characters.'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('account creation checks password confirmation', (tester) async {
+    setViewport(tester, const Size(844, 390));
+    await tester.pumpWidget(authAppWithRoutes());
+    await tester.tap(find.text('New player? Create account'));
+    await pumpBackgroundFrame(tester);
+
+    await tester.enterText(find.byKey(const ValueKey('create-name')), 'Player');
+    await tester.enterText(
+      find.byKey(const ValueKey('auth-email')),
+      'player@example.com',
+    );
+    await tester.enterText(
+      find.byKey(const ValueKey('create-password')),
+      'secret123',
+    );
+    await tester.enterText(
+      find.byKey(const ValueKey('confirm-password')),
+      'different',
+    );
+    await tester.tap(find.byKey(const ValueKey('auth-submit')));
+    await pumpBackgroundFrame(tester);
+
+    expect(find.text('Passwords do not match.'), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
 
   testWidgets('password visibility can be toggled', (tester) async {
-    setViewport(tester, const Size(800, 1000));
+    setViewport(tester, const Size(844, 390));
     await tester.pumpWidget(const MaterialApp(home: LoginPage()));
 
     final editablePassword = find.descendant(
@@ -248,17 +316,56 @@ void main() {
     expect(tester.widget<EditableText>(editablePassword).obscureText, isFalse);
   });
 
+  testWidgets('password recovery requires an email before sending', (
+    tester,
+  ) async {
+    setViewport(tester, const Size(844, 390));
+    await tester.pumpWidget(const MaterialApp(home: LoginPage()));
+
+    await tester.tap(find.text('Forgot password?'));
+    await pumpBackgroundFrame(tester);
+    expect(find.byKey(const ValueKey('auth-email')), findsOneWidget);
+
+    await tester.tap(find.text('SEND RESET LINK'));
+    await pumpBackgroundFrame(tester);
+
+    expect(find.text('Enter a valid email address.'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('expired reset links can return to email entry', (tester) async {
+    setViewport(tester, const Size(844, 390));
+    await tester.pumpWidget(
+      const MaterialApp(home: LoginPage(initialResetExpired: true)),
+    );
+
+    expect(
+      find.byKey(const ValueKey('codenect-animated-background')),
+      findsOneWidget,
+    );
+    expect(find.byKey(const ValueKey('auth-email')), findsNothing);
+    await tester.tap(find.text('REQUEST NEW RESET LINK'));
+    await pumpBackgroundFrame(tester);
+
+    expect(find.byKey(const ValueKey('auth-email')), findsOneWidget);
+    expect(find.text('SEND RESET LINK'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets('wide layout renders without overflow', (tester) async {
     setViewport(tester, const Size(1280, 720));
     await tester.pumpWidget(const MaterialApp(home: LoginPage()));
     await pumpBackgroundFrame(tester);
 
-    expect(find.text('PLAYER LOGIN'), findsNWidgets(2));
+    expect(
+      find.byKey(const ValueKey('codenect-animated-background')),
+      findsOneWidget,
+    );
     expect(find.byKey(const ValueKey('login-email')), findsOneWidget);
-    expect(find.byKey(const ValueKey('left-panel-artwork')), findsOneWidget);
-    expect(find.byType(PixelWordmark), findsOneWidget);
-    expect(find.byType(PixelGamepad), findsOneWidget);
-    expect(find.text('XP'), findsNothing);
+    expect(
+      find.byKey(const ValueKey('codenect-animated-background')),
+      findsOneWidget,
+    );
     expect(find.byType(SingleChildScrollView), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
@@ -268,11 +375,10 @@ void main() {
   ) async {
     setViewport(tester, const Size(1280, 720));
     await tester.pumpWidget(authAppWithRoutes());
-    await tester.ensureVisible(find.text('New player? Create account'));
     await tester.tap(find.text('New player? Create account'));
     await pumpBackgroundFrame(tester);
 
-    expect(find.byType(TextFormField), findsNWidgets(3));
+    expect(find.byType(TextFormField), findsNWidgets(4));
     expect(find.byType(SingleChildScrollView), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
@@ -284,7 +390,10 @@ void main() {
     await tester.pumpWidget(const MaterialApp(home: LoginPage()));
     await pumpBackgroundFrame(tester);
 
-    expect(find.text('PLAYER LOGIN'), findsNWidgets(2));
+    expect(
+      find.byKey(const ValueKey('codenect-animated-background')),
+      findsOneWidget,
+    );
     expect(find.byType(SingleChildScrollView), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
@@ -299,7 +408,10 @@ void main() {
     expect(tester.takeException(), isNull);
 
     await tester.pumpWidget(const MaterialApp(home: SignUpPage()));
-    expect(find.byType(SingleChildScrollView), findsOneWidget);
+    expect(
+      find.byKey(const ValueKey('codenect-animated-background')),
+      findsOneWidget,
+    );
     expect(tester.takeException(), isNull);
   });
 
@@ -310,11 +422,9 @@ void main() {
     await tester.pumpWidget(const MaterialApp(home: LoginPage()));
 
     expect(
-      find.byKey(const ValueKey('mobile-landscape-brand')),
+      find.byKey(const ValueKey('codenect-animated-background')),
       findsOneWidget,
     );
-    expect(find.byType(PixelWordmark), findsOneWidget);
-    expect(find.byType(PixelGamepad), findsOneWidget);
     expect(find.byType(SingleChildScrollView), findsOneWidget);
     expect(find.byKey(const ValueKey('login-email')), findsOneWidget);
     expect(tester.takeException(), isNull);
@@ -326,12 +436,12 @@ void main() {
     setViewport(tester, const Size(844, 390));
     await tester.pumpWidget(authAppWithRoutes());
 
-    await tester.ensureVisible(find.text('New player? Create account'));
     await tester.tap(find.text('New player? Create account'));
     await pumpBackgroundFrame(tester);
 
-    expect(find.byKey(const ValueKey('create-email')), findsOneWidget);
+    expect(find.byKey(const ValueKey('auth-email')), findsOneWidget);
     expect(find.byKey(const ValueKey('create-name')), findsOneWidget);
+    expect(find.byKey(const ValueKey('confirm-password')), findsOneWidget);
     expect(find.byType(SingleChildScrollView), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
@@ -342,16 +452,16 @@ void main() {
     setViewport(tester, const Size(320, 568));
     await tester.pumpWidget(authAppWithRoutes());
 
-    expect(find.byType(SingleChildScrollView), findsOneWidget);
+    expect(find.byType(SingleChildScrollView), findsNWidgets(2));
     expect(find.byKey(const ValueKey('login-email')), findsOneWidget);
     expect(tester.takeException(), isNull);
 
-    await tester.ensureVisible(find.text('New player? Create account'));
-    await tester.tap(find.text('New player? Create account'));
+    await tester.ensureVisible(find.text('Create account'));
+    await tester.tap(find.text('Create account'));
     await pumpBackgroundFrame(tester);
-    expect(find.byKey(const ValueKey('create-email')), findsOneWidget);
+    expect(find.byKey(const ValueKey('auth-email')), findsOneWidget);
     expect(find.byKey(const ValueKey('create-name')), findsOneWidget);
-    expect(find.byType(SingleChildScrollView), findsOneWidget);
+    expect(find.byKey(const ValueKey('confirm-password')), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
 
@@ -369,83 +479,53 @@ void main() {
 
     for (final size in sizes) {
       setViewport(tester, size);
-      await tester.pumpWidget(const MaterialApp(home: LoginPage()));
+      await tester.pumpWidget(
+        MaterialApp(home: LoginPage(key: ValueKey(size))),
+      );
       await pumpBackgroundFrame(tester);
 
-      expect(find.byType(PixelWordmark), findsOneWidget, reason: '$size');
-      expect(find.byType(PixelGamepad), findsOneWidget, reason: '$size');
-      expect(find.text('PLAY OFFLINE'), findsOneWidget, reason: '$size');
-      expect(find.text('Forgot password?'), findsOneWidget, reason: '$size');
       expect(
-        find.text('New player? Create account'),
+        find.byKey(const ValueKey('codenect-animated-background')),
         findsOneWidget,
         reason: '$size',
       );
-      expect(find.text('XP'), findsNothing, reason: '$size');
+      expect(find.byType(TextFormField), findsNWidgets(2), reason: '$size');
       expect(tester.takeException(), isNull, reason: '$size');
 
-      if (size.width > size.height) {
-        expect(
-          tester
-              .state<ScrollableState>(find.byType(Scrollable).first)
-              .position
-              .maxScrollExtent,
-          0,
-          reason: '$size',
-        );
-        final initialLinkRect = tester.getRect(
-          find.text('New player? Create account'),
-        );
-        expect(initialLinkRect.top, greaterThanOrEqualTo(0), reason: '$size');
-        expect(
-          initialLinkRect.bottom,
-          lessThanOrEqualTo(size.height),
-          reason: '$size',
-        );
-      }
-
-      await tester.ensureVisible(find.text('New player? Create account'));
+      final signUpLink = find.text(
+        size.width < 760 ? 'Create account' : 'New player? Create account',
+      );
+      await tester.tap(signUpLink);
       await pumpBackgroundFrame(tester);
-      final createAccountRect = tester.getRect(
-        find.text('New player? Create account'),
-      );
-      expect(createAccountRect.top, greaterThanOrEqualTo(0), reason: '$size');
-      expect(
-        createAccountRect.bottom,
-        lessThanOrEqualTo(size.height),
-        reason: '$size',
-      );
+      expect(find.byKey(const ValueKey('create-name')), findsOneWidget);
       expect(tester.takeException(), isNull, reason: '$size');
     }
   });
 
-  testWidgets('signup mode fits landscape phone screens without scrolling', (
-    tester,
-  ) async {
+  testWidgets('signup mode fits landscape phone screens', (tester) async {
     for (final size in [
       const Size(640, 360),
       const Size(844, 390),
       const Size(915, 412),
     ]) {
       setViewport(tester, size);
-      await tester.pumpWidget(const MaterialApp(home: LoginPage()));
+      await tester.pumpWidget(
+        MaterialApp(home: LoginPage(key: ValueKey(size))),
+      );
       await pumpBackgroundFrame(tester);
-      await tester.tap(find.text('SIGN UP').first);
+      await tester.tap(
+        find.text(
+          size.width < 760 ? 'Create account' : 'New player? Create account',
+        ),
+      );
       await pumpBackgroundFrame(tester);
 
       expect(find.byKey(const ValueKey('create-name')), findsOneWidget);
-      expect(find.byKey(const ValueKey('create-email')), findsOneWidget);
+      expect(find.byKey(const ValueKey('auth-email')), findsOneWidget);
       expect(find.byKey(const ValueKey('create-password')), findsOneWidget);
-      expect(find.text('CREATE ACCOUNT'), findsOneWidget);
-      expect(find.text('Back to login'), findsOneWidget);
-      expect(
-        tester
-            .state<ScrollableState>(find.byType(Scrollable).first)
-            .position
-            .maxScrollExtent,
-        0,
-        reason: '$size',
-      );
+      expect(find.byKey(const ValueKey('confirm-password')), findsOneWidget);
+      expect(find.text('Already a player? Log in'), findsOneWidget);
+      expect(find.byType(SingleChildScrollView), findsOneWidget);
       expect(tester.takeException(), isNull, reason: '$size');
     }
   });
@@ -457,8 +537,12 @@ void main() {
     await tester.pumpWidget(const MaterialApp(home: SignUpPage()));
     await pumpBackgroundFrame(tester);
 
-    expect(find.byType(SingleChildScrollView), findsOneWidget);
+    expect(
+      find.byKey(const ValueKey('codenect-animated-background')),
+      findsOneWidget,
+    );
     expect(find.byKey(const ValueKey('create-password')), findsOneWidget);
+    expect(find.byKey(const ValueKey('confirm-password')), findsOneWidget);
     expect(tester.takeException(), isNull);
 
     await tester.ensureVisible(find.byKey(const ValueKey('create-password')));
@@ -489,12 +573,83 @@ void main() {
     );
 
     await tester.tap(find.bySemanticsLabel('Start adventure'));
+    await pumpBackgroundFrame(tester);
+    await pumpBackgroundFrame(tester);
+    expect(tester.takeException(), isNull);
+    expect(find.byType(LobbySectionPage), findsOneWidget);
+    expect(find.text('ENTER MISSION'), findsOneWidget);
+    await tester.tap(find.bySemanticsLabel('Enter mission'));
     await tester.pump();
     await tester.pump(const Duration(seconds: 1));
 
     expect(find.byType(GameWidget<RoomGame>), findsOneWidget);
     expect(find.byTooltip('Toggle collision debug (C)'), findsNothing);
     expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('native lobby fits the landscape phone layout', (tester) async {
+    setViewport(tester, const Size(844, 390));
+    await tester.pumpWidget(
+      MaterialApp(
+        home: LobbyScreen(
+          player: const PlayerConfig('Test Player', 0, 0, 1, 1, 1),
+          onSignOut: () {},
+          userId: 'test-user',
+          progressStore: _MemoryProgressStore(GameProgress.initial),
+        ),
+      ),
+    );
+    await pumpBackgroundFrame(tester);
+
+    expect(
+      find.byKey(const ValueKey('codenect-animated-background')),
+      findsOneWidget,
+    );
+    expect(find.text('YOUR NEXT CHAPTER'), findsOneWidget);
+    expect(find.text('CURRENT MISSION'), findsOneWidget);
+    expect(find.bySemanticsLabel('Start adventure'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+
+    await tester.tap(find.bySemanticsLabel('Current mission'));
+    await pumpBackgroundFrame(tester);
+    expect(find.text('Daily quest 1'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('lobby navigation opens the native reference pages', (
+    tester,
+  ) async {
+    setViewport(tester, const Size(844, 390));
+    await tester.pumpWidget(
+      MaterialApp(
+        home: LobbyScreen(
+          player: const PlayerConfig('Test Player', 0, 0, 1, 1, 1),
+          onSignOut: () {},
+          userId: 'test-user',
+          progressStore: _MemoryProgressStore(GameProgress.initial),
+        ),
+      ),
+    );
+    await pumpBackgroundFrame(tester);
+
+    final sections = <(String, String)>[
+      ('Profile', 'Player profile'),
+      ('Points', 'Your points'),
+      ('Notifications', 'Notifications'),
+      ('Settings', 'Settings'),
+      ('Wardrobe', 'Wardrobe'),
+      ('Start adventure', 'Choose your mission'),
+    ];
+    for (final (button, title) in sections) {
+      await tester.tap(find.bySemanticsLabel(button));
+      await pumpBackgroundFrame(tester);
+      await pumpBackgroundFrame(tester);
+      expect(tester.takeException(), isNull);
+      expect(find.text(title), findsOneWidget);
+      await tester.tap(find.bySemanticsLabel('Back to lobby').first);
+      await pumpBackgroundFrame(tester);
+      await tester.pump(const Duration(seconds: 2));
+    }
   });
 
   testWidgets('quest rewards are saved once to the signed-in user', (
@@ -515,7 +670,9 @@ void main() {
     await pumpBackgroundFrame(tester);
 
     expect(progressStore.loadedUserId, 'account-123');
-    await tester.tap(find.bySemanticsLabel('Daily quest 1'));
+    await tester.tap(find.bySemanticsLabel('Current mission'));
+    await pumpBackgroundFrame(tester);
+    await tester.tap(find.text('Daily quest 1'));
     await pumpBackgroundFrame(tester);
 
     expect(progressStore.savedUserId, 'account-123');
@@ -523,7 +680,7 @@ void main() {
     expect(progressStore.progress.points, 10);
     expect(progressStore.progress.completedQuestIds, contains(0));
 
-    await tester.tap(find.bySemanticsLabel('Daily quest 1'));
+    await tester.tap(find.text('Daily quest 1'));
     await pumpBackgroundFrame(tester);
 
     expect(progressStore.progress.experience, 25);

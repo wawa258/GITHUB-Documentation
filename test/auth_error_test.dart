@@ -3,7 +3,7 @@ import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {
-  test('Google sign-in configuration errors give actionable messages', () {
+  test('social sign-in configuration errors give actionable messages', () {
     final providerDisabled = authErrorMessage(
       FirebaseAuthException(code: 'operation-not-allowed'),
     );
@@ -16,9 +16,23 @@ void main() {
         message: 'Open the app in Chrome.',
       ),
     );
+    final missingCertificate = authErrorMessage(
+      FirebaseAuthException(
+        code: 'internal-error',
+        message: 'Unable to get your package certificate hash.',
+      ),
+    );
+    final platformCertificate = socialAuthErrorMessage(
+      Exception(
+        'There was an error while trying to get your package certificate hash.',
+      ),
+      providerName: 'Google',
+    );
 
-    expect(providerDisabled, contains('Enable Google'));
+    expect(providerDisabled, contains('Enable it under Sign-in method'));
     expect(domainNotAllowed, contains('Add its domain'));
     expect(unsupportedPlatform, 'Open the app in Chrome.');
+    expect(missingCertificate, contains('SHA-1 certificate'));
+    expect(platformCertificate, contains('SHA-1 certificate'));
   });
 }

@@ -1,8 +1,6 @@
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
-import 'package:flutter_svg/flutter_svg.dart';
 
-import 'computer_widgets.dart';
+import 'final_test_frame.dart';
 
 class LevelOneFinalTestScreen extends StatefulWidget {
   const LevelOneFinalTestScreen({super.key, required this.onExit});
@@ -98,11 +96,13 @@ void completeTask();
   final ScrollController _terminalScrollController = ScrollController();
   final List<String> _tasks = [];
   final Set<int> _completedTasks = {};
-  final List<_TerminalLine> _terminalLines = [];
-  String _activeTab = 'Terminal';
+  final List<FinalTestLine> _terminalLines = [];
+  String _activeTab = FinalTestFrame.terminalTab;
   _ProgramInput _inputMode = _ProgramInput.none;
   bool _hasRun = false;
   bool _hasExited = false;
+  bool _viewedTasks = false;
+  bool _testPassed = false;
 
   @override
   void dispose() {
@@ -112,12 +112,7 @@ void completeTask();
   }
 
   void _append(String text, {bool input = false}) {
-    _terminalLines.add(
-      _TerminalLine(
-        text,
-        input ? const Color(0xFFEDE8FA) : ComputerColors.green,
-      ),
-    );
+    _terminalLines.add(FinalTestLine(text, input: input));
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (_terminalScrollController.hasClients) {
         _terminalScrollController.jumpTo(
@@ -145,6 +140,8 @@ void completeTask();
       _inputController.clear();
       _hasRun = true;
       _hasExited = false;
+      _viewedTasks = false;
+      _testPassed = false;
       _append('> run', input: true);
       _showMenu();
     });
@@ -172,6 +169,7 @@ void completeTask();
               if (_tasks.isEmpty) {
                 _append('No tasks yet.');
               } else {
+                _viewedTasks = true;
                 for (var index = 0; index < _tasks.length; index++) {
                   _append(
                     '[${_completedTasks.contains(index) ? 'x' : 'i'}] '
@@ -187,6 +185,15 @@ void completeTask();
               _append('Goodbye!');
               _inputMode = _ProgramInput.none;
               _hasExited = true;
+              _testPassed =
+                  _tasks.length >= 2 &&
+                  _viewedTasks &&
+                  _completedTasks.isNotEmpty;
+              _append(
+                _testPassed
+                    ? 'Test passed: tasks added, viewed, and completed.'
+                    : 'Test incomplete. Run the program and try again.',
+              );
             default:
               _append('Invalid choice!');
               _showMenu();
@@ -214,305 +221,56 @@ void completeTask();
 
   @override
   Widget build(BuildContext context) {
-    return Focus(
-      autofocus: true,
-      onKeyEvent: (node, event) {
-        if (event is KeyDownEvent &&
-            event.logicalKey == LogicalKeyboardKey.escape) {
-          widget.onExit();
-          return KeyEventResult.handled;
-        }
-        return KeyEventResult.ignored;
-      },
-      child: Material(
-        color: const Color(0xFF090611),
-        child: SafeArea(
-          child: Center(
-            child: FittedBox(
-              fit: BoxFit.contain,
-              child: SizedBox(
-                width: 844,
-                height: 390,
-                child: Stack(
-                  children: [
-                    Positioned.fill(
-                      child: SvgPicture.asset(
-                        'assets/images/Run Program.svg',
-                        fit: BoxFit.fill,
-                      ),
-                    ),
-                    _buildTabs(),
-                    Positioned(
-                      left: 28,
-                      top: 108,
-                      width: 788,
-                      height: 189,
-                      child: _activeTab == 'Terminal'
-                          ? _buildTerminalOutput()
-                          : _buildCodeView(),
-                    ),
-                    Positioned(
-                      left: 26.5,
-                      top: 306.5,
-                      width: 691,
-                      height: 39,
-                      child: _buildInputRow(),
-                    ),
-                    Positioned(
-                      left: 26.5,
-                      top: 17.5,
-                      width: 35,
-                      height: 35,
-                      child: Material(
-                        color: Colors.transparent,
-                        child: InkWell(
-                          onTap: widget.onExit,
-                          child: const SizedBox.expand(),
-                        ),
-                      ),
-                    ),
-                    Positioned(
-                      left: 678,
-                      top: 17,
-                      width: 140,
-                      height: 36,
-                      child: Material(
-                        key: const ValueKey('final-program-run'),
-                        color: Colors.transparent,
-                        child: InkWell(
-                          onTap: _runProgram,
-                          child: const SizedBox.expand(),
-                        ),
-                      ),
-                    ),
-                    Positioned(
-                      left: 726.5,
-                      top: 306.5,
-                      width: 91,
-                      height: 39,
-                      child: Material(
-                        key: const ValueKey('final-program-enter'),
-                        color: Colors.transparent,
-                        child: InkWell(
-                          onTap: () => _submitInput(_inputController.text),
-                          child: const SizedBox.expand(),
-                        ),
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-            ),
-          ),
-        ),
-      ),
-    );
-  }
-
-  Widget _buildTabs() {
-    const tabs = <(String, double)>[
-      ('main.c', 82),
-      ('todo.c', 82),
-      ('todo.h', 82),
-      ('Terminal', 94),
-    ];
-    return Positioned(
-      left: 28,
-      top: 72,
-      width: 788,
-      height: 36,
-      child: Row(
-        children: [
-          for (final (tab, width) in tabs)
-            SizedBox(
-              width: width,
-              child: InkWell(
-                onTap: () => setState(() => _activeTab = tab),
-                child: Container(
-                  alignment: Alignment.center,
-                  decoration: BoxDecoration(
-                    color: _activeTab == tab
-                        ? ComputerColors.codeBackground
-                        : const Color(0xFF1A0B3D),
-                    border: Border(
-                      bottom: BorderSide(
-                        color: _activeTab == tab
-                            ? ComputerColors.yellow
-                            : const Color(0xFF352259),
-                        width: _activeTab == tab ? 2 : 1,
-                      ),
-                    ),
-                  ),
-                  child: Text(
-                    tab,
-                    style: TextStyle(
-                      color: _activeTab == tab
-                          ? ComputerColors.yellow
-                          : ComputerColors.purpleLight,
-                      fontSize: 11,
-                      fontFamily: 'monospace',
-                    ),
-                  ),
-                ),
-              ),
-            ),
-          const Expanded(
-            child: DecoratedBox(
-              decoration: BoxDecoration(color: Color(0xFF1A0B3D)),
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-
-  Widget _buildTerminalOutput() {
-    return Container(
-      color: ComputerColors.codeBackground,
-      padding: const EdgeInsets.fromLTRB(24, 14, 14, 10),
-      child: _terminalLines.isEmpty
-          ? const Align(
-              alignment: Alignment.topLeft,
-              child: Text(
-                'Click Run program to test the to-do list.',
-                style: TextStyle(
-                  color: ComputerColors.purpleLight,
-                  fontFamily: 'monospace',
-                  fontSize: 12,
-                ),
-              ),
-            )
-          : ListView.builder(
-              controller: _terminalScrollController,
-              itemCount: _terminalLines.length,
-              itemBuilder: (context, index) {
-                final line = _terminalLines[index];
-                return Text(
-                  line.text,
-                  style: TextStyle(
-                    color: line.color,
-                    fontFamily: 'monospace',
-                    fontSize: 12,
-                    height: 1.45,
-                  ),
-                );
-              },
-            ),
-    );
-  }
-
-  Widget _buildInputRow() {
     final inputEnabled =
-        _activeTab == 'Terminal' &&
+        _activeTab == FinalTestFrame.terminalTab &&
         _inputMode != _ProgramInput.none &&
         !_hasExited;
-    return Container(
-      decoration: BoxDecoration(
-        color: ComputerColors.codeBackground,
-        border: Border.all(color: const Color(0xFF352259)),
-      ),
-      padding: const EdgeInsets.symmetric(horizontal: 12),
-      child: Row(
-        children: [
-          const Text(
-            '>',
-            style: TextStyle(
-              color: ComputerColors.yellow,
-              fontFamily: 'monospace',
-              fontSize: 13,
-              fontWeight: FontWeight.bold,
-            ),
-          ),
-          const SizedBox(width: 10),
-          Expanded(
-            child: TextField(
-              key: const ValueKey('final-program-input'),
-              controller: _inputController,
-              enabled: inputEnabled,
-              onSubmitted: _submitInput,
-              style: const TextStyle(
-                color: Colors.white,
-                fontFamily: 'monospace',
-                fontSize: 13,
-              ),
-              decoration: InputDecoration(
-                border: InputBorder.none,
-                isDense: true,
-                hintText: !_hasRun
-                    ? 'Run the program to begin'
-                    : _hasExited
-                    ? 'Program finished'
-                    : switch (_inputMode) {
-                        _ProgramInput.choice => 'Type a menu choice (1-4)',
-                        _ProgramInput.task => 'Type a task, then press Enter',
-                        _ProgramInput.taskNumber => 'Enter a task number',
-                        _ProgramInput.none => '',
-                      },
-                hintStyle: const TextStyle(
-                  color: ComputerColors.purpleLight,
-                  fontFamily: 'monospace',
-                  fontSize: 13,
-                ),
-              ),
-            ),
-          ),
+    return FinalTestFrame(
+      levelLabel: 'LEVEL 1 · RUN PROGRAM',
+      title: 'To-Do List System',
+      level: 1,
+      onBack: widget.onExit,
+      runKey: const ValueKey('final-program-run'),
+      onRun: _runProgram,
+      files: _files,
+      activeTab: _activeTab,
+      onTabSelected: (tab) => setState(() => _activeTab = tab),
+      lines: _terminalLines,
+      emptyMessage: 'Click Run program to test the to-do list.',
+      terminalScrollController: _terminalScrollController,
+      inputController: _inputController,
+      inputKey: const ValueKey('final-program-input'),
+      enterKey: const ValueKey('final-program-enter'),
+      inputEnabled: inputEnabled,
+      inputHint: !_hasRun
+          ? 'Run the program to begin'
+          : _hasExited
+          ? 'Program finished'
+          : switch (_inputMode) {
+              _ProgramInput.choice => 'Type a menu choice (1-4)',
+              _ProgramInput.task => 'Type a task, then press Enter',
+              _ProgramInput.taskNumber => 'Enter a task number',
+              _ProgramInput.none => '',
+            },
+      onSubmit: _submitInput,
+      hasRun: _hasRun,
+      finished: _hasExited,
+      checklist: FinalTestChecklist(
+        description:
+            'Add two tasks, view your list, mark one task complete, then '
+            'exit the program.',
+        items: [
+          ('Add two tasks (choice 1)', _tasks.length >= 2),
+          ('View your tasks (choice 2)', _viewedTasks),
+          ('Complete a task (choice 3)', _completedTasks.isNotEmpty),
+          ('Exit with choice 4', _hasExited && _testPassed),
         ],
-      ),
-    );
-  }
-
-  Widget _buildCodeView() {
-    final code = _files[_activeTab];
-    if (code == null) return const SizedBox.shrink();
-    final lines = code.split('\n');
-    return Container(
-      width: double.infinity,
-      color: ComputerColors.codeBackground,
-      padding: const EdgeInsets.all(14),
-      child: SingleChildScrollView(
-        child: Row(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text(
-              List<String>.generate(
-                lines.length,
-                (index) => '${index + 1}',
-              ).join('\n'),
-              textAlign: TextAlign.right,
-              style: const TextStyle(
-                color: Color(0xFF77718A),
-                fontFamily: 'monospace',
-                fontSize: 11,
-                height: 1.45,
-              ),
-            ),
-            const SizedBox(width: 16),
-            Expanded(
-              child: SingleChildScrollView(
-                scrollDirection: Axis.horizontal,
-                child: Text(
-                  code,
-                  style: const TextStyle(
-                    color: Color(0xFFE8E3F7),
-                    fontFamily: 'monospace',
-                    fontSize: 11,
-                    height: 1.45,
-                  ),
-                ),
-              ),
-            ),
-          ],
-        ),
+        passed: _testPassed,
+        continueKey: const ValueKey('final-program-continue'),
+        onContinue: widget.onExit,
       ),
     );
   }
 }
 
 enum _ProgramInput { none, choice, task, taskNumber }
-
-class _TerminalLine {
-  const _TerminalLine(this.text, this.color);
-
-  final String text;
-  final Color color;
-}

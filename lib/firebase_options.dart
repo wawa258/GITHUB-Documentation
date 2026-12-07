@@ -41,48 +41,48 @@ class DefaultFirebaseOptions {
   }
 
   static const FirebaseOptions web = FirebaseOptions(
-    apiKey: 'AIzaSyCji26IXmAj3F1GILBTJgvD-MVJKTdAwJQ',
-    appId: '1:720531799326:web:2d32013f13490282ebdd0f',
-    messagingSenderId: '720531799326',
-    projectId: 'codenect-aceb6',
-    authDomain: 'codenect-aceb6.firebaseapp.com',
-    storageBucket: 'codenect-aceb6.firebasestorage.app',
-    measurementId: 'G-0M20J93NQK',
+    apiKey: 'AIzaSyBMXfReoA0BhbGlHSkHh2SaIrIN-1SHVvQ',
+    appId: '1:555702336258:web:7b2ad88af1f2f8ba3d601b',
+    messagingSenderId: '555702336258',
+    projectId: 'codenect-mobile',
+    authDomain: 'codenect-mobile.firebaseapp.com',
+    storageBucket: 'codenect-mobile.firebasestorage.app',
+    measurementId: 'G-6X3VHHECXT',
   );
 
   static const FirebaseOptions android = FirebaseOptions(
-    apiKey: 'AIzaSyB6Cq8RvrnnVNJ79pIEJm1N63z7NT4sUBM',
-    appId: '1:720531799326:android:eb2968bb49d8c5feebdd0f',
-    messagingSenderId: '720531799326',
-    projectId: 'codenect-aceb6',
-    storageBucket: 'codenect-aceb6.firebasestorage.app',
+    apiKey: 'AIzaSyDAd_UNo7sMULFDTG2G5tiqnoUhtYCTUdo',
+    appId: '1:555702336258:android:e21c1d1c86c81cbb3d601b',
+    messagingSenderId: '555702336258',
+    projectId: 'codenect-mobile',
+    storageBucket: 'codenect-mobile.firebasestorage.app',
   );
   static const FirebaseOptions ios = FirebaseOptions(
-    apiKey: 'AIzaSyBE1fE4RQPyv9vzgBdxG-ypS5alxKoH5mk',
-    appId: '1:720531799326:ios:56d3fc71607d4f5aebdd0f',
-    messagingSenderId: '720531799326',
-    projectId: 'codenect-aceb6',
-    storageBucket: 'codenect-aceb6.firebasestorage.app',
-    iosClientId: '720531799326-dbujv6k81qbcm1j6vkp7pik64tgpqedk.apps.googleusercontent.com',
+    apiKey: 'AIzaSyDzrNZfzDwC15yREoLx04liZP3tM4yL_WY',
+    appId: '1:555702336258:ios:b9ad00f6aaefb2543d601b',
+    messagingSenderId: '555702336258',
+    projectId: 'codenect-mobile',
+    storageBucket: 'codenect-mobile.firebasestorage.app',
+    iosClientId: '555702336258-4e8clq44pptg6bd2663tlqk4ckb7trn7.apps.googleusercontent.com',
     iosBundleId: 'com.example.codenectProject',
   );
   static const FirebaseOptions macos = FirebaseOptions(
-    apiKey: 'AIzaSyBE1fE4RQPyv9vzgBdxG-ypS5alxKoH5mk',
-    appId: '1:720531799326:ios:56d3fc71607d4f5aebdd0f',
-    messagingSenderId: '720531799326',
-    projectId: 'codenect-aceb6',
-    storageBucket: 'codenect-aceb6.firebasestorage.app',
-    iosClientId: '720531799326-dbujv6k81qbcm1j6vkp7pik64tgpqedk.apps.googleusercontent.com',
+    apiKey: 'AIzaSyDzrNZfzDwC15yREoLx04liZP3tM4yL_WY',
+    appId: '1:555702336258:ios:b9ad00f6aaefb2543d601b',
+    messagingSenderId: '555702336258',
+    projectId: 'codenect-mobile',
+    storageBucket: 'codenect-mobile.firebasestorage.app',
+    iosClientId: '555702336258-4e8clq44pptg6bd2663tlqk4ckb7trn7.apps.googleusercontent.com',
     iosBundleId: 'com.example.codenectProject',
   );
 
   static const FirebaseOptions windows = FirebaseOptions(
-    apiKey: 'AIzaSyCji26IXmAj3F1GILBTJgvD-MVJKTdAwJQ',
-    appId: '1:720531799326:web:a449cf606d580fa4ebdd0f',
-    messagingSenderId: '720531799326',
-    projectId: 'codenect-aceb6',
-    authDomain: 'codenect-aceb6.firebaseapp.com',
-    storageBucket: 'codenect-aceb6.firebasestorage.app',
-    measurementId: 'G-DNTBQ4KFWF',
+    apiKey: 'AIzaSyBMXfReoA0BhbGlHSkHh2SaIrIN-1SHVvQ',
+    appId: '1:555702336258:web:da8688404a4938bf3d601b',
+    messagingSenderId: '555702336258',
+    projectId: 'codenect-mobile',
+    authDomain: 'codenect-mobile.firebaseapp.com',
+    storageBucket: 'codenect-mobile.firebasestorage.app',
+    measurementId: 'G-R810TTLSTQ',
   );
 }

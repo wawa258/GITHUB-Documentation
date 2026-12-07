@@ -28,6 +28,7 @@ class MapObjectIds {
   static const schoolPrincipal = 'school_npc_principal';
   static const schoolPc = 'Mr. Cruz PC';
   static const schoolTeacherCharacter = 'Mr. Cruz';
+  static const schoolTeacherLevel4Character = 'Ms. Santos';
   static const door1 = 'door_1';
   static const door2 = 'door_2';
   static const door3 = 'door_3';
@@ -112,6 +113,7 @@ const mapObjectMaps = <String, MapObjectMapDefinition>{
       MapObjectIds.schoolExit,
       MapObjectIds.schoolPc,
       MapObjectIds.schoolTeacherCharacter,
+      MapObjectIds.schoolTeacherLevel4Character,
     },
   ),
   MapNames.clinic: MapObjectMapDefinition(
@@ -249,6 +251,11 @@ const mapTriggerRegistry = <MapTriggerDefinition>[
     action: MapTriggerAction.schoolNpc,
   ),
   MapTriggerDefinition(
+    mapName: MapNames.schoolInterior,
+    objectId: MapObjectIds.schoolTeacherLevel4Character,
+    action: MapTriggerAction.schoolNpc,
+  ),
+  MapTriggerDefinition(
     mapName: MapNames.clinic,
     objectId: MapObjectIds.clinicComputer,
     action: MapTriggerAction.clinicPc,
@@ -261,7 +268,7 @@ const mapTriggerRegistry = <MapTriggerDefinition>[
 ];
 
 String tiledMapFileName(String mapName) => mapName == MapNames.town
-    ? 'town_map.tmx'
+    ? 'town_new.tmx'
     : mapName.endsWith('.tmx')
     ? mapName
     : '$mapName.tmx';

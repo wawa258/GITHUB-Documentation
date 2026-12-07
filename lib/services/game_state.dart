@@ -14,6 +14,11 @@ import '../models/l3_t3_progress.dart';
 import '../models/l3_t4_progress.dart';
 import '../models/l3_t5_progress.dart';
 import '../models/l3_t6_progress.dart';
+import '../models/l4_t1_progress.dart';
+import '../models/l4_t2_progress.dart';
+import '../models/l4_t3_progress.dart';
+import '../models/l4_t4_progress.dart';
+import '../models/l4_t5_progress.dart';
 import '../models/game_flow_progress.dart';
 import 'offline_game_progress_store.dart';
 
@@ -103,6 +108,31 @@ class GameState {
 
   Future<void> saveL3T6(L3T6Progress progress) =>
       _store.saveL3T6(userId, progress);
+
+  Future<L4T1Progress> loadL4T1() => _store.loadL4T1(userId);
+
+  Future<void> saveL4T1(L4T1Progress progress) =>
+      _store.saveL4T1(userId, progress);
+
+  Future<L4T2Progress> loadL4T2() => _store.loadL4T2(userId);
+
+  Future<void> saveL4T2(L4T2Progress progress) =>
+      _store.saveL4T2(userId, progress);
+
+  Future<L4T3Progress> loadL4T3() => _store.loadL4T3(userId);
+
+  Future<void> saveL4T3(L4T3Progress progress) =>
+      _store.saveL4T3(userId, progress);
+
+  Future<L4T4Progress> loadL4T4() => _store.loadL4T4(userId);
+
+  Future<void> saveL4T4(L4T4Progress progress) =>
+      _store.saveL4T4(userId, progress);
+
+  Future<L4T5Progress> loadL4T5() => _store.loadL4T5(userId);
+
+  Future<void> saveL4T5(L4T5Progress progress) =>
+      _store.saveL4T5(userId, progress);
 
   Future<GameFlowProgress> loadGameFlowProgress() =>
       _store.loadGameFlowProgress(userId);

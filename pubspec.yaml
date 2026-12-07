@@ -71,6 +71,7 @@ flutter:
   assets:
     - assets/images/
     - assets/images/codenect_background_layers/
+    - assets/images/task_ui/
     - assets/sprites/
     - assets/maps/
     - assets/maps/tilesets/

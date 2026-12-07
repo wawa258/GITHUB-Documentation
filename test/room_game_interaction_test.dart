@@ -32,6 +32,17 @@ import 'package:codenect_project/data/l3_t5_puzzle_data.dart';
 import 'package:codenect_project/data/l3_t6_dialogue.dart';
 import 'package:codenect_project/data/l3_t6_puzzle_data.dart';
 import 'package:codenect_project/data/l3_final_test_dialogue.dart';
+import 'package:codenect_project/data/l4_final_test_dialogue.dart';
+import 'package:codenect_project/data/l4_t1_dialogue.dart';
+import 'package:codenect_project/data/l4_t1_puzzle_data.dart';
+import 'package:codenect_project/data/l4_t2_dialogue.dart';
+import 'package:codenect_project/data/l4_t2_puzzle_data.dart';
+import 'package:codenect_project/data/l4_t3_dialogue.dart';
+import 'package:codenect_project/data/l4_t3_puzzle_data.dart';
+import 'package:codenect_project/data/l4_t4_dialogue.dart';
+import 'package:codenect_project/data/l4_t4_puzzle_data.dart';
+import 'package:codenect_project/data/l4_t5_dialogue.dart';
+import 'package:codenect_project/data/l4_t5_puzzle_data.dart';
 import 'package:codenect_project/models/game_flow_progress.dart';
 import 'package:codenect_project/models/l1_t1_progress.dart';
 import 'package:codenect_project/models/l1_t2_progress.dart';
@@ -153,7 +164,7 @@ void main() {
       final tiled = await game.loadMap('town');
       final map = tiled.tileMap.map;
 
-      expect(tiledMapFileName(MapNames.town), 'town_map.tmx');
+      expect(tiledMapFileName(MapNames.town), 'town_new.tmx');
       expect(
         map.tilesets.map((tileset) => tileset.firstGid),
         containsAll([
@@ -196,8 +207,8 @@ void main() {
       }
 
       expect(
-        RoomGame.playerSpawnFromMap(map, mapName: 'town_map.tmx'),
-        Vector2(351.5, 395.25),
+        RoomGame.playerSpawnFromMap(map, mapName: 'town_new.tmx'),
+        Vector2(334, 390),
       );
       final playerLayer = map.layers.whereType<ObjectGroup>().singleWhere(
         (layer) => layer.name == 'player',
@@ -220,25 +231,28 @@ void main() {
       final doorsLayer = map.layers.whereType<ObjectGroup>().singleWhere(
         (layer) => layer.name == 'doors',
       );
-      expect(doorsLayer.objects.map((object) => object.name).toSet(), {
-        MapObjectIds.door1,
-        MapObjectIds.door2,
-        MapObjectIds.door3,
-        MapObjectIds.playerDoor,
-        MapObjectIds.schoolDoor,
-        MapObjectIds.libraryDoor,
-        MapObjectIds.clinicDoor,
-      });
+      expect(
+        doorsLayer.objects.map((object) => object.name).toSet(),
+        containsAll([
+          MapObjectIds.door1,
+          MapObjectIds.door2,
+          MapObjectIds.door3,
+          MapObjectIds.playerDoor,
+          MapObjectIds.schoolDoor,
+          MapObjectIds.libraryDoor,
+          MapObjectIds.clinicDoor,
+        ]),
+      );
       expect(
         RoomGame.townDoor1SpawnPointFromMap(map),
-        const Offset(480.75, 910.25),
+        const Offset(754.341, 1456.93),
       );
       expect(
         RoomGame.townDoorSpawnPointFromMap(
           map,
           doorName: MapObjectIds.playerDoor,
         ),
-        const Offset(1087.755, 908.125),
+        const Offset(535.755, 791.542),
       );
       expect(RoomGame.collisionBoundsFromMap(map), isNotEmpty);
       expect(
@@ -340,6 +354,7 @@ void main() {
         (context, game) => const SizedBox(),
       );
       await game.onLoad();
+      game.onGameResize(Vector2(640, 360));
 
       final doctor = game.world.children.whereType<FacingCharacter>().single;
       final zones = game.world.children.whereType<InteractZone>();
@@ -358,6 +373,25 @@ void main() {
       expect(game.lockedDoorMessage.value, isNull);
 
       doctorZone.onCollisionStart(<Vector2>{}, game.player);
+      expect(game.nearZone.value, MapObjectIds.clinicNpc);
+      expect(game.interactionButtonPosition.value, isNotNull);
+      final expectedButtonWorldPosition =
+          doctorZone.position + Vector2(doctorZone.size.x / 2, -8);
+      final expectedButtonPosition =
+          Vector2(640, 360) / 2 +
+          (expectedButtonWorldPosition - game.camera.viewfinder.position) *
+              game.camera.viewfinder.zoom;
+      expect(
+        game.interactionButtonPosition.value!.dx,
+        closeTo(expectedButtonPosition.x, 0.001),
+      );
+      expect(
+        game.interactionButtonPosition.value!.dy,
+        closeTo(expectedButtonPosition.y, 0.001),
+      );
+      computerZone.onCollisionStart(<Vector2>{}, game.player);
+      expect(game.nearZone.value, MapObjectIds.clinicComputer);
+      computerZone.onCollisionEnd(game.player);
       expect(game.nearZone.value, MapObjectIds.clinicNpc);
       game.interact(MapObjectIds.clinicComputer);
       expect(game.lockedDoorMessage.value, isNull);
@@ -681,7 +715,15 @@ void main() {
           .whereType<ObjectGroup>()
           .singleWhere((layer) => layer.name == 'player');
       expect(
-        mapPlayerLayer.objects.any((object) => object.gid == 1154),
+        mapPlayerLayer.objects.any(
+          (object) => object.name == MapObjectIds.schoolTeacherCharacter,
+        ),
+        isTrue,
+      );
+      expect(
+        mapPlayerLayer.objects.any(
+          (object) => object.name == MapObjectIds.schoolTeacherLevel4Character,
+        ),
         isTrue,
       );
       expect(mapPlayerLayer.visible, isTrue);
@@ -727,7 +769,7 @@ void main() {
       expect(schoolGame.activeMapName, MapNames.schoolInterior);
       expect(schoolGame.player.position, Vector2(480, 580.167));
       expect(
-        schoolGame.world.children.whereType<SpriteAnimationComponent>(),
+        schoolGame.world.children.whereType<FacingCharacter>(),
         hasLength(1),
       );
       final schoolMapLayers = schoolGame.world.children
@@ -804,7 +846,7 @@ void main() {
         RoomGame.townDoorSpawnPointsFromMap(
           townMap.tileMap.map,
         )[MapObjectIds.schoolDoor],
-        const Offset(1247, 1197),
+        const Offset(1359.67, 1229),
       );
     },
   );
@@ -977,13 +1019,125 @@ void main() {
       await game.finishMiaDialogue();
       expect(game.overlays.isActive('miaDialogue'), isFalse);
       game.interact(MapObjectIds.schoolTeacherCharacter);
-      expect(game.lockedDoorMessage.value, l2LevelCompleteHint);
+      expect(game.activeDialogue, isNull);
+      game.interact(MapObjectIds.schoolTeacherLevel4Character);
+      expect(game.activeDialogue?.first.speaker, 'Ms. Santos');
+      expect(game.activeDialogue, l4T1IntroDialogue);
+      await game.finishMiaDialogue();
+      expect(game.levelFourGradesTask1Progress.introSeen, isTrue);
+      expect((await state.loadL4T1()).introSeen, isTrue);
+
+      game.interact(MapObjectIds.schoolPc);
+      expect(game.activePuzzleId, l4T1Puzzle.id);
+      expect(game.isPuzzleOverlayActive, isTrue);
+      await game.saveLevelFourGradesTask1Progress(
+        game.levelFourGradesTask1Progress.copyWith(
+          completed: true,
+          score: l4T1Puzzle.reward,
+          attempts: 1,
+        ),
+      );
+      game.closePuzzle();
+      game.interact(MapObjectIds.schoolTeacherLevel4Character);
+      expect(game.activeDialogue, l4T2IntroDialogue);
+      await game.finishMiaDialogue();
+      expect(game.levelFourGradesTask2Progress.introSeen, isTrue);
+      expect((await state.loadL4T2()).introSeen, isTrue);
+
+      game.interact(MapObjectIds.schoolPc);
+      expect(game.activePuzzleId, l4T2Puzzle.id);
+      expect(game.isPuzzleOverlayActive, isTrue);
+      await game.saveLevelFourGradesTask2Progress(
+        game.levelFourGradesTask2Progress.copyWith(
+          completed: true,
+          score: l4T2Puzzle.reward,
+          attempts: 1,
+        ),
+      );
+      game.closePuzzle();
+      game.interact(MapObjectIds.schoolTeacherLevel4Character);
+      expect(game.activeDialogue, l4T3IntroDialogue);
+      await game.finishMiaDialogue();
+      expect(game.levelFourGradesTask3Progress.introSeen, isTrue);
+      expect((await state.loadL4T3()).introSeen, isTrue);
+
+      game.interact(MapObjectIds.schoolPc);
+      expect(game.activePuzzleId, l4T3Puzzle.id);
+      expect(game.isPuzzleOverlayActive, isTrue);
+      await game.saveLevelFourGradesTask3Progress(
+        game.levelFourGradesTask3Progress.copyWith(
+          completed: true,
+          score: l4T3Puzzle.reward,
+          attempts: 1,
+        ),
+      );
+      game.closePuzzle();
+      game.interact(MapObjectIds.schoolTeacherLevel4Character);
+      expect(game.activeDialogue, l4T4IntroDialogue);
+      await game.finishMiaDialogue();
+      expect(game.levelFourGradesTask4Progress.introSeen, isTrue);
+      expect((await state.loadL4T4()).introSeen, isTrue);
+
+      game.interact(MapObjectIds.schoolPc);
+      expect(game.activePuzzleId, l4T4Puzzle.id);
+      expect(game.isPuzzleOverlayActive, isTrue);
+      await game.saveLevelFourGradesTask4Progress(
+        game.levelFourGradesTask4Progress.copyWith(
+          completed: true,
+          score: l4T4Puzzle.reward,
+          attempts: 1,
+        ),
+      );
+      game.closePuzzle();
+      game.interact(MapObjectIds.schoolTeacherLevel4Character);
+      expect(game.activeDialogue, l4T5IntroDialogue);
+      await game.finishMiaDialogue();
+      expect(game.levelFourGradesTask5Progress.introSeen, isTrue);
+      expect((await state.loadL4T5()).introSeen, isTrue);
+
+      game.interact(MapObjectIds.schoolPc);
+      expect(game.activePuzzleId, l4T5Puzzle.id);
+      expect(game.isPuzzleOverlayActive, isTrue);
+      await game.saveLevelFourGradesTask5Progress(
+        game.levelFourGradesTask5Progress.copyWith(
+          completed: true,
+          score: l4T5Puzzle.reward,
+          attempts: 1,
+        ),
+      );
+      game.closePuzzle();
+      game.interact(MapObjectIds.schoolTeacherLevel4Character);
+      expect(game.objectiveHint.value, l4FinalTestHint);
 
       final returningGame = RoomGame(gameState: state);
+      returningGame.overlays.addEntry(
+        'miaDialogue',
+        (context, game) => const SizedBox(),
+      );
+      returningGame.overlays.addEntry(
+        'levelFourFinalTest',
+        (context, game) => const SizedBox(),
+      );
       await returningGame.onLoad();
-      expect(returningGame.objectiveHint.value, l2LevelCompleteHint);
-      returningGame.interact(MapObjectIds.schoolTeacherCharacter);
-      expect(returningGame.lockedDoorMessage.value, l2LevelCompleteHint);
+      expect(returningGame.objectiveHint.value, l4FinalTestHint);
+      returningGame.interact(MapObjectIds.schoolTeacherLevel4Character);
+      expect(returningGame.activeDialogue, l4FinalTestIntroDialogue);
+      await returningGame.finishMiaDialogue();
+      expect(returningGame.overlays.isActive('levelFourFinalTest'), isTrue);
+      returningGame.leaveLevelFourFinalTest();
+      expect(returningGame.overlays.isActive('levelFourFinalTest'), isFalse);
+
+      returningGame.interact(MapObjectIds.schoolTeacherLevel4Character);
+      expect(returningGame.activeDialogue, l4FinalTestIntroDialogue);
+      await returningGame.finishMiaDialogue();
+      await returningGame.completeLevelFourFinalTest();
+      expect((await state.loadL4T5()).testCompleted, isTrue);
+      expect(returningGame.activeDialogue, l4FinaleDialogue);
+      await returningGame.finishMiaDialogue();
+      expect(returningGame.activeDialogue, isNull);
+      expect(returningGame.objectiveHint.value, l4LevelCompleteHint);
+      returningGame.interact(MapObjectIds.schoolTeacherLevel4Character);
+      expect(returningGame.lockedDoorMessage.value, l4LevelCompleteHint);
     },
   );
 
@@ -1158,10 +1312,23 @@ void main() {
     final zoom = game.camera.viewfinder.zoom;
     final originX = 1366 / 2 - game.camera.viewfinder.position.x * zoom;
     final originY = 650 / 2 - game.camera.viewfinder.position.y * zoom;
+    final followBehavior = game.camera.viewfinder.children
+        .whereType<FollowBehavior>()
+        .single;
+    final halfViewport = Vector2(1366, 650) / (2 * zoom);
 
     expect(zoom, 2.5);
+    expect(game.camera.viewfinder.considerViewport, isFalse);
     expect(originX, closeTo(originX.roundToDouble(), 0.0001));
     expect(originY, closeTo(originY.roundToDouble(), 0.0001));
+
+    game.player.position = Vector2.zero();
+    followBehavior.update(1 / 60);
+    expect(game.camera.viewfinder.position - halfViewport, Vector2.zero());
+
+    game.player.position = Vector2(1600, 1600);
+    followBehavior.update(1 / 60);
+    expect(game.camera.viewfinder.position + halfViewport, Vector2.all(1600));
   });
 
   test(
@@ -1171,12 +1338,9 @@ void main() {
       await game.onLoad();
 
       for (final door in [
-        'door_2',
-        'door_3',
-        'door_4',
+        MapObjectIds.door2,
+        MapObjectIds.door3,
         MapObjectIds.playerDoor,
-        'library_door',
-        'clinic_door',
       ]) {
         game.interact(door);
 

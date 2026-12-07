@@ -2,11 +2,46 @@ import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:flutter_svg/flutter_svg.dart';
 import 'package:google_fonts/google_fonts.dart';
 
 import '../data/l1_t1_puzzle_data.dart';
 import '../models/puzzle_progress.dart';
-import 'l1_puzzle_theme.dart';
+import 'task_ui_style.dart';
+
+const _taskBackground = 'assets/images/task_ui/task_background.svg';
+const _predictBackground = 'assets/images/task_ui/task_background_predict.svg';
+
+const _cKeywords = {
+  'void',
+  'int',
+  'float',
+  'double',
+  'char',
+  'long',
+  'short',
+  'unsigned',
+  'const',
+  'static',
+  'struct',
+  'typedef',
+  'for',
+  'if',
+  'else',
+  'while',
+  'do',
+  'return',
+  'switch',
+  'case',
+  'default',
+  'break',
+  'continue',
+  'sizeof',
+};
+
+final _cToken = RegExp(
+  r'''(//.*$)|("(?:\\.|[^"\\])*"?)|('(?:\\.|[^'\\])*'?)|(#\w+)|([A-Za-z_]\w*)|(\s+)|(.)''',
+);
 
 class PuzzleScreen<P extends PuzzleProgress<P>> extends StatefulWidget {
   const PuzzleScreen({
@@ -48,11 +83,27 @@ class _PuzzleScreenState<P extends PuzzleProgress<P>>
   int _attempts = 0;
   String? _saveError;
 
+  /// Layout scale relative to the 844x390 design frame.
+  double _ls = 1;
+
+  /// Font scale; kept in a narrower range than [_ls] so text stays readable.
+  double _fs = 1;
+
   PuzzleData get data => widget.data;
   bool get _isDragMode => data.mode == PuzzleMode.drag;
   bool get _isFindBugMode => data.mode == PuzzleMode.findBug;
-  bool get _usesChoices =>
-      data.mode == PuzzleMode.predictOutput || _isFindBugMode;
+  bool get _isPredictMode => data.mode == PuzzleMode.predictOutput;
+  bool get _usesChoices => _isPredictMode || _isFindBugMode;
+
+  String get _modeTitle => switch (data.mode) {
+    PuzzleMode.drag => 'Drag the Answer',
+    PuzzleMode.click => 'Click the Answer',
+    PuzzleMode.predictOutput => 'Predict the Output',
+    PuzzleMode.findBug => 'Find the bug',
+  };
+
+  int get _level =>
+      int.tryParse(RegExp(r'^L(\d+)').firstMatch(data.id)?.group(1) ?? '') ?? 1;
 
   @override
   void initState() {
@@ -157,7 +208,7 @@ class _PuzzleScreenState<P extends PuzzleProgress<P>>
     await showDialog<void>(
       context: context,
       builder: (context) => _PuzzlePopup(
-        icon: 'ⓘ',
+        icon: Icons.info_outline,
         title: 'FINISH THE TASK',
         action: 'Answer',
         onPressed: () => Navigator.pop(context),
@@ -170,7 +221,8 @@ class _PuzzleScreenState<P extends PuzzleProgress<P>>
       context: context,
       barrierDismissible: false,
       builder: (context) => _PuzzlePopup(
-        icon: 'ⓘ',
+        icon: Icons.close,
+        accent: TaskUiColors.red,
         title: 'WRONG ANSWER',
         detail: '-${data.wrongAnswerPenalty}',
         action: 'Try Again',
@@ -243,7 +295,7 @@ class _PuzzleScreenState<P extends PuzzleProgress<P>>
       await showDialog<void>(
         context: context,
         builder: (context) => _PuzzlePopup(
-          icon: 'ⓘ',
+          icon: Icons.bug_report_outlined,
           title: 'FIND THE BUG FIRST',
           detail: 'Click the faulty code line to reveal the fixes.',
           action: 'Find the bug',
@@ -357,19 +409,12 @@ class _PuzzleScreenState<P extends PuzzleProgress<P>>
     if (!mounted) return;
     await showDialog<void>(
       context: context,
-      builder: (context) => AlertDialog(
-        backgroundColor: L1PuzzleTheme.popup,
-        title: Text('HINT', style: _pixelTitleStyle(13)),
-        content: Text(
-          data.hint,
-          style: const TextStyle(color: L1PuzzleTheme.text, height: 1.5),
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(context),
-            child: const Text('GOT IT'),
-          ),
-        ],
+      builder: (context) => _PuzzlePopup(
+        icon: Icons.info_outline,
+        title: 'HINT',
+        body: data.hint,
+        action: 'GOT IT',
+        onPressed: () => Navigator.pop(context),
       ),
     );
   }
@@ -392,6 +437,30 @@ class _PuzzleScreenState<P extends PuzzleProgress<P>>
     return KeyEventResult.handled;
   }
 
+  // ---------------------------------------------------------------------------
+  // Text styles
+  // ---------------------------------------------------------------------------
+
+  TextStyle _mono(
+    double size,
+    Color color, {
+    FontWeight weight = FontWeight.w400,
+    double? height,
+    double? spacing,
+  }) => taskMono(size, color, weight: weight, height: height, spacing: spacing);
+
+  TextStyle _body(double size, Color color, {double height = 1.45}) =>
+      taskBody(size, color, height: height);
+
+  TextStyle _pixel(double size, Color color) => taskPixel(size, color);
+
+  double _font(double designSize, {double min = 8}) =>
+      math.max(min, designSize * _fs);
+
+  // ---------------------------------------------------------------------------
+  // Layout
+  // ---------------------------------------------------------------------------
+
   @override
   Widget build(BuildContext context) {
     return Focus(
@@ -399,357 +468,518 @@ class _PuzzleScreenState<P extends PuzzleProgress<P>>
       focusNode: _focusNode,
       onKeyEvent: _onKey,
       child: Material(
-        color: L1PuzzleTheme.background,
-        child: CustomPaint(
-          painter: const _GridPainter(),
-          child: SafeArea(
-            child: LayoutBuilder(
-              builder: (context, constraints) {
-                final compact =
-                    constraints.maxHeight < 420 || constraints.maxWidth < 620;
-                final stackedLayout = constraints.maxWidth < 560;
-                final padding = compact ? 12.0 : 18.0;
-                final stackedPanelHeight = math
-                    .min(420.0, constraints.maxHeight * 0.54)
-                    .clamp(280.0, 420.0);
-                return Padding(
-                  padding: EdgeInsets.all(padding),
-                  child: Column(
-                    children: [
-                      _header(compact),
-                      SizedBox(height: compact ? 8 : 14),
-                      Expanded(
-                        child: stackedLayout
-                            ? SingleChildScrollView(
-                                child: Column(
-                                  children: [
-                                    SizedBox(
-                                      width: double.infinity,
-                                      height: stackedPanelHeight,
-                                      child: _editor(compact),
-                                    ),
-                                    SizedBox(height: compact ? 12 : 18),
-                                    SizedBox(
-                                      width: double.infinity,
-                                      height: stackedPanelHeight,
-                                      child: _completed
-                                          ? _explanations(compact)
-                                          : _puzzlePanel(compact),
-                                    ),
-                                  ],
-                                ),
-                              )
-                            : Row(
-                                crossAxisAlignment: CrossAxisAlignment.stretch,
-                                children: [
-                                  Expanded(
-                                    flex: _completed ? 52 : 54,
-                                    child: _editor(compact),
-                                  ),
-                                  SizedBox(width: compact ? 12 : 20),
-                                  Expanded(
-                                    flex: _completed ? 48 : 46,
-                                    child: _completed
-                                        ? _explanations(compact)
-                                        : _puzzlePanel(compact),
-                                  ),
-                                ],
+        color: TaskUiColors.background,
+        child: Stack(
+          children: [
+            Positioned.fill(
+              child: SvgPicture.asset(
+                _isPredictMode ? _predictBackground : _taskBackground,
+                fit: BoxFit.fill,
+              ),
+            ),
+            SafeArea(
+              child: LayoutBuilder(
+                builder: (context, constraints) {
+                  final scale = math.min(
+                    constraints.maxWidth / 844,
+                    constraints.maxHeight / 390,
+                  );
+                  _ls = scale.clamp(0.7, 1.8).toDouble();
+                  _fs = scale.clamp(0.85, 1.6).toDouble();
+                  final stacked = constraints.maxWidth < 560;
+                  final side = 26 * _ls;
+                  return Padding(
+                    padding: EdgeInsets.fromLTRB(0, 14 * _ls, 0, 8 * _ls),
+                    child: Column(
+                      children: [
+                        Padding(
+                          padding: EdgeInsets.symmetric(horizontal: side),
+                          child: _header(),
+                        ),
+                        SizedBox(height: 18 * _ls),
+                        Expanded(
+                          child: Padding(
+                            padding: EdgeInsets.symmetric(horizontal: side),
+                            child: stacked
+                                ? _stackedBody(constraints)
+                                : _wideBody(),
+                          ),
+                        ),
+                        if (_saveError != null)
+                          Padding(
+                            padding: const EdgeInsets.only(top: 4),
+                            child: Text(
+                              _saveError!,
+                              style: _body(
+                                _font(11),
+                                TaskUiColors.red,
+                                height: 1.2,
                               ),
-                      ),
-                      if (_saveError != null) ...[
-                        const SizedBox(height: 6),
-                        Text(
-                          _saveError!,
-                          style: const TextStyle(color: L1PuzzleTheme.red),
+                            ),
+                          ),
+                        SizedBox(height: 12 * _ls),
+                        Padding(
+                          padding: EdgeInsets.symmetric(horizontal: 10 * _ls),
+                          child: _footer(),
                         ),
                       ],
-                    ],
-                  ),
-                );
-              },
+                    ),
+                  );
+                },
+              ),
             ),
-          ),
+          ],
         ),
       ),
     );
   }
 
-  Widget _header(bool compact) => Padding(
-    padding: EdgeInsets.only(right: widget.onPause == null ? 0 : 60),
-    child: SizedBox(
-      height: compact ? 38 : 48,
-      child: Row(
+  Widget _wideBody() => Row(
+    crossAxisAlignment: CrossAxisAlignment.stretch,
+    children: [
+      Expanded(flex: _completed ? 54 : 467, child: _editor()),
+      SizedBox(width: 17 * _ls),
+      Expanded(
+        flex: _completed ? 46 : 308,
+        child: _completed ? _explanations() : _puzzlePanel(),
+      ),
+    ],
+  );
+
+  Widget _stackedBody(BoxConstraints constraints) {
+    final panelHeight = math
+        .min(420.0, constraints.maxHeight * 0.54)
+        .clamp(280.0, 420.0);
+    return SingleChildScrollView(
+      child: Column(
         children: [
-          Container(
-            width: compact ? 32 : 40,
-            height: compact ? 32 : 40,
-            alignment: Alignment.center,
-            color: L1PuzzleTheme.lavender,
-            child: Text(
-              '<>',
-              style: TextStyle(
-                color: L1PuzzleTheme.background,
-                fontFamily: 'monospace',
-                fontWeight: FontWeight.w900,
-                fontSize: compact ? 17 : 20,
-              ),
-            ),
+          SizedBox(
+            width: double.infinity,
+            height: panelHeight,
+            child: _editor(),
           ),
-          const SizedBox(width: 8),
-          Text('CODENECT', style: _pixelTitleStyle(compact ? 9 : 12)),
-          SizedBox(width: compact ? 8 : 16),
-          if (_completed)
-            _rewardBadge(compact)
-          else if (_isFindBugMode)
-            _badge('FIND THE BUG')
-          else if (_isDragMode && !compact)
-            _badge('DRAG THE ANSWER'),
-          const Spacer(),
-          Flexible(
-            child: Text(
-              compact ? data.id : data.title,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: const TextStyle(color: L1PuzzleTheme.muted, fontSize: 10),
-            ),
-          ),
-          SizedBox(width: compact ? 2 : 8),
-          IconButton(
-            tooltip: 'Return to room',
-            onPressed: widget.onDone,
-            icon: const Icon(Icons.close, color: L1PuzzleTheme.lavender),
-            style: IconButton.styleFrom(
-              side: const BorderSide(color: L1PuzzleTheme.lavender),
-              shape: const RoundedRectangleBorder(),
-              minimumSize: Size.square(compact ? 34 : 48),
-              padding: EdgeInsets.zero,
-            ),
+          SizedBox(height: 14 * _ls),
+          SizedBox(
+            width: double.infinity,
+            height: panelHeight,
+            child: _completed ? _explanations() : _puzzlePanel(),
           ),
         ],
       ),
-    ),
-  );
+    );
+  }
 
-  Widget _rewardBadge(bool compact) => Container(
-    constraints: BoxConstraints(minWidth: compact ? 72 : 140),
-    padding: EdgeInsets.symmetric(
-      horizontal: compact ? 6 : 14,
-      vertical: compact ? 5 : 8,
-    ),
-    decoration: BoxDecoration(
-      color: L1PuzzleTheme.chip,
-      border: Border.all(color: L1PuzzleTheme.border),
-    ),
-    child: TweenAnimationBuilder<int>(
-      tween: IntTween(begin: 0, end: data.reward),
-      duration: const Duration(milliseconds: 700),
-      builder: (context, amount, child) => Text(
-        '+ $amount',
-        style: const TextStyle(
-          color: L1PuzzleTheme.text,
-          fontFamily: 'monospace',
-          fontWeight: FontWeight.bold,
+  // ---------------------------------------------------------------------------
+  // Header & footer
+  // ---------------------------------------------------------------------------
+
+  Widget _header() {
+    final buttonSize = math.max(28.0, 35 * _ls);
+    return Row(
+      children: [
+        Tooltip(
+          message: 'Return to room',
+          child: Material(
+            color: TaskUiColors.box,
+            child: InkWell(
+              key: const ValueKey('puzzle-back-button'),
+              onTap: widget.onDone,
+              child: Container(
+                width: buttonSize,
+                height: buttonSize,
+                decoration: BoxDecoration(
+                  border: Border.all(color: TaskUiColors.border),
+                ),
+                child: Icon(
+                  Icons.arrow_back,
+                  color: TaskUiColors.text,
+                  size: buttonSize * 0.46,
+                ),
+              ),
+            ),
+          ),
+        ),
+        SizedBox(width: 14 * _ls),
+        Expanded(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Text(
+                data.title,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: _mono(_font(8.5), TaskUiColors.lavender, spacing: 0.6),
+              ),
+              SizedBox(height: 5 * _ls),
+              Text(
+                _modeTitle,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: _pixel(_font(14, min: 10), TaskUiColors.text),
+              ),
+            ],
+          ),
+        ),
+        if (_completed) ...[_rewardBadge(), SizedBox(width: 12 * _ls)],
+        Text('CODENECT', style: _pixel(_font(10), TaskUiColors.lavender)),
+      ],
+    );
+  }
+
+  Widget _rewardBadge() {
+    final reward = _isFindBugMode
+        ? math.max(0, data.reward - _wrongClicks).toInt()
+        : data.reward;
+    return Container(
+      padding: EdgeInsets.symmetric(horizontal: 10 * _ls, vertical: 5 * _ls),
+      decoration: BoxDecoration(
+        color: TaskUiColors.box,
+        border: Border.all(color: TaskUiColors.chipBorder),
+      ),
+      child: TweenAnimationBuilder<int>(
+        tween: IntTween(begin: 0, end: reward),
+        duration: const Duration(milliseconds: 700),
+        builder: (context, amount, child) => Text(
+          '+ $amount XP',
+          style: _mono(_font(10), TaskUiColors.yellow, weight: FontWeight.w700),
         ),
       ),
-    ),
-  );
+    );
+  }
 
-  Widget _badge(String label) => Container(
-    padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+  Widget _footer() => Container(
+    height: math.max(18.0, 23 * _ls),
+    padding: EdgeInsets.symmetric(horizontal: 16 * _ls),
     decoration: BoxDecoration(
-      color: L1PuzzleTheme.chip,
-      border: Border.all(color: L1PuzzleTheme.border),
+      color: TaskUiColors.box.withValues(alpha: 0.85),
+      border: Border.all(color: TaskUiColors.footerBorder),
     ),
-    child: Text(
-      label,
-      style: const TextStyle(
-        color: L1PuzzleTheme.codeBlue,
-        fontFamily: 'monospace',
-        fontSize: 9,
-      ),
+    child: Row(
+      children: [
+        Expanded(
+          child: Text(
+            'CODE. CONNECT. MAKE A DIFFERENCE.',
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: _mono(_font(7.5, min: 7), TaskUiColors.lavender),
+          ),
+        ),
+        SizedBox(width: 12 * _ls),
+        Text(
+          '${_modeTitle.toUpperCase()} · LEVEL $_level',
+          maxLines: 1,
+          style: _mono(_font(7.5, min: 7), TaskUiColors.lavender),
+        ),
+      ],
     ),
   );
 
-  Widget _editor(bool compact) {
+  // ---------------------------------------------------------------------------
+  // Code editor
+  // ---------------------------------------------------------------------------
+
+  Widget _editor() {
+    return Container(
+      decoration: BoxDecoration(
+        color: TaskUiColors.editor,
+        border: Border.all(color: TaskUiColors.border),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          _editorTab(),
+          Expanded(child: _codeArea()),
+          if (_completed) _completionStrip(),
+          _editorStatusBar(),
+        ],
+      ),
+    );
+  }
+
+  Widget _editorTab() => Column(
+    crossAxisAlignment: CrossAxisAlignment.stretch,
+    children: [
+      Container(
+        height: math.max(26.0, 35 * _ls),
+        color: TaskUiColors.editorHeader,
+        padding: EdgeInsets.symmetric(horizontal: 13 * _ls),
+        child: Row(
+          children: [
+            Text(
+              '{ }',
+              style: _mono(
+                _font(10.5),
+                TaskUiColors.yellow,
+                weight: FontWeight.w700,
+              ),
+            ),
+            SizedBox(width: 10 * _ls),
+            Flexible(
+              child: Text(
+                data.fileName,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: _mono(_font(10.5), TaskUiColors.text),
+              ),
+            ),
+            const Spacer(),
+            Text(
+              'C / PUZZLE EDITOR',
+              style: _mono(_font(7.5, min: 7), TaskUiColors.lavender),
+            ),
+          ],
+        ),
+      ),
+      SizedBox(
+        height: 2,
+        child: Align(
+          alignment: Alignment.centerLeft,
+          child: FractionallySizedBox(
+            widthFactor: 0.44,
+            child: Container(color: TaskUiColors.yellow),
+          ),
+        ),
+      ),
+    ],
+  );
+
+  Widget _editorStatusBar() {
+    final String left;
+    final String right;
+    if (_usesChoices) {
+      final function = _functionName();
+      left = function == null ? 'C SOURCE' : 'FUNCTION / $function()';
+      right = 'READ ONLY';
+    } else {
+      left = data.fileName.endsWith('.h') ? 'C HEADER' : 'C SOURCE';
+      right = 'UTF-8  ·  ${data.lineCount} LINES';
+    }
+    return Container(
+      height: math.max(20.0, 25 * _ls),
+      color: TaskUiColors.editorHeader.withValues(alpha: 0.7),
+      padding: EdgeInsets.symmetric(horizontal: 13 * _ls),
+      child: Row(
+        children: [
+          Expanded(
+            child: Text(
+              left,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: _mono(_font(7.5, min: 7), TaskUiColors.lavender),
+            ),
+          ),
+          SizedBox(width: 12 * _ls),
+          Text(right, style: _mono(_font(7.5, min: 7), TaskUiColors.lavender)),
+        ],
+      ),
+    );
+  }
+
+  String? _functionName() {
+    final pattern = RegExp(r'([A-Za-z_]\w*)\s*\([^;]*\)\s*\{');
+    final keys = data.fixedLines.keys.toList()..sort();
+    for (final key in keys) {
+      for (final match in pattern.allMatches(data.fixedLines[key]!)) {
+        final name = match.group(1)!;
+        if (!_cKeywords.contains(name)) return name;
+      }
+    }
+    return null;
+  }
+
+  Widget _codeArea() {
     return LayoutBuilder(
       builder: (context, constraints) {
         final longestLine = <int>[
           ...data.fixedLines.values.map((line) => line.length),
           ...data.blanks.map(
-            (blank) => blank.before.length + 10 + blank.after.length,
+            (blank) => blank.before.length + 14 + blank.after.length,
           ),
-        ].reduce((left, right) => left > right ? left : right);
-        final maximumTextSize = compact ? 13.0 : 16.0;
-        final textSize = math
+        ].reduce(math.max);
+        final verticalPadding = 12 * _ls;
+        final availableHeight = math.max(
+          40.0,
+          constraints.maxHeight - verticalPadding * 2,
+        );
+        final maximumSize = (_usesChoices ? 12.5 : 15.0) * _fs;
+        final digits = '${data.lineCount}'.length;
+        final fontSize = math
             .min(
-              maximumTextSize,
-              (constraints.maxWidth - 56) / (longestLine * 0.62),
+              maximumSize,
+              math.min(
+                (constraints.maxWidth - 48 - digits * 8) / (longestLine * 0.62),
+                availableHeight / (data.lineCount * 1.5),
+              ),
             )
-            .clamp(10.0, maximumTextSize);
-        return Container(
-          decoration: BoxDecoration(
-            color: L1PuzzleTheme.editor,
-            border: Border.all(color: L1PuzzleTheme.border, width: 2),
-          ),
-          child: Column(
-            children: [
-              Container(
-                height: compact ? 28 : 34,
-                color: L1PuzzleTheme.panelHeader,
-                padding: const EdgeInsets.symmetric(horizontal: 10),
-                child: Row(
-                  children: [
-                    Text(
-                      data.fileName,
-                      style: TextStyle(
-                        color: L1PuzzleTheme.text,
-                        fontFamily: 'monospace',
-                        fontSize: compact ? 9 : 11,
-                      ),
-                    ),
-                    const Spacer(),
-                    Text(
-                      'C / PUZZLE EDITOR',
-                      style: TextStyle(
-                        color: L1PuzzleTheme.codeBlue,
-                        fontFamily: 'monospace',
-                        fontSize: compact ? 7 : 9,
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-              Expanded(
-                child: Padding(
-                  padding: EdgeInsets.fromLTRB(12, compact ? 14 : 22, 8, 8),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      Expanded(
-                        child: SingleChildScrollView(
-                          child: SingleChildScrollView(
-                            scrollDirection: Axis.horizontal,
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                for (
-                                  var line = 1;
-                                  line <= data.lineCount;
-                                  line++
-                                ) ...[
-                                  _codeLine(line, textSize),
-                                  SizedBox(height: compact ? 10 : 16),
-                                ],
-                              ],
-                            ),
-                          ),
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-              ),
-              if (_completed) _completionStrip(compact),
-            ],
+            .clamp(9.0, maximumSize)
+            .toDouble();
+        final lineHeight = (availableHeight / data.lineCount)
+            .clamp(fontSize * 1.5, fontSize * 3.2)
+            .toDouble();
+        final gutterWidth = digits * fontSize * 0.7 + 18 * _ls;
+
+        Widget lines = Column(
+          crossAxisAlignment: _isFindBugMode
+              ? CrossAxisAlignment.stretch
+              : CrossAxisAlignment.start,
+          children: [
+            for (var line = 1; line <= data.lineCount; line++)
+              _codeLine(line, fontSize, lineHeight, gutterWidth),
+          ],
+        );
+        if (_isFindBugMode) {
+          lines = ConstrainedBox(
+            constraints: BoxConstraints(minWidth: constraints.maxWidth),
+            child: IntrinsicWidth(child: lines),
+          );
+        }
+        return Padding(
+          padding: EdgeInsets.symmetric(vertical: verticalPadding),
+          child: SingleChildScrollView(
+            child: SingleChildScrollView(
+              scrollDirection: Axis.horizontal,
+              child: lines,
+            ),
           ),
         );
       },
     );
   }
 
-  Widget _codeLine(int lineNumber, double fontSize) {
+  Widget _codeLine(
+    int lineNumber,
+    double fontSize,
+    double lineHeight,
+    double gutterWidth,
+  ) {
     final blankIndex = data.blanks.indexWhere(
       (blank) => blank.line == lineNumber,
     );
     final fixedLine = data.fixedLines[lineNumber];
-    final color = lineNumber == 2 ? L1PuzzleTheme.text : L1PuzzleTheme.codeBlue;
-    final codeLine = Row(
-      mainAxisSize: MainAxisSize.min,
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        SizedBox(
-          width: 24,
-          child: Text(
-            '$lineNumber',
-            style: TextStyle(
-              color: L1PuzzleTheme.muted,
-              fontFamily: 'monospace',
-              fontSize: fontSize - 2,
+    final isCorrectLine =
+        _isFindBugMode && _bugFound && lineNumber == data.bugLine;
+    final isWrongLine = _isFindBugMode && lineNumber == _lastWrongLine;
+
+    final Widget code;
+    if (fixedLine != null) {
+      code = _usesChoices
+          ? Text.rich(
+              TextSpan(children: _highlight(fixedLine)),
+              maxLines: 1,
+              softWrap: false,
+              style: _mono(fontSize, TaskUiColors.text),
+            )
+          : Text(
+              fixedLine,
+              maxLines: 1,
+              softWrap: false,
+              style: _mono(fontSize, TaskUiColors.text),
+            );
+    } else if (blankIndex >= 0) {
+      code = _blankCode(blankIndex, fontSize);
+    } else {
+      code = const SizedBox.shrink();
+    }
+
+    final row = SizedBox(
+      height: lineHeight,
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          SizedBox(
+            width: gutterWidth,
+            child: Padding(
+              padding: EdgeInsets.only(right: 10 * _ls),
+              child: Text(
+                '$lineNumber',
+                textAlign: TextAlign.right,
+                style: _mono(
+                  fontSize * 0.92,
+                  isCorrectLine
+                      ? TaskUiColors.green
+                      : isWrongLine
+                      ? TaskUiColors.red
+                      : TaskUiColors.lavender,
+                ),
+              ),
             ),
           ),
-        ),
-        if (fixedLine != null)
-          Text(
-            fixedLine,
-            maxLines: 1,
-            softWrap: false,
-            style: TextStyle(
-              color: color,
-              fontFamily: 'monospace',
-              fontSize: fontSize,
-            ),
-          )
-        else if (blankIndex >= 0)
-          _blankCode(blankIndex, fontSize)
-        else
-          SizedBox(height: fontSize * 1.4),
-      ],
+          Container(width: 1, color: TaskUiColors.border),
+          SizedBox(width: 12 * _ls),
+          code,
+          SizedBox(width: 16 * _ls),
+        ],
+      ),
     );
-    if (!_isFindBugMode) return codeLine;
+    if (!_isFindBugMode) return row;
 
-    final isCorrectLine = _bugFound && lineNumber == data.bugLine;
-    final isWrongLine = lineNumber == _lastWrongLine;
     return InkWell(
       key: ValueKey('bug-line-$lineNumber'),
+      hoverColor: TaskUiColors.lavender.withValues(alpha: 0.07),
       onTap: _checking || _completed || _bugFound
           ? null
           : () => _selectBugLine(lineNumber),
       child: Container(
-        constraints: const BoxConstraints(minHeight: 32),
-        padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 3),
         decoration: BoxDecoration(
           color: isCorrectLine
-              ? L1PuzzleTheme.green.withValues(alpha: 0.13)
+              ? TaskUiColors.green.withValues(alpha: 0.12)
               : isWrongLine
-              ? L1PuzzleTheme.red.withValues(alpha: 0.12)
+              ? TaskUiColors.red.withValues(alpha: 0.12)
               : Colors.transparent,
-          border: isCorrectLine
-              ? const Border(
-                  left: BorderSide(color: L1PuzzleTheme.green, width: 2),
-                )
-              : isWrongLine
-              ? const Border(
-                  left: BorderSide(color: L1PuzzleTheme.red, width: 2),
-                )
-              : null,
+          border: Border(
+            left: BorderSide(
+              color: isCorrectLine
+                  ? TaskUiColors.green
+                  : isWrongLine
+                  ? TaskUiColors.red
+                  : Colors.transparent,
+              width: 2,
+            ),
+          ),
         ),
-        child: codeLine,
+        child: row,
       ),
     );
   }
 
+  List<TextSpan> _highlight(String line) {
+    final spans = <TextSpan>[];
+    for (final match in _cToken.allMatches(line)) {
+      final token = match.group(0)!;
+      final Color color;
+      if (match.group(1) != null) {
+        color = TaskUiColors.lavender;
+      } else if (match.group(2) != null || match.group(3) != null) {
+        color = TaskUiColors.string;
+      } else if (match.group(4) != null ||
+          (match.group(5) != null && _cKeywords.contains(token))) {
+        color = TaskUiColors.blue;
+      } else {
+        color = TaskUiColors.text;
+      }
+      spans.add(
+        TextSpan(
+          text: token,
+          style: TextStyle(color: color),
+        ),
+      );
+    }
+    return spans;
+  }
+
   Widget _blankCode(int index, double fontSize) {
     final blank = data.blanks[index];
-    final value = _answers[index];
-    final color = _wrongBlanks.contains(index)
-        ? L1PuzzleTheme.red
-        : _lockedBlanks.contains(index) || _completed
-        ? L1PuzzleTheme.green
-        : L1PuzzleTheme.codeBlue;
     return RichText(
       maxLines: 1,
       softWrap: false,
       text: TextSpan(
-        style: TextStyle(
-          color: L1PuzzleTheme.codeBlue,
-          fontFamily: 'monospace',
-          fontSize: fontSize,
-        ),
+        style: _mono(fontSize, TaskUiColors.blue),
         children: [
           TextSpan(text: blank.before),
           WidgetSpan(
             alignment: PlaceholderAlignment.middle,
-            child: _answerBlankTarget(index, value, color, fontSize),
+            child: _answerBlankTarget(index, fontSize),
           ),
           TextSpan(text: blank.after),
         ],
@@ -757,13 +987,16 @@ class _PuzzleScreenState<P extends PuzzleProgress<P>>
     );
   }
 
-  Widget _answerBlankTarget(
-    int index,
-    String? value,
-    Color color,
-    double fontSize,
-  ) {
-    final target = DragTarget<String>(
+  Widget _answerBlankTarget(int index, double fontSize) {
+    final value = _answers[index];
+    final wrong = _wrongBlanks.contains(index);
+    final correct = _lockedBlanks.contains(index) || _completed;
+    final stateColor = wrong
+        ? TaskUiColors.red
+        : correct
+        ? TaskUiColors.green
+        : null;
+    return DragTarget<String>(
       onWillAcceptWithDetails: (details) {
         return _isDragMode &&
             !_completed &&
@@ -776,354 +1009,261 @@ class _PuzzleScreenState<P extends PuzzleProgress<P>>
                 ));
       },
       onAcceptWithDetails: (details) => _place(index, details.data),
-      builder: (context, candidates, rejected) => GestureDetector(
-        behavior: HitTestBehavior.opaque,
-        onTap: value == null ? null : () => _clear(index),
-        child: Container(
-          key: ValueKey('answer-blank-$index'),
-          constraints: const BoxConstraints(minWidth: 62),
-          padding: const EdgeInsets.symmetric(horizontal: 2),
-          decoration: BoxDecoration(
-            border:
-                _wrongBlanks.contains(index) ||
-                    _lockedBlanks.contains(index) ||
-                    _completed
-                ? Border.all(color: color, width: 1.2)
-                : Border(
-                    bottom: BorderSide(color: color, width: 1.2),
-                    top: candidates.isNotEmpty
-                        ? const BorderSide(
-                            color: L1PuzzleTheme.lavender,
-                            width: 1,
-                          )
-                        : BorderSide.none,
-                  ),
-          ),
-          child: Text(
-            value ?? '__________',
-            style: TextStyle(
-              color: value == null || _wrongBlanks.contains(index)
-                  ? color
-                  : L1PuzzleTheme.codeBlue,
-              fontFamily: 'monospace',
-              fontSize: fontSize,
+      builder: (context, candidates, rejected) {
+        final hovering = candidates.isNotEmpty;
+        final empty = value == null;
+        return GestureDetector(
+          behavior: HitTestBehavior.opaque,
+          onTap: empty ? null : () => _clear(index),
+          child: Container(
+            key: ValueKey('answer-blank-$index'),
+            constraints: BoxConstraints(minWidth: fontSize * 5),
+            margin: const EdgeInsets.symmetric(horizontal: 2),
+            padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 1),
+            decoration: BoxDecoration(
+              color: hovering
+                  ? TaskUiColors.yellow.withValues(alpha: 0.12)
+                  : empty
+                  ? TaskUiColors.editorHeader
+                  : stateColor?.withValues(alpha: 0.1),
+              border: stateColor != null
+                  ? Border.all(color: stateColor, width: 1.2)
+                  : empty || hovering
+                  ? Border.all(
+                      color: hovering
+                          ? TaskUiColors.yellow
+                          : TaskUiColors.chipBorder,
+                    )
+                  : const Border(
+                      bottom: BorderSide(color: TaskUiColors.yellow),
+                    ),
             ),
-          ),
-        ),
-      ),
-    );
-    return target;
-  }
-
-  Widget _puzzlePanel(bool compact) => Column(
-    crossAxisAlignment: CrossAxisAlignment.stretch,
-    children: [
-      Text(switch (data.mode) {
-        PuzzleMode.drag => 'Drag the Answer',
-        PuzzleMode.click => 'Click the Answer',
-        PuzzleMode.predictOutput => 'Predict the Output',
-        PuzzleMode.findBug => 'Find the bug',
-      }, style: _pixelTitleStyle(compact ? 9 : 12)),
-      SizedBox(height: compact ? 6 : 10),
-      Text(
-        data.instruction,
-        style: TextStyle(
-          color: L1PuzzleTheme.muted,
-          fontSize: compact ? 11 : 14,
-          height: 1.45,
-        ),
-      ),
-      SizedBox(height: compact ? 8 : 14),
-      Expanded(
-        child: switch (data.mode) {
-          PuzzleMode.predictOutput => _predictionChoices(compact),
-          PuzzleMode.findBug => _bugContent(compact),
-          _ => SingleChildScrollView(
-            child: Wrap(
-              spacing: 8,
-              runSpacing: 8,
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
               children: [
-                for (var index = 0; index < _pool.length; index++)
-                  _answerChip(
-                    _pool[index],
-                    compact,
-                    keySuffix:
-                        _pool.indexOf(_pool[index]) ==
-                            _pool.lastIndexOf(_pool[index])
-                        ? ''
-                        : '-$index',
+                if (empty) ...[
+                  Container(
+                    padding: const EdgeInsets.symmetric(horizontal: 3),
+                    color: TaskUiColors.yellow,
+                    child: Text(
+                      '${data.blanks[index].number}',
+                      style: _mono(
+                        fontSize * 0.62,
+                        TaskUiColors.onYellow,
+                        weight: FontWeight.w700,
+                      ),
+                    ),
                   ),
+                  const SizedBox(width: 4),
+                ],
+                Text(
+                  value ?? '__________',
+                  style: _mono(
+                    fontSize,
+                    empty
+                        ? TaskUiColors.chipBorder
+                        : wrong
+                        ? TaskUiColors.red
+                        : TaskUiColors.blue,
+                  ),
+                ),
               ],
             ),
           ),
-        },
-      ),
-      Row(
-        children: [
-          TextButton.icon(
-            onPressed: _showHint,
-            icon: const Icon(
-              Icons.diamond_outlined,
-              size: 14,
-              color: L1PuzzleTheme.lavender,
-            ),
-            label: const Text('Hint'),
-          ),
-          const Spacer(),
-          Flexible(
-            child: Text(
-              _isFindBugMode
-                  ? 'PENALTY: -$_wrongClicks PTS'
-                  : '${data.id} · ${_checked ? 'CHECKED' : 'NOT CHECKED'}',
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              textAlign: TextAlign.right,
-              style: const TextStyle(
-                color: L1PuzzleTheme.muted,
-                fontFamily: 'monospace',
-                fontSize: 9,
-              ),
-            ),
-          ),
-        ],
-      ),
-      if (!_isFindBugMode || _bugFound)
-        SizedBox(
-          height: compact ? 42 : 50,
-          child: _primaryButton(
-            label: _isFindBugMode ? 'Submit fix' : 'Submit answer',
-            onPressed: _checking ? null : _submit,
-          ),
-        ),
-    ],
-  );
-
-  Widget _bugContent(bool compact) {
-    final potentialReward = math.max(0, data.reward - _wrongClicks);
-    if (!_bugFound) {
-      return Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Container(
-            padding: EdgeInsets.all(compact ? 8 : 12),
-            decoration: BoxDecoration(
-              color: L1PuzzleTheme.panelHeader,
-              border: Border.all(color: L1PuzzleTheme.border),
-            ),
-            child: Text(
-              'Hint: ${data.hint}',
-              style: TextStyle(
-                color: L1PuzzleTheme.muted,
-                fontSize: compact ? 10 : 13,
-                height: 1.4,
-              ),
-            ),
-          ),
-          const Spacer(),
-          Text(
-            _bugFeedback ?? 'Click the faulty line in the code editor.',
-            style: TextStyle(
-              color: _lastWrongLine == null
-                  ? L1PuzzleTheme.codeBlue
-                  : L1PuzzleTheme.red,
-              fontSize: compact ? 10 : 12,
-              fontWeight: FontWeight.bold,
-            ),
-          ),
-          SizedBox(height: compact ? 4 : 8),
-          Text(
-            'FIX REWARD: $potentialReward XP',
-            style: TextStyle(
-              color: L1PuzzleTheme.teal,
-              fontFamily: 'monospace',
-              fontSize: compact ? 9 : 11,
-            ),
-          ),
-        ],
-      );
-    }
-
-    return SingleChildScrollView(
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Container(
-            padding: EdgeInsets.all(compact ? 7 : 10),
-            decoration: BoxDecoration(
-              color: L1PuzzleTheme.panelHeader,
-              border: Border.all(color: L1PuzzleTheme.teal),
-            ),
-            child: Text(
-              _bugFeedback ?? 'Bug found. Choose the correct fix.',
-              style: TextStyle(
-                color: L1PuzzleTheme.teal,
-                fontSize: compact ? 10 : 12,
-                fontWeight: FontWeight.bold,
-              ),
-            ),
-          ),
-          SizedBox(height: compact ? 5 : 8),
-          for (final choice in data.choices) ...[
-            _bugFixChoice(choice, compact),
-            SizedBox(height: compact ? 5 : 8),
-          ],
-          Text(
-            'FIX REWARD: $potentialReward XP',
-            style: TextStyle(
-              color: L1PuzzleTheme.teal,
-              fontFamily: 'monospace',
-              fontSize: compact ? 9 : 11,
-            ),
-          ),
-        ],
-      ),
+        );
+      },
     );
   }
 
-  Widget _bugFixChoice(PuzzleChoice choice, bool compact) {
-    final selected = _selectedChoice == choice.label;
-    final color = _wrongChoice && selected
-        ? L1PuzzleTheme.red
-        : selected
-        ? L1PuzzleTheme.lavender
-        : L1PuzzleTheme.border;
-    return InkWell(
-      key: ValueKey('bug-fix-${choice.label}'),
-      onTap: _checking || _completed ? null : () => _selectChoice(choice.label),
-      child: Container(
-        constraints: BoxConstraints(minHeight: compact ? 42 : 50),
-        padding: EdgeInsets.symmetric(
-          horizontal: compact ? 8 : 12,
-          vertical: compact ? 6 : 9,
+  Widget _completionStrip() => Container(
+    decoration: const BoxDecoration(
+      color: TaskUiColors.editorHeader,
+      border: Border(top: BorderSide(color: TaskUiColors.green)),
+    ),
+    padding: EdgeInsets.symmetric(horizontal: 13 * _ls, vertical: 8 * _ls),
+    child: Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(
+          '◆  TASK ${data.taskNumber} COMPLETE · '
+          '${data.taskNumber}/${data.levelTaskCount}',
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
+          style: _mono(_font(9), TaskUiColors.green, weight: FontWeight.w700),
         ),
-        decoration: BoxDecoration(
-          color: L1PuzzleTheme.chip,
-          border: Border.all(color: color, width: selected ? 2 : 1),
+        SizedBox(height: 4 * _ls),
+        Text(
+          data.completedMessage,
+          maxLines: 2,
+          overflow: TextOverflow.ellipsis,
+          style: _body(_font(10.5), TaskUiColors.text, height: 1.3),
         ),
-        child: Row(
+      ],
+    ),
+  );
+
+  // ---------------------------------------------------------------------------
+  // Right panel
+  // ---------------------------------------------------------------------------
+
+  Widget _puzzlePanel() {
+    final heading = _isPredictMode ? 'CHOOSE THE OUTPUT' : 'ANSWER BANK';
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        SizedBox(height: 4 * _ls),
+        Row(
           children: [
-            Text(
-              choice.label,
-              style: TextStyle(
-                color: color,
-                fontFamily: 'monospace',
-                fontSize: compact ? 10 : 12,
-                fontWeight: FontWeight.bold,
-              ),
-            ),
-            SizedBox(width: compact ? 8 : 12),
             Expanded(
               child: Text(
-                choice.output,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: TextStyle(
-                  color: L1PuzzleTheme.text,
-                  fontFamily: 'monospace',
-                  fontSize: compact ? 10 : 12,
+                heading,
+                style: _mono(
+                  _font(10.5),
+                  TaskUiColors.yellow,
+                  weight: FontWeight.w700,
+                  spacing: 0.8,
                 ),
               ),
             ),
+            if (_isPredictMode) _hintButton(iconOnly: true),
           ],
         ),
-      ),
-    );
-  }
-
-  Widget _predictionChoices(bool compact) => LayoutBuilder(
-    builder: (context, constraints) {
-      final singleColumn = data.choices.any(
-        (choice) => choice.output.length > 36,
-      );
-      final columnCount = singleColumn ? 1 : 2;
-      final cardWidth =
-          (constraints.maxWidth - 8 * (columnCount - 1)) / columnCount;
-      return SingleChildScrollView(
-        child: Wrap(
-          spacing: 8,
-          runSpacing: 8,
-          children: [
-            for (final choice in data.choices)
-              SizedBox(
-                width: cardWidth,
-                height: singleColumn
-                    ? (compact ? 72 : 78)
-                    : (compact ? 96 : 116),
-                child: _predictionChoiceCard(choice, compact),
-              ),
-          ],
+        SizedBox(height: 10 * _ls),
+        Text(data.instruction, style: _body(_font(11), TaskUiColors.text)),
+        SizedBox(height: 12 * _ls),
+        Expanded(
+          child: switch (data.mode) {
+            PuzzleMode.predictOutput => _predictionChoices(),
+            PuzzleMode.findBug => _bugContent(),
+            _ => _answerBank(),
+          },
         ),
-      );
-    },
-  );
-
-  Widget _predictionChoiceCard(PuzzleChoice choice, bool compact) {
-    final selected = _selectedChoice == choice.label;
-    final color = _wrongChoice && selected
-        ? L1PuzzleTheme.red
-        : _completed && selected
-        ? L1PuzzleTheme.teal
-        : selected
-        ? L1PuzzleTheme.lavender
-        : L1PuzzleTheme.border;
-    return InkWell(
-      onTap: _checking || _completed ? null : () => _selectChoice(choice.label),
-      child: Container(
-        padding: EdgeInsets.all(compact ? 6 : 9),
-        decoration: BoxDecoration(
-          color: L1PuzzleTheme.chip,
-          border: Border.all(color: color, width: selected ? 2 : 1),
-        ),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text(
-              choice.label,
-              style: TextStyle(
-                color: color,
-                fontFamily: 'monospace',
-                fontSize: compact ? 10 : 12,
-                fontWeight: FontWeight.bold,
-              ),
-            ),
-            SizedBox(height: compact ? 3 : 6),
-            Expanded(
-              child: Text(
-                choice.output,
-                maxLines: 3,
-                overflow: TextOverflow.ellipsis,
-                style: TextStyle(
-                  color: L1PuzzleTheme.text,
-                  fontFamily: 'monospace',
-                  fontSize: compact ? 8 : 10,
-                  height: 1.25,
+        SizedBox(height: 8 * _ls),
+        if (!_usesChoices) ...[
+          Row(
+            children: [
+              _hintButton(),
+              SizedBox(width: 10 * _ls),
+              Expanded(
+                child: Text(
+                  '${data.id}  ·  ${_checked ? 'CHECKED' : 'NOT CHECKED'}',
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  textAlign: TextAlign.right,
+                  style: _mono(_font(7.5, min: 7), TaskUiColors.lavender),
                 ),
               ),
+            ],
+          ),
+          SizedBox(height: 8 * _ls),
+        ],
+        if (_isFindBugMode) ...[_bugStatusRow(), SizedBox(height: 8 * _ls)],
+        if (!_isFindBugMode || _bugFound)
+          SizedBox(
+            height: math.max(34.0, 36 * _ls),
+            child: _primaryButton(
+              label: _isFindBugMode
+                  ? 'Submit fix'
+                  : _isPredictMode
+                  ? 'Submit answer'
+                  : 'Check answer',
+              onPressed: _checking ? null : _submit,
             ),
-          ],
+          ),
+      ],
+    );
+  }
+
+  Widget _hintButton({bool iconOnly = false}) {
+    final icon = Icon(
+      Icons.info_outline,
+      size: _font(13, min: 12),
+      color: TaskUiColors.text,
+    );
+    return Tooltip(
+      message: 'Show hint',
+      child: Material(
+        color: Colors.transparent,
+        child: InkWell(
+          key: const ValueKey('puzzle-hint-button'),
+          onTap: _checking || _completed ? null : _showHint,
+          child: Container(
+            constraints: const BoxConstraints(minHeight: 28, minWidth: 28),
+            padding: EdgeInsets.symmetric(
+              horizontal: iconOnly ? 6 : 10 * _ls,
+              vertical: 4,
+            ),
+            decoration: BoxDecoration(
+              border: Border.all(color: TaskUiColors.border),
+            ),
+            child: iconOnly
+                ? icon
+                : Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      icon,
+                      SizedBox(width: 8 * _ls),
+                      Text(
+                        'Hint',
+                        style: _mono(_font(10), TaskUiColors.lavender),
+                      ),
+                    ],
+                  ),
+          ),
         ),
       ),
     );
   }
 
-  Widget _answerChip(String chip, bool compact, {String keySuffix = ''}) {
+  Widget _answerBank() => SingleChildScrollView(
+    child: Wrap(
+      spacing: 8 * _ls,
+      runSpacing: 8 * _ls,
+      children: [
+        for (var index = 0; index < _pool.length; index++)
+          _answerChip(
+            _pool[index],
+            keySuffix:
+                _pool.indexOf(_pool[index]) == _pool.lastIndexOf(_pool[index])
+                ? ''
+                : '-$index',
+          ),
+      ],
+    ),
+  );
+
+  Widget _answerChip(String chip, {String keySuffix = ''}) {
     final used = _answers.contains(chip);
-    final chipWidget = InkWell(
-      key: ValueKey('answer-chip-$chip$keySuffix'),
-      onTap: used ? null : () => _fillFirstEmpty(chip),
-      child: Container(
-        constraints: BoxConstraints(minHeight: compact ? 34 : 40),
-        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
-        decoration: BoxDecoration(
-          color: L1PuzzleTheme.chip,
-          border: Border.all(color: L1PuzzleTheme.border),
-        ),
-        child: Text(
-          chip,
-          style: TextStyle(
-            color: used ? L1PuzzleTheme.muted : L1PuzzleTheme.text,
-            fontFamily: 'monospace',
-            fontSize: compact ? 10 : 12,
+    final chipWidget = Material(
+      color: TaskUiColors.box.withValues(alpha: 0.6),
+      child: InkWell(
+        key: ValueKey('answer-chip-$chip$keySuffix'),
+        onTap: used ? null : () => _fillFirstEmpty(chip),
+        child: Container(
+          constraints: BoxConstraints(minHeight: math.max(28.0, 27 * _ls)),
+          padding: EdgeInsets.symmetric(horizontal: 10 * _ls, vertical: 5),
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(1.5),
+            border: Border.all(
+              color: used ? TaskUiColors.border : TaskUiColors.chipBorder,
+            ),
+          ),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              _GripDots(
+                size: _font(9, min: 8),
+                color: used ? TaskUiColors.chipBorder : TaskUiColors.lavender,
+              ),
+              SizedBox(width: 10 * _ls),
+              Text(
+                chip,
+                style: _mono(
+                  _font(10.5),
+                  used ? TaskUiColors.chipBorder : TaskUiColors.text,
+                ),
+              ),
+            ],
           ),
         ),
       ),
@@ -1140,50 +1280,343 @@ class _PuzzleScreenState<P extends PuzzleProgress<P>>
     );
   }
 
-  Widget _explanations(bool compact) => Column(
-    crossAxisAlignment: CrossAxisAlignment.stretch,
-    children: [
-      Text(
-        'CORRECT ANSWER · WHY IT WORKS',
-        style: TextStyle(
-          color: L1PuzzleTheme.teal,
-          fontFamily: 'monospace',
-          fontSize: compact ? 9 : 11,
+  Widget _labelBox(String label, Color color) => Container(
+    width: math.max(18.0, 18 * _ls),
+    height: math.max(17.0, 17 * _ls),
+    alignment: Alignment.center,
+    color: TaskUiColors.editorHeader,
+    child: Text(label, style: _mono(_font(10), color, weight: FontWeight.w700)),
+  );
+
+  Color _choiceColor(String label) {
+    final selected = _selectedChoice == label;
+    if (!selected) return TaskUiColors.chipBorder;
+    if (_wrongChoice) return TaskUiColors.red;
+    if (_completed) return TaskUiColors.green;
+    return TaskUiColors.yellow;
+  }
+
+  Widget _predictionChoices() => LayoutBuilder(
+    builder: (context, constraints) {
+      final singleColumn = data.choices.any(
+        (choice) => choice.output.split('\n').any((line) => line.length > 30),
+      );
+      final gap = 8 * _ls;
+      final textSize = _font(9.5);
+      if (singleColumn) {
+        return SingleChildScrollView(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              for (final choice in data.choices) ...[
+                _predictionChoiceCard(choice, textSize, singleColumn: true),
+                SizedBox(height: gap),
+              ],
+            ],
+          ),
+        );
+      }
+      const columns = 2;
+      final rows = (data.choices.length / columns).ceil();
+      final outputLines = data.choices
+          .map((choice) => '\n'.allMatches(choice.output).length + 1)
+          .fold<int>(1, math.max)
+          .clamp(1, 4);
+      final neededHeight =
+          14 * _ls +
+          math.max(17.0, 17 * _ls) +
+          4 * _ls +
+          outputLines * textSize * 1.35;
+      final fillHeight = (constraints.maxHeight - gap * (rows - 1)) / rows;
+      final cardHeight = math.max(
+        neededHeight,
+        math.min(fillHeight, 120 * _ls),
+      );
+      final cardWidth = (constraints.maxWidth - gap * (columns - 1)) / columns;
+      return SingleChildScrollView(
+        child: Wrap(
+          spacing: gap,
+          runSpacing: gap,
+          children: [
+            for (final choice in data.choices)
+              SizedBox(
+                width: cardWidth,
+                height: cardHeight,
+                child: _predictionChoiceCard(choice, textSize),
+              ),
+          ],
+        ),
+      );
+    },
+  );
+
+  Widget _predictionChoiceCard(
+    PuzzleChoice choice,
+    double textSize, {
+    bool singleColumn = false,
+  }) {
+    final selected = _selectedChoice == choice.label;
+    final color = _choiceColor(choice.label);
+    final radio = Container(
+      width: 10 * _fs + 1,
+      height: 10 * _fs + 1,
+      padding: const EdgeInsets.all(2),
+      decoration: BoxDecoration(
+        shape: BoxShape.circle,
+        border: Border.all(color: selected ? color : TaskUiColors.lavender),
+      ),
+      child: selected
+          ? DecoratedBox(
+              decoration: BoxDecoration(shape: BoxShape.circle, color: color),
+            )
+          : null,
+    );
+    final output = Text(
+      choice.output,
+      maxLines: singleColumn ? 3 : 4,
+      overflow: TextOverflow.ellipsis,
+      style: _mono(textSize, TaskUiColors.text, height: 1.35),
+    );
+    return Material(
+      color: TaskUiColors.editor,
+      child: InkWell(
+        key: ValueKey('predict-choice-${choice.label}'),
+        onTap: _checking || _completed
+            ? null
+            : () => _selectChoice(choice.label),
+        child: Container(
+          padding: EdgeInsets.all(7 * _ls),
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(1.5),
+            border: Border.all(color: color, width: selected ? 1.5 : 1),
+          ),
+          child: singleColumn
+              ? Row(
+                  children: [
+                    _labelBox(choice.label, TaskUiColors.lavender),
+                    SizedBox(width: 10 * _ls),
+                    Expanded(child: output),
+                    SizedBox(width: 8 * _ls),
+                    radio,
+                  ],
+                )
+              : Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Row(
+                      children: [
+                        _labelBox(choice.label, TaskUiColors.lavender),
+                        const Spacer(),
+                        radio,
+                      ],
+                    ),
+                    SizedBox(height: 4 * _ls),
+                    Expanded(child: output),
+                  ],
+                ),
         ),
       ),
-      SizedBox(height: compact ? 8 : 12),
+    );
+  }
+
+  Widget _bugHintBox() => Container(
+    padding: EdgeInsets.symmetric(horizontal: 10 * _ls, vertical: 7 * _ls),
+    decoration: BoxDecoration(
+      color: TaskUiColors.box,
+      border: Border.all(color: TaskUiColors.border),
+    ),
+    child: Row(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Padding(
+          padding: const EdgeInsets.only(top: 1),
+          child: Icon(
+            Icons.info_outline,
+            size: _font(12, min: 11),
+            color: TaskUiColors.text,
+          ),
+        ),
+        SizedBox(width: 9 * _ls),
+        Expanded(
+          child: Text(
+            'Hint: ${data.hint}',
+            style: _body(_font(10), TaskUiColors.lavender, height: 1.35),
+          ),
+        ),
+      ],
+    ),
+  );
+
+  Widget _bugContent() {
+    if (!_bugFound) {
+      return SingleChildScrollView(
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            _bugHintBox(),
+            SizedBox(height: 8 * _ls),
+            Container(
+              padding: EdgeInsets.symmetric(
+                horizontal: 12 * _ls,
+                vertical: 10 * _ls,
+              ),
+              decoration: BoxDecoration(
+                color: TaskUiColors.editor.withValues(alpha: 0.7),
+                border: Border.all(color: TaskUiColors.chipBorder),
+              ),
+              child: Row(
+                children: [
+                  Icon(
+                    Icons.ads_click,
+                    size: _font(14, min: 12),
+                    color: TaskUiColors.yellow,
+                  ),
+                  SizedBox(width: 10 * _ls),
+                  Expanded(
+                    child: Text(
+                      'Click the faulty line in the code editor to reveal '
+                      'the fixes.',
+                      style: _body(_font(10), TaskUiColors.text, height: 1.35),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ],
+        ),
+      );
+    }
+
+    return SingleChildScrollView(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          _bugHintBox(),
+          for (final choice in data.choices) ...[
+            SizedBox(height: 8 * _ls),
+            _bugFixChoice(choice),
+          ],
+        ],
+      ),
+    );
+  }
+
+  Widget _bugStatusRow() {
+    final potentialReward = math.max(0, data.reward - _wrongClicks);
+    final feedback = _bugFeedback;
+    return Row(
+      children: [
+        Expanded(
+          child: feedback == null
+              ? const SizedBox.shrink()
+              : Text(
+                  feedback,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: _mono(
+                    _font(8.5, min: 7.5),
+                    _bugFound ? TaskUiColors.green : TaskUiColors.red,
+                    weight: FontWeight.w700,
+                  ),
+                ),
+        ),
+        SizedBox(width: 8 * _ls),
+        Text(
+          'FIX REWARD: $potentialReward XP',
+          style: _mono(_font(8, min: 7.5), TaskUiColors.lavender),
+        ),
+      ],
+    );
+  }
+
+  Widget _bugFixChoice(PuzzleChoice choice) {
+    final selected = _selectedChoice == choice.label;
+    final color = _choiceColor(choice.label);
+    return Material(
+      color: selected
+          ? color.withValues(alpha: 0.08)
+          : TaskUiColors.box.withValues(alpha: 0.6),
+      child: InkWell(
+        key: ValueKey('bug-fix-${choice.label}'),
+        onTap: _checking || _completed
+            ? null
+            : () => _selectChoice(choice.label),
+        child: Container(
+          constraints: BoxConstraints(minHeight: math.max(30.0, 29 * _ls)),
+          padding: EdgeInsets.symmetric(horizontal: 9 * _ls, vertical: 5),
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(1.5),
+            border: Border.all(color: color, width: selected ? 1.5 : 1),
+          ),
+          child: Row(
+            children: [
+              _labelBox(choice.label, selected ? color : TaskUiColors.lavender),
+              SizedBox(width: 14 * _ls),
+              Expanded(
+                child: Text(
+                  choice.output,
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                  style: _mono(_font(10.5), TaskUiColors.text),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _explanations() => Column(
+    crossAxisAlignment: CrossAxisAlignment.stretch,
+    children: [
+      SizedBox(height: 4 * _ls),
+      Text(
+        'CORRECT ANSWER · WHY IT WORKS',
+        style: _mono(
+          _font(10),
+          TaskUiColors.green,
+          weight: FontWeight.w700,
+          spacing: 0.6,
+        ),
+      ),
+      SizedBox(height: 10 * _ls),
       Expanded(
         child: ListView.separated(
-          padding: EdgeInsets.only(bottom: compact ? 6 : 10),
+          padding: EdgeInsets.only(bottom: 8 * _ls),
           itemCount: data.explanations.length,
-          separatorBuilder: (context, index) =>
-              SizedBox(height: compact ? 6 : 10),
+          separatorBuilder: (context, index) => SizedBox(height: 8 * _ls),
           itemBuilder: (context, index) {
             final explanation = data.explanations[index];
             return Container(
-              padding: EdgeInsets.all(compact ? 7 : 12),
-              decoration: BoxDecoration(
-                color: L1PuzzleTheme.editor,
-                border: Border.all(color: L1PuzzleTheme.border),
+              padding: EdgeInsets.all(10 * _ls),
+              decoration: const BoxDecoration(
+                color: TaskUiColors.editor,
+                border: Border(
+                  left: BorderSide(color: TaskUiColors.green, width: 2),
+                  top: BorderSide(color: TaskUiColors.border),
+                  right: BorderSide(color: TaskUiColors.border),
+                  bottom: BorderSide(color: TaskUiColors.border),
+                ),
               ),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Text(
                     '${explanation.number}   ${explanation.code}',
-                    style: TextStyle(
-                      color: L1PuzzleTheme.teal,
-                      fontFamily: 'monospace',
-                      fontSize: compact ? 10 : 13,
-                      fontWeight: FontWeight.bold,
+                    style: _mono(
+                      _font(10.5),
+                      TaskUiColors.green,
+                      weight: FontWeight.w700,
                     ),
                   ),
-                  SizedBox(height: compact ? 3 : 5),
+                  SizedBox(height: 4 * _ls),
                   Text(
                     explanation.description,
-                    style: TextStyle(
-                      color: L1PuzzleTheme.muted,
-                      fontSize: compact ? 10 : 12,
+                    style: _body(
+                      _font(10),
+                      TaskUiColors.lavender,
+                      height: 1.35,
                     ),
                   ),
                 ],
@@ -1193,44 +1626,10 @@ class _PuzzleScreenState<P extends PuzzleProgress<P>>
         ),
       ),
       SizedBox(
-        height: compact ? 38 : 50,
+        height: math.max(34.0, 36 * _ls),
         child: _primaryButton(label: 'DONE', onPressed: widget.onDone),
       ),
     ],
-  );
-
-  Widget _completionStrip(bool compact) => Container(
-    decoration: const BoxDecoration(
-      color: L1PuzzleTheme.panelHeader,
-      border: Border(top: BorderSide(color: L1PuzzleTheme.border, width: 2)),
-    ),
-    padding: EdgeInsets.all(compact ? 7 : 13),
-    child: Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Text(
-          '◆  TASK ${data.taskNumber} COMPLETE · '
-          '${data.taskNumber}/${data.levelTaskCount}',
-          maxLines: 1,
-          overflow: TextOverflow.ellipsis,
-          style: TextStyle(
-            color: L1PuzzleTheme.teal,
-            fontFamily: 'monospace',
-            fontSize: compact ? 9 : 11,
-          ),
-        ),
-        const SizedBox(height: 5),
-        Text(
-          data.completedMessage,
-          maxLines: compact ? 1 : 2,
-          overflow: TextOverflow.ellipsis,
-          style: TextStyle(
-            color: L1PuzzleTheme.text,
-            fontSize: compact ? 11 : 14,
-          ),
-        ),
-      ],
-    ),
   );
 
   Widget _primaryButton({
@@ -1239,30 +1638,67 @@ class _PuzzleScreenState<P extends PuzzleProgress<P>>
   }) => ElevatedButton(
     onPressed: onPressed,
     style: ElevatedButton.styleFrom(
-      backgroundColor: L1PuzzleTheme.neonBlue,
-      foregroundColor: Colors.white,
-      disabledBackgroundColor: L1PuzzleTheme.neonBlue.withValues(alpha: 0.5),
-      shape: const RoundedRectangleBorder(),
-      alignment: Alignment.centerLeft,
-      padding: const EdgeInsets.symmetric(horizontal: 14),
+      backgroundColor: TaskUiColors.yellow,
+      foregroundColor: TaskUiColors.onYellow,
+      disabledBackgroundColor: TaskUiColors.yellow.withValues(alpha: 0.5),
+      disabledForegroundColor: TaskUiColors.onYellow.withValues(alpha: 0.6),
+      elevation: 0,
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(2)),
+      padding: EdgeInsets.symmetric(horizontal: 16 * _ls),
     ),
     child: Row(
       children: [
-        Text(
-          label,
-          style: const TextStyle(
-            fontFamily: 'monospace',
-            fontWeight: FontWeight.bold,
+        Flexible(
+          child: Text(
+            label,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: _mono(
+              _font(12),
+              TaskUiColors.onYellow,
+              weight: FontWeight.w700,
+            ),
           ),
         ),
         const Spacer(),
-        const Text('>'),
+        Icon(Icons.arrow_forward, size: _font(15, min: 14)),
       ],
     ),
   );
+}
 
-  TextStyle _pixelTitleStyle(double size) =>
-      GoogleFonts.pressStart2p(color: L1PuzzleTheme.text, fontSize: size);
+/// Six-dot drag handle drawn in front of each answer chip.
+class _GripDots extends StatelessWidget {
+  const _GripDots({required this.size, required this.color});
+
+  final double size;
+  final Color color;
+
+  @override
+  Widget build(BuildContext context) {
+    final dot = size / 4.5;
+    Widget column() => Column(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        for (var i = 0; i < 3; i++) ...[
+          if (i > 0) SizedBox(height: dot * 0.75),
+          SizedBox(
+            width: dot,
+            height: dot,
+            child: ColoredBox(color: color),
+          ),
+        ],
+      ],
+    );
+    return Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        column(),
+        SizedBox(width: dot * 0.9),
+        column(),
+      ],
+    );
+  }
 }
 
 class _PuzzlePopup extends StatelessWidget {
@@ -1272,76 +1708,101 @@ class _PuzzlePopup extends StatelessWidget {
     required this.action,
     required this.onPressed,
     this.detail,
+    this.body,
+    this.accent = TaskUiColors.yellow,
   });
 
-  final String icon;
+  final IconData icon;
   final String title;
   final String? detail;
+  final String? body;
   final String action;
   final VoidCallback onPressed;
+  final Color accent;
+
+  TextStyle _mono(double size, Color color, {FontWeight? weight}) =>
+      taskMono(size, color, weight: weight ?? FontWeight.w400);
 
   @override
   Widget build(BuildContext context) => Dialog(
-    backgroundColor: L1PuzzleTheme.popup,
-    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18)),
-    child: Padding(
-      padding: const EdgeInsets.all(14),
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Text(icon, style: const TextStyle(fontSize: 34, color: Colors.white)),
-          const SizedBox(height: 6),
-          Text(
-            title,
-            textAlign: TextAlign.center,
-            style: GoogleFonts.pressStart2p(color: Colors.white, fontSize: 12),
-          ),
-          if (detail != null) ...[
-            const SizedBox(height: 8),
-            Text(
-              detail!,
-              style: GoogleFonts.pressStart2p(
-                color: Colors.white,
-                fontSize: 15,
+    backgroundColor: TaskUiColors.box,
+    shape: const RoundedRectangleBorder(
+      side: BorderSide(color: TaskUiColors.chipBorder),
+      borderRadius: BorderRadius.all(Radius.circular(2)),
+    ),
+    child: ConstrainedBox(
+      constraints: const BoxConstraints(maxWidth: 360),
+      child: SingleChildScrollView(
+        padding: const EdgeInsets.all(18),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Row(
+              children: [
+                Container(
+                  width: 28,
+                  height: 28,
+                  decoration: BoxDecoration(
+                    color: TaskUiColors.editorHeader,
+                    border: Border.all(color: TaskUiColors.border),
+                  ),
+                  child: Icon(icon, size: 16, color: accent),
+                ),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Text(
+                    title,
+                    style: GoogleFonts.pressStart2p(
+                      color: TaskUiColors.text,
+                      fontSize: 11,
+                      height: 1.4,
+                    ),
+                  ),
+                ),
+              ],
+            ),
+            if (detail != null) ...[
+              const SizedBox(height: 14),
+              Text(detail!, style: _mono(15, accent, weight: FontWeight.w700)),
+            ],
+            if (body != null) ...[
+              const SizedBox(height: 14),
+              Text(
+                body!,
+                style: GoogleFonts.inter(
+                  color: TaskUiColors.lavender,
+                  fontSize: 13,
+                  height: 1.5,
+                ),
+              ),
+            ],
+            const SizedBox(height: 18),
+            SizedBox(
+              height: 40,
+              child: ElevatedButton(
+                onPressed: onPressed,
+                style: ElevatedButton.styleFrom(
+                  backgroundColor: TaskUiColors.yellow,
+                  foregroundColor: TaskUiColors.onYellow,
+                  elevation: 0,
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(2),
+                  ),
+                ),
+                child: Text(
+                  action,
+                  style: _mono(
+                    13,
+                    TaskUiColors.onYellow,
+                    weight: FontWeight.w700,
+                  ),
+                ),
               ),
             ),
           ],
-          const SizedBox(height: 12),
-          SizedBox(
-            width: double.infinity,
-            child: ElevatedButton(
-              onPressed: onPressed,
-              style: ElevatedButton.styleFrom(
-                backgroundColor: L1PuzzleTheme.neonBlue,
-                foregroundColor: Colors.white,
-                shape: const StadiumBorder(),
-                padding: const EdgeInsets.symmetric(vertical: 13),
-              ),
-              child: Text(action),
-            ),
-          ),
-        ],
+        ),
       ),
     ),
   );
-}
-
-class _GridPainter extends CustomPainter {
-  const _GridPainter();
-
-  @override
-  void paint(Canvas canvas, Size size) {
-    final paint = Paint()
-      ..color = L1PuzzleTheme.grid
-      ..strokeWidth = 0.8;
-    for (var x = 0.0; x < size.width; x += 28) {
-      canvas.drawLine(Offset(x, 0), Offset(x, size.height), paint);
-    }
-    for (var y = 0.0; y < size.height; y += 28) {
-      canvas.drawLine(Offset(0, y), Offset(size.width, y), paint);
-    }
-  }
-
-  @override
-  bool shouldRepaint(covariant _GridPainter oldDelegate) => false;
 }

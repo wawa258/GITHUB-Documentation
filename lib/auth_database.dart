@@ -1,6 +1,6 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
-import 'package:flutter/foundation.dart';
+import 'package:codenect_project/services/social_auth_service.dart';
 
 class AuthDatabase {
   AuthDatabase({FirebaseAuth? auth, FirebaseFirestore? firestore})
@@ -48,31 +48,40 @@ class AuthDatabase {
   }
 
   Future<UserCredential> signInWithProvider(AuthProvider provider) async {
-    final credential = kIsWeb
-        ? await _auth.signInWithPopup(provider)
-        : await _auth.signInWithProvider(provider);
+    final credential = await SocialAuthService(_auth)
+        .signInWithProvider(provider);
+    return _saveProviderProfile(credential);
+  }
+
+  Future<UserCredential> signInWithGoogle() async {
+    final credential = await SocialAuthService(_auth).signInWithGoogle();
+    return _saveProviderProfile(credential);
+  }
+
+  Future<UserCredential> signInWithFacebook() async {
+    final credential = await SocialAuthService(_auth).signInWithFacebook();
+    return _saveProviderProfile(credential);
+  }
+
+  Future<UserCredential> _saveProviderProfile(UserCredential credential) async {
     final user = credential.user;
     if (user != null) await _saveUserProfile(user);
     return credential;
   }
 
-  Future<UserCredential> signInWithGoogle() async {
-    if (!kIsWeb &&
-        (defaultTargetPlatform == TargetPlatform.windows ||
-            defaultTargetPlatform == TargetPlatform.macOS)) {
-      throw FirebaseAuthException(
-        code: 'unsupported-platform',
-        message: 'Google sign-in is not supported on this desktop platform. Open the app in Chrome, Android, or iOS.',
-      );
-    }
-
-    final provider = GoogleAuthProvider()
-      ..setCustomParameters({'prompt': 'select_account'});
-    return signInWithProvider(provider);
-  }
-
   Future<void> sendPasswordResetEmail(String email) {
     return _auth.sendPasswordResetEmail(email: email);
+  }
+
+  Future<String> verifyPasswordResetCode(String code) {
+    return _auth.verifyPasswordResetCode(code);
+  }
+
+  Future<void> confirmPasswordReset({
+    required String code,
+    required String newPassword,
+  }) {
+    return _auth.confirmPasswordReset(code: code, newPassword: newPassword);
   }
 
   Future<void> signOut() => _auth.signOut();

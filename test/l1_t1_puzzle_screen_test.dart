@@ -148,7 +148,7 @@ void main() {
       ),
     );
 
-    await tester.tap(find.text('Submit answer'));
+    await tester.tap(find.text('Check answer'));
     await tester.pumpAndSettle();
 
     expect(find.text('FINISH THE TASK'), findsOneWidget);
@@ -180,7 +180,7 @@ void main() {
       await tester.tap(find.text('#include'));
       await tester.tap(find.text('viewTask'));
       await tester.tap(find.text('int'));
-      await tester.tap(find.text('Submit answer'));
+      await tester.tap(find.text('Check answer'));
       await tester.pumpAndSettle();
 
       expect(find.text('WRONG ANSWER'), findsOneWidget);
@@ -250,7 +250,7 @@ void main() {
     await tester.tap(find.text('#define'));
     await tester.tap(find.text('viewTasks'));
     await tester.tap(find.text('void'));
-    await tester.tap(find.text('Submit answer'));
+    await tester.tap(find.text('Check answer'));
     await tester.pumpAndSettle();
 
     expect(progress.completed, isTrue);
@@ -284,7 +284,7 @@ void main() {
     for (final answer in l1T2Puzzle.answers) {
       await tester.tap(find.text(answer));
     }
-    await tester.tap(find.text('Submit answer'));
+    await tester.tap(find.text('Check answer'));
     await tester.pumpAndSettle();
 
     expect(progress.completed, isTrue);
@@ -560,7 +560,7 @@ void main() {
     for (final answer in l1T5Puzzle.answers) {
       await tester.tap(find.byKey(ValueKey('answer-chip-$answer')));
     }
-    await tester.tap(find.text('Submit answer'));
+    await tester.tap(find.text('Check answer'));
     await tester.pumpAndSettle();
 
     expect(progress.completed, isTrue);

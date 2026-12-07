@@ -58,11 +58,15 @@ class LoginScreen extends StatefulWidget {
     this.onOfflineMode,
     this.initialSignUp = false,
     this.onAccountCreated,
+    this.initialPasswordResetCode,
+    this.initialResetExpired = false,
   });
 
   final VoidCallback? onOfflineMode;
   final bool initialSignUp;
   final VoidCallback? onAccountCreated;
+  final String? initialPasswordResetCode;
+  final bool initialResetExpired;
 
   @override
   State<LoginScreen> createState() => _LoginScreenState();
@@ -72,14 +76,36 @@ class _LoginScreenState extends State<LoginScreen> {
   final _formKey = GlobalKey<FormState>();
   final _email = TextEditingController();
   final _password = TextEditingController();
+  final _confirmPassword = TextEditingController();
   final _playerName = TextEditingController();
   bool _busy = false;
   late bool _isSignUp = widget.initialSignUp;
+  bool _isRecoveringPassword = false;
+  bool _recoveryEmailSent = false;
+  bool _recoveryEmailResent = false;
+  bool _passwordUpdated = false;
+  bool _passwordVisible = false;
+  bool _confirmPasswordVisible = false;
+  bool _resetCodeExpired = false;
+  String? _passwordResetCode;
+
+  @override
+  void initState() {
+    super.initState();
+    _resetCodeExpired = widget.initialResetExpired;
+    _passwordResetCode = widget.initialPasswordResetCode;
+    final resetCode = _passwordResetCode;
+    _isRecoveringPassword = widget.initialResetExpired || resetCode != null;
+    if (resetCode != null && resetCode.isNotEmpty) {
+      _verifyPasswordResetCode(resetCode);
+    }
+  }
 
   @override
   void dispose() {
     _email.dispose();
     _password.dispose();
+    _confirmPassword.dispose();
     _playerName.dispose();
     super.dispose();
   }
@@ -94,7 +120,18 @@ class _LoginScreenState extends State<LoginScreen> {
   }
 
   Future<void> _submit() async {
-    if (_busy || !(_formKey.currentState?.validate() ?? false)) return;
+    if (_busy) return;
+    if (!(_formKey.currentState?.validate() ?? false)) {
+      return;
+    }
+    if (_isRecoveringPassword) {
+      if (_passwordResetCode == null) {
+        await _sendPasswordResetEmail();
+      } else {
+        await _saveNewPassword();
+      }
+      return;
+    }
     setState(() => _busy = true);
     try {
       if (_isSignUp) {
@@ -126,50 +163,142 @@ class _LoginScreenState extends State<LoginScreen> {
   void _switchMode(bool isSignUp) {
     if (_busy || isSignUp == _isSignUp) return;
     _formKey.currentState?.reset();
-    setState(() => _isSignUp = isSignUp);
+    setState(() {
+      _isSignUp = isSignUp;
+      _isRecoveringPassword = false;
+    });
   }
 
-  Future<void> _signInWithGoogle() async {
+  void _openPasswordRecovery() {
     if (_busy) return;
-    setState(() => _busy = true);
-    try {
-      await AuthDatabase.instance.signInWithGoogle();
-    } on FirebaseAuthException catch (error) {
-      _showMessage(authErrorMessage(error));
-    } catch (error) {
-      _showMessage('Unable to sign in with Google: $error');
-    } finally {
-      if (mounted) setState(() => _busy = false);
-    }
+    setState(() {
+      _isRecoveringPassword = true;
+      _recoveryEmailSent = false;
+      _recoveryEmailResent = false;
+    });
   }
 
-  Future<void> _signInWithProvider(AuthProvider provider) async {
-    if (_busy) return;
-    setState(() => _busy = true);
-    try {
-      await AuthDatabase.instance.signInWithProvider(provider);
-    } on FirebaseAuthException catch (error) {
-      _showMessage(authErrorMessage(error));
-    } catch (error) {
-      _showMessage('Unable to sign in with this provider: $error');
-    } finally {
-      if (mounted) setState(() => _busy = false);
-    }
+  void _returnToLogin() {
+    setState(() {
+      _isRecoveringPassword = false;
+      _passwordUpdated = false;
+      _recoveryEmailSent = false;
+      _recoveryEmailResent = false;
+      _resetCodeExpired = false;
+      _password.clear();
+      _confirmPassword.clear();
+    });
   }
 
-  Future<void> _resetPassword() async {
+  Future<void> _sendPasswordResetEmail() async {
     final validationError = _validateEmail(_email.text);
     if (validationError != null) {
-      _showMessage('Enter a valid email address to reset your password.');
       return;
     }
+    setState(() => _busy = true);
     try {
       await AuthDatabase.instance.sendPasswordResetEmail(_email.text.trim());
-      _showMessage('Password reset email sent.');
+      if (mounted) {
+        setState(() {
+          _recoveryEmailSent = true;
+        });
+      }
     } on FirebaseAuthException catch (error) {
       _showMessage(authErrorMessage(error));
     } catch (error) {
       _showMessage('Unable to send password reset email: $error');
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  Future<void> _resendPasswordResetEmail() async {
+    final canResend = _email.text.trim().isNotEmpty;
+    setState(() {
+      _passwordResetCode = null;
+      _resetCodeExpired = false;
+      _recoveryEmailResent = canResend;
+      _recoveryEmailSent = canResend;
+    });
+    if (canResend) await _sendPasswordResetEmail();
+  }
+
+  Future<void> _verifyPasswordResetCode(String code) async {
+    setState(() => _busy = true);
+    try {
+      final email = await AuthDatabase.instance.verifyPasswordResetCode(code);
+      if (mounted) {
+        setState(() {
+          _email.text = email;
+          _resetCodeExpired = false;
+        });
+      }
+    } on FirebaseAuthException {
+      if (mounted) setState(() => _resetCodeExpired = true);
+    } catch (error) {
+      if (mounted) {
+        setState(() => _resetCodeExpired = true);
+        _showMessage('Unable to verify the password reset link: $error');
+      }
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  Future<void> _saveNewPassword() async {
+    final code = _passwordResetCode;
+    if (code == null) {
+      setState(() => _resetCodeExpired = true);
+      return;
+    }
+    setState(() => _busy = true);
+    try {
+      await AuthDatabase.instance.confirmPasswordReset(
+        code: code,
+        newPassword: _password.text,
+      );
+      if (mounted) setState(() => _passwordUpdated = true);
+    } on FirebaseAuthException catch (error) {
+      final codeExpired =
+          error.code == 'expired-action-code' ||
+          error.code == 'invalid-action-code';
+      if (mounted) {
+        setState(() {
+          _resetCodeExpired = codeExpired;
+        });
+      }
+      _showMessage(authErrorMessage(error));
+    } catch (error) {
+      _showMessage('Unable to update your password: $error');
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  Future<void> _signInWithGoogle() => _signInWithSocialProvider(
+    () => AuthDatabase.instance.signInWithGoogle(),
+    'Google',
+  );
+
+  Future<void> _signInWithFacebook() => _signInWithSocialProvider(
+    () => AuthDatabase.instance.signInWithFacebook(),
+    'Facebook',
+  );
+
+  Future<void> _signInWithSocialProvider(
+    Future<UserCredential> Function() signIn,
+    String providerName,
+  ) async {
+    if (_busy) return;
+    setState(() => _busy = true);
+    try {
+      await signIn();
+    } on FirebaseAuthException catch (error) {
+      _showMessage(authErrorMessage(error));
+    } catch (error) {
+      _showMessage(socialAuthErrorMessage(error, providerName: providerName));
+    } finally {
+      if (mounted) setState(() => _busy = false);
     }
   }
 
@@ -183,26 +312,48 @@ class _LoginScreenState extends State<LoginScreen> {
   @override
   Widget build(BuildContext context) {
     return AuthPageFrame(
-      builder: (context, compact) => _LoginCard(
+      builder: (context, compact) => _NativeAuthPanel(
         formKey: _formKey,
         email: _email,
         password: _password,
+        confirmPassword: _confirmPassword,
         playerName: _playerName,
         busy: _busy,
         compact: compact,
+        narrow: MediaQuery.sizeOf(context).width < 760,
         isSignUp: _isSignUp,
+        isRecoveringPassword: _isRecoveringPassword,
+        hasPasswordResetCode: _passwordResetCode != null,
+        recoveryEmailSent: _recoveryEmailSent,
+        recoveryEmailResent: _recoveryEmailResent,
+        passwordUpdated: _passwordUpdated,
+        resetCodeExpired: _resetCodeExpired,
+        passwordVisible: _passwordVisible,
+        confirmPasswordVisible: _confirmPasswordVisible,
         onSubmit: _submit,
         onSwitchMode: _switchMode,
         onGoogle: _signInWithGoogle,
-        onFacebook: () => _signInWithProvider(FacebookAuthProvider()),
-        onForgotPassword: _resetPassword,
+        onFacebook: _signInWithFacebook,
+        onOpenRecovery: _openPasswordRecovery,
+        onReturnToLogin: _returnToLogin,
+        onResendReset: _resendPasswordResetEmail,
         onOfflineMode: widget.onOfflineMode,
+        onTogglePassword: () =>
+            setState(() => _passwordVisible = !_passwordVisible),
+        onToggleConfirmPassword: () =>
+            setState(() => _confirmPasswordVisible = !_confirmPasswordVisible),
       ),
     );
   }
 }
 
 String authErrorMessage(FirebaseAuthException error) {
+  final message = error.message?.toLowerCase() ?? '';
+  if (message.contains('package certificate hash') ||
+      message.contains('certificate hash')) {
+    return 'Google sign-in needs this Android app\'s SHA-1 certificate in Firebase Project settings. Add the debug and release fingerprints, enable Google sign-in, download the updated google-services.json, and rebuild.';
+  }
+
   switch (error.code) {
     case 'email-already-in-use':
       return 'An account already exists for that email.';
@@ -215,7 +366,7 @@ String authErrorMessage(FirebaseAuthException error) {
     case 'weak-password':
       return 'Choose a stronger password.';
     case 'operation-not-allowed':
-      return 'Google sign-in is disabled for this Firebase project. Enable Google under Firebase Authentication sign-in providers.';
+      return 'This sign-in provider is disabled in Firebase Authentication. Enable it under Sign-in method and add its provider credentials.';
     case 'unauthorized-domain':
       return 'This website is not authorized for Google sign-in. Add its domain in Firebase Authentication settings.';
     case 'app-not-authorized':
@@ -238,12 +389,27 @@ String authErrorMessage(FirebaseAuthException error) {
   }
 }
 
+String socialAuthErrorMessage(Object error, {required String providerName}) {
+  final message = error is FirebaseAuthException
+      ? error.message ?? error.code
+      : error.toString();
+  if (providerName == 'Google' &&
+      message.toLowerCase().contains('certificate hash')) {
+    return authErrorMessage(
+      FirebaseAuthException(code: 'internal-error', message: message),
+    );
+  }
+  if (error is FirebaseAuthException) return authErrorMessage(error);
+  return 'Unable to sign in with $providerName: $error';
+}
+
 class AuthPageFrame extends StatelessWidget {
   const AuthPageFrame({super.key, required this.builder});
   final Widget Function(BuildContext context, bool compact) builder;
 
   @override
   Widget build(BuildContext context) {
+    final keyboardOpen = MediaQuery.viewInsetsOf(context).bottom > 0;
     return Scaffold(
       resizeToAvoidBottomInset: true,
       backgroundColor: C.ink,
@@ -251,90 +417,72 @@ class AuthPageFrame extends StatelessWidget {
         fit: StackFit.expand,
         children: [
           const _Background(),
-          SafeArea(
-            child: LayoutBuilder(
-              builder: (context, constraints) {
-                final landscape = constraints.maxWidth > constraints.maxHeight;
-                final compact =
-                    constraints.maxHeight < 500 || constraints.maxWidth < 480;
-
-                Widget loginCard() => Center(
-                  child: ConstrainedBox(
-                    constraints: const BoxConstraints(maxWidth: 556),
-                    child: builder(context, compact),
+          LayoutBuilder(
+            builder: (context, constraints) {
+              final compact =
+                  constraints.maxWidth < 760 || constraints.maxHeight < 420;
+              if (keyboardOpen) {
+                return SafeArea(
+                  minimum: const EdgeInsets.symmetric(
+                    horizontal: 12,
+                    vertical: 6,
+                  ),
+                  child: Align(
+                    alignment: Alignment.topCenter,
+                    child: ConstrainedBox(
+                      constraints: const BoxConstraints(maxWidth: 520),
+                      child: builder(context, true),
+                    ),
                   ),
                 );
-
-                if (landscape) {
-                  final brand = compact
-                      ? const _LandscapeBrandPanel()
-                      : const _BrandPanel(key: ValueKey('left-panel-artwork'));
-                  return Row(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
+              }
+              if (constraints.maxWidth >= constraints.maxHeight) {
+                return SafeArea(
+                  minimum: const EdgeInsets.symmetric(
+                    horizontal: 18,
+                    vertical: 10,
+                  ),
+                  child: Row(
                     children: [
                       Expanded(
-                        flex: compact ? 1 : 5,
-                        child: Padding(
-                          padding: EdgeInsets.all(compact ? 8 : 32),
-                          child: brand,
-                        ),
+                        flex: 54,
+                        child: _AuthBrandPanel(compact: compact),
                       ),
+                      const SizedBox(width: 14),
                       Expanded(
-                        flex: compact ? 1 : 6,
-                        child: Padding(
-                          padding: EdgeInsets.all(compact ? 8 : 32),
-                          child: LayoutBuilder(
-                            builder: (context, scrollConstraints) =>
-                                SingleChildScrollView(
-                                  keyboardDismissBehavior:
-                                      ScrollViewKeyboardDismissBehavior.onDrag,
-                                  child: ConstrainedBox(
-                                    constraints: BoxConstraints(
-                                      minHeight: scrollConstraints.maxHeight,
-                                    ),
-                                    child: loginCard(),
-                                  ),
-                                ),
+                        flex: 46,
+                        child: Center(
+                          child: ConstrainedBox(
+                            constraints: const BoxConstraints(maxWidth: 520),
+                            child: builder(context, compact),
                           ),
                         ),
                       ),
                     ],
-                  );
-                }
-
-                final pagePadding = constraints.maxWidth < 380 ? 8.0 : 12.0;
-                final brandHeight = (constraints.maxHeight * .24)
-                    .clamp(136.0, 210.0)
-                    .toDouble();
-                final scrollHeight = (constraints.maxHeight - pagePadding * 2)
-                    .clamp(0.0, double.infinity)
-                    .toDouble();
-                return Padding(
-                  padding: EdgeInsets.all(pagePadding),
-                  child: SingleChildScrollView(
-                    keyboardDismissBehavior:
-                        ScrollViewKeyboardDismissBehavior.onDrag,
+                  ),
+                );
+              }
+              return SafeArea(
+                child: SingleChildScrollView(
+                  padding: const EdgeInsets.all(16),
+                  child: Center(
                     child: ConstrainedBox(
-                      constraints: BoxConstraints(minHeight: scrollHeight),
+                      constraints: const BoxConstraints(maxWidth: 520),
                       child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.stretch,
                         children: [
                           SizedBox(
-                            height: brandHeight,
-                            child: _BrandPanel(
-                              compact: compact,
-                              key: const ValueKey('left-panel-artwork'),
-                            ),
+                            height: 210,
+                            child: _AuthBrandPanel(compact: true),
                           ),
-                          SizedBox(height: compact ? 8 : 20),
-                          loginCard(),
+                          const SizedBox(height: 12),
+                          builder(context, true),
                         ],
                       ),
                     ),
                   ),
-                );
-              },
-            ),
+                ),
+              );
+            },
           ),
         ],
       ),
@@ -352,20 +500,6 @@ class _Background extends StatelessWidget {
       fit: StackFit.expand,
       children: [
         const AnimatedCodenectBackground(),
-        const DecoratedBox(
-          decoration: BoxDecoration(
-            gradient: LinearGradient(
-              begin: Alignment.centerLeft,
-              end: Alignment.centerRight,
-              stops: [0, 0.45, 1],
-              colors: [
-                Color(0xE00D0620), // .88
-                Color(0xB81A0F3D), // .72
-                Color(0x8C1A0F3D), // .55
-              ],
-            ),
-          ),
-        ),
         CustomPaint(painter: _GridPainter()),
       ],
     );
@@ -390,79 +524,61 @@ class _GridPainter extends CustomPainter {
   bool shouldRepaint(covariant CustomPainter old) => false;
 }
 
-// ----------------------------- Brand panel ---------------------------------
-class _BrandPanel extends StatelessWidget {
-  const _BrandPanel({super.key, this.compact = false});
+class _AuthBrandPanel extends StatelessWidget {
+  const _AuthBrandPanel({required this.compact});
+
   final bool compact;
 
   @override
   Widget build(BuildContext context) => LayoutBuilder(
     builder: (context, constraints) {
-      final logoSize = (constraints.maxWidth * .075)
-          .clamp(compact ? 14.0 : 22.0, compact ? 26.0 : 36.0)
+      final logoSize = (constraints.maxWidth * 0.39)
+          .clamp(compact ? 24.0 : 32.0, compact ? 40.0 : 56.0)
           .toDouble();
-      final gamepadHeight = (constraints.maxHeight * (compact ? .28 : .26))
-          .clamp(45.0, compact ? 72.0 : 120.0)
+      final gamepadHeight = (constraints.maxHeight * 0.22)
+          .clamp(compact ? 42.0 : 58.0, compact ? 68.0 : 90.0)
           .toDouble();
-      final taglineSize = (constraints.maxWidth * .055)
-          .clamp(compact ? 9.0 : 12.0, compact ? 12.0 : 18.0)
+      final taglineSize = (constraints.maxWidth * 0.034)
+          .clamp(compact ? 10.0 : 13.0, compact ? 14.0 : 18.0)
           .toDouble();
-      return Column(
-        children: [
-          Expanded(
-            child: Center(
-              child: FittedBox(
+
+      final contentWidth = (constraints.maxWidth * 0.62)
+          .clamp(220.0, 280.0)
+          .toDouble();
+
+      return Center(
+        child: SizedBox(
+          width: contentWidth,
+          child: Column(
+            mainAxisAlignment: MainAxisAlignment.center,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              FittedBox(
                 fit: BoxFit.scaleDown,
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    PixelWordmark(size: logoSize),
-                    const SizedBox(height: 14),
-                    SizedBox(
-                      width: gamepadHeight * 154 / 91,
-                      height: gamepadHeight,
-                      child: const FittedBox(
-                        fit: BoxFit.contain,
-                        child: PixelGamepad(),
-                      ),
-                    ),
-                    SizedBox(height: compact ? 8 : 14),
-                    Text(
-                      'CONNECT.',
-                      textAlign: TextAlign.center,
-                      style: pixel(taglineSize, C.text),
-                    ),
-                    Text(
-                      'CODE.',
-                      textAlign: TextAlign.center,
-                      style: pixel(taglineSize, C.text),
-                    ),
-                    Text(
-                      'LEVEL UP.',
-                      textAlign: TextAlign.center,
-                      style: pixel(taglineSize, C.gold),
-                    ),
-                  ],
+                alignment: Alignment.centerLeft,
+                child: PixelWordmark(size: logoSize),
+              ),
+              SizedBox(height: compact ? 16 : 24),
+              SizedBox(
+                height: gamepadHeight,
+                width: gamepadHeight * 154 / 91,
+                child: const FittedBox(
+                  fit: BoxFit.contain,
+                  child: PixelGamepad(),
                 ),
               ),
-            ),
+              SizedBox(height: compact ? 10 : 16),
+              Text('CODE.', style: pixel(taglineSize, Colors.white)),
+              Text('CONNECT.', style: pixel(taglineSize, Colors.white)),
+              Text('LEVEL UP.', style: pixel(taglineSize, C.gold)),
+              SizedBox(height: compact ? 12 : 20),
+              Text('© Codenect', style: inter(compact ? 8 : 10, C.muted)),
+            ],
           ),
-          Padding(
-            padding: const EdgeInsets.only(bottom: 4),
-            child: Text('© Codenect', style: inter(compact ? 9 : 11, C.muted)),
-          ),
-        ],
+        ),
       );
     },
   );
-}
-
-class _LandscapeBrandPanel extends StatelessWidget {
-  const _LandscapeBrandPanel();
-
-  @override
-  Widget build(BuildContext context) =>
-      _BrandPanel(compact: true, key: const ValueKey('mobile-landscape-brand'));
 }
 
 /// Pixel-art gamepad icon.
@@ -487,50 +603,533 @@ class _GamepadPainter extends CustomPainter {
 
   @override
   void paint(Canvas c, Size s) {
-    // Outline (inflated body + grips)
-    const o = 5.0;
-    void body(Color col, double inset) {
-      _r(c, 7 + inset, 7 + inset, 140 - inset * 2, 56 - inset * 2, col);
-      _r(c, 0 + inset, 42 + inset, 42 - inset * 2, 49 - inset * 2, col);
-      _r(c, 112 + inset, 42 + inset, 42 - inset * 2, 49 - inset * 2, col);
+    void silhouette(Color color, {double dx = 0, double dy = 0}) {
+      void rect(double x, double y, double w, double h) =>
+          _r(c, x + dx, y + dy, w, h, color);
+
+      rect(25, 4, 104, 6);
+      rect(17, 10, 120, 6);
+      rect(10, 16, 134, 6);
+      rect(7, 22, 140, 44);
+      rect(10, 66, 134, 6);
+      rect(17, 72, 120, 6);
+      rect(25, 78, 104, 6);
     }
 
-    // drop shadow
-    c.save();
-    c.translate(7, 7);
-    body(C.ink.withValues(alpha: 0.6), -o);
-    c.restore();
-    body(C.ink, -o);
-    body(C.violet, 0);
-    // highlight / shade strips
-    _r(c, 7, 7, 140, 7, C.violetLight);
-    _r(c, 0, 49, 7, 35, C.violetLight);
-    _r(c, 7, 56, 140, 7, C.violetDark);
-    _r(c, 0, 84, 42, 7, C.violetDark);
-    _r(c, 112, 84, 42, 7, C.violetDark);
+    silhouette(C.violetDark.withValues(alpha: 0.8), dx: 5, dy: 6);
+    silhouette(C.ink);
+
+    _r(c, 25, 10, 104, 4, C.violetLight);
+    _r(c, 17, 14, 120, 4, C.violetLight);
+    _r(c, 12, 18, 130, 4, C.violetLight);
+    _r(c, 12, 22, 130, 44, C.violet);
+    _r(c, 14, 66, 126, 6, C.violetDark);
+    _r(c, 21, 72, 112, 6, C.violetDark);
+    _r(c, 29, 78, 96, 4, C.violetDark);
 
     // D-pad
-    _r(c, 28, 28, 7, 28, C.ink);
-    _r(c, 21, 35, 21, 14, C.ink);
-    _r(c, 20, 27, 9, 30, C.ink);
-    _r(c, 10, 37, 29, 10, C.ink);
-    _r(c, 22, 29, 5, 26, Colors.white);
-    _r(c, 13, 39, 23, 5, Colors.white);
+    _r(c, 29, 24, 14, 44, C.ink);
+    _r(c, 12, 39, 48, 14, C.ink);
+    _r(c, 32, 28, 8, 36, Colors.white);
+    _r(c, 16, 42, 40, 8, Colors.white);
 
     // Buttons
-    _r(c, 95, 25, 14, 14, C.gold);
-    _r(c, 95, 25, 14, 7, C.goldLight);
-    _r(c, 109, 46, 14, 14, C.pink);
-    _r(c, 109, 46, 14, 7, const Color(0xFFFFD6EC));
+    _r(c, 96, 26, 13, 12, C.gold);
+    _r(c, 96, 26, 13, 5, C.goldLight);
+    _r(c, 112, 46, 13, 12, C.pink);
+    _r(c, 112, 46, 13, 5, const Color(0xFFFFD6EC));
   }
 
   @override
   bool shouldRepaint(covariant CustomPainter old) => false;
 }
 
+class _NativeAuthPanel extends StatelessWidget {
+  const _NativeAuthPanel({
+    required this.formKey,
+    required this.email,
+    required this.password,
+    required this.confirmPassword,
+    required this.playerName,
+    required this.busy,
+    required this.compact,
+    required this.narrow,
+    required this.isSignUp,
+    required this.isRecoveringPassword,
+    required this.hasPasswordResetCode,
+    required this.recoveryEmailSent,
+    required this.recoveryEmailResent,
+    required this.passwordUpdated,
+    required this.resetCodeExpired,
+    required this.passwordVisible,
+    required this.confirmPasswordVisible,
+    required this.onSubmit,
+    required this.onSwitchMode,
+    required this.onGoogle,
+    required this.onFacebook,
+    required this.onOpenRecovery,
+    required this.onReturnToLogin,
+    required this.onResendReset,
+    required this.onOfflineMode,
+    required this.onTogglePassword,
+    required this.onToggleConfirmPassword,
+  });
+
+  final GlobalKey<FormState> formKey;
+  final TextEditingController email;
+  final TextEditingController password;
+  final TextEditingController confirmPassword;
+  final TextEditingController playerName;
+  final bool busy;
+  final bool compact;
+  final bool narrow;
+  final bool isSignUp;
+  final bool isRecoveringPassword;
+  final bool hasPasswordResetCode;
+  final bool recoveryEmailSent;
+  final bool recoveryEmailResent;
+  final bool passwordUpdated;
+  final bool resetCodeExpired;
+  final bool passwordVisible;
+  final bool confirmPasswordVisible;
+  final VoidCallback onSubmit;
+  final ValueChanged<bool> onSwitchMode;
+  final VoidCallback onGoogle;
+  final VoidCallback onFacebook;
+  final VoidCallback onOpenRecovery;
+  final VoidCallback onReturnToLogin;
+  final VoidCallback onResendReset;
+  final VoidCallback? onOfflineMode;
+  final VoidCallback onTogglePassword;
+  final VoidCallback onToggleConfirmPassword;
+
+  double get _fontScale => compact ? 1 : 1.15;
+
+  String? _validateEmail(String? value) {
+    final trimmed = value?.trim() ?? '';
+    return trimmed.isNotEmpty &&
+            RegExp(r'^[^@\s]+@[^@\s]+\.[^@\s]+$').hasMatch(trimmed)
+        ? null
+        : 'Enter a valid email address.';
+  }
+
+  String? _validatePassword(String? value) =>
+      (value?.length ?? 0) >= 6 ? null : 'Use at least 6 characters.';
+
+  String? _validateName(String? value) =>
+      value?.trim().isNotEmpty == true ? null : 'Enter a player name.';
+
+  String? _validateConfirmation(String? value) =>
+      value == password.text ? null : 'Passwords do not match.';
+
+  Widget _field({
+    Key? key,
+    required String label,
+    required TextEditingController controller,
+    required String hint,
+    required String? Function(String?) validator,
+    TextInputType? keyboardType,
+    bool obscure = false,
+    bool visible = false,
+    VoidCallback? onToggleVisibility,
+  }) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(label.toUpperCase(), style: pixel(8 * _fontScale, C.gold)),
+        const SizedBox(height: 7),
+        TextFormField(
+          key: key,
+          controller: controller,
+          validator: validator,
+          keyboardType: keyboardType,
+          obscureText: obscure && !visible,
+          textInputAction: TextInputAction.next,
+          style: inter(11 * _fontScale, Colors.white),
+          cursorColor: C.gold,
+          decoration: InputDecoration(
+            hintText: hint,
+            hintStyle: inter(10 * _fontScale, C.hint),
+            isDense: true,
+            contentPadding: const EdgeInsets.symmetric(
+              horizontal: 10,
+              vertical: 11,
+            ),
+            filled: true,
+            fillColor: C.ink,
+            enabledBorder: const OutlineInputBorder(
+              borderSide: BorderSide(color: C.violetDark, width: 1.5),
+            ),
+            focusedBorder: const OutlineInputBorder(
+              borderSide: BorderSide(color: C.violet, width: 2),
+            ),
+            errorBorder: const OutlineInputBorder(
+              borderSide: BorderSide(color: C.pink, width: 1.5),
+            ),
+            focusedErrorBorder: const OutlineInputBorder(
+              borderSide: BorderSide(color: C.pink, width: 2),
+            ),
+            errorMaxLines: 2,
+            suffixIcon: obscure
+                ? IconButton(
+                    onPressed: onToggleVisibility,
+                    tooltip: visible ? 'Hide password' : 'Show password',
+                    padding: EdgeInsets.zero,
+                    constraints: const BoxConstraints(
+                      minWidth: 24,
+                      minHeight: 24,
+                    ),
+                    visualDensity: VisualDensity.compact,
+                    icon: Icon(
+                      visible ? Icons.visibility_off : Icons.visibility,
+                      size: 16,
+                    ),
+                  )
+                : null,
+            suffixIconConstraints: const BoxConstraints.tightFor(
+              width: 30,
+              height: 30,
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+
+  Widget _fieldRow(Widget first, Widget second) => Row(
+    crossAxisAlignment: CrossAxisAlignment.start,
+    children: [
+      Expanded(child: first),
+      SizedBox(width: compact ? 10 : 14),
+      Expanded(child: second),
+    ],
+  );
+
+  Widget _header(String title, String subtitle, {String? eyebrow}) => Column(
+    crossAxisAlignment: CrossAxisAlignment.start,
+    children: [
+      if (eyebrow != null) ...[
+        Text(eyebrow.toUpperCase(), style: pixel(7 * _fontScale, C.text)),
+        const SizedBox(height: 7),
+      ],
+      Text(
+        title.toUpperCase(),
+        style: pixel(13 * _fontScale, C.gold, spacing: 0.4),
+        maxLines: 1,
+        overflow: TextOverflow.ellipsis,
+      ),
+      SizedBox(height: compact ? 5 : 8),
+      Text(
+        subtitle,
+        style: inter(10 * _fontScale, C.text),
+        maxLines: 2,
+        overflow: TextOverflow.ellipsis,
+      ),
+    ],
+  );
+
+  Widget _primaryButton(String label, {VoidCallback? onPressed, Key? key}) =>
+      PressStartButton(
+        key: key,
+        onPressed: onPressed ?? onSubmit,
+        label: label.toUpperCase(),
+        semanticLabel: label,
+        busy: busy,
+        compact: true,
+      );
+
+  Widget _link(String label, VoidCallback onPressed) => TextButton(
+    onPressed: busy ? null : onPressed,
+    style: TextButton.styleFrom(
+      foregroundColor: C.violetLight,
+      textStyle: inter(9 * _fontScale, C.violetLight, weight: FontWeight.w600),
+      padding: const EdgeInsets.symmetric(horizontal: 2, vertical: 4),
+      minimumSize: Size.zero,
+      tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+    ),
+    child: Text(label),
+  );
+
+  Widget _footer(Widget child) => Padding(
+    padding: EdgeInsets.only(top: compact ? 4 : 7),
+    child: SizedBox(width: double.infinity, child: child),
+  );
+
+  Widget _loginForm() => Column(
+    crossAxisAlignment: CrossAxisAlignment.start,
+    children: [
+      _header('Player Login', 'Welcome back. Your team is waiting.'),
+      SizedBox(height: compact ? 8 : 13),
+      _fieldRow(
+        SocialButton(
+          label: 'Google',
+          icon: GoogleAuthIcon(size: compact ? 15 : 18),
+          onPressed: onGoogle,
+          enabled: !busy,
+          height: compact ? 36 : 42,
+        ),
+        SocialButton(
+          label: 'Facebook',
+          icon: FacebookAuthIcon(size: compact ? 15 : 18),
+          onPressed: onFacebook,
+          enabled: !busy,
+          height: compact ? 36 : 42,
+        ),
+      ),
+      SizedBox(height: compact ? 5 : 8),
+      Row(
+        children: [
+          const Expanded(child: Divider(color: C.violetDark)),
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 8),
+            child: Text('or use email', style: inter(9 * _fontScale, C.muted)),
+          ),
+          const Expanded(child: Divider(color: C.violetDark)),
+        ],
+      ),
+      SizedBox(height: compact ? 4 : 7),
+      _fieldRow(
+        _field(
+          key: const ValueKey('login-email'),
+          label: 'Email',
+          controller: email,
+          hint: 'you@example.com',
+          validator: _validateEmail,
+          keyboardType: TextInputType.emailAddress,
+        ),
+        _field(
+          key: const ValueKey('login-password'),
+          label: 'Password',
+          controller: password,
+          hint: 'Enter password',
+          validator: _validatePassword,
+          obscure: true,
+          visible: passwordVisible,
+          onToggleVisibility: onTogglePassword,
+        ),
+      ),
+      SizedBox(height: compact ? 7 : 11),
+      _primaryButton('Press start'),
+      SizedBox(height: compact ? 5 : 8),
+      _OfflineModeButton(onPressed: onOfflineMode, compact: true),
+      _footer(
+        narrow
+            ? Row(
+                children: [
+                  Expanded(child: _link('Forgot password?', onOpenRecovery)),
+                  Expanded(
+                    child: _link('Create account', () => onSwitchMode(true)),
+                  ),
+                ],
+              )
+            : Column(
+                children: [
+                  Align(
+                    alignment: Alignment.centerLeft,
+                    child: _link('Forgot password?', onOpenRecovery),
+                  ),
+                  Align(
+                    alignment: Alignment.centerRight,
+                    child: _link(
+                      'New player? Create account',
+                      () => onSwitchMode(true),
+                    ),
+                  ),
+                ],
+              ),
+      ),
+    ],
+  );
+
+  Widget _signUpForm() => Column(
+    crossAxisAlignment: CrossAxisAlignment.start,
+    children: [
+      _header(
+        'Create account',
+        'Join Codenect. Your next level starts here.',
+        eyebrow: 'New player',
+      ),
+      SizedBox(height: compact ? 8 : 14),
+      _fieldRow(
+        _field(
+          key: const ValueKey('create-name'),
+          label: 'Player name',
+          controller: playerName,
+          hint: 'Choose a player name',
+          validator: _validateName,
+        ),
+        _field(
+          key: const ValueKey('auth-email'),
+          label: 'Email',
+          controller: email,
+          hint: 'player@example.com',
+          validator: _validateEmail,
+          keyboardType: TextInputType.emailAddress,
+        ),
+      ),
+      SizedBox(height: compact ? 7 : 10),
+      _fieldRow(
+        _field(
+          key: const ValueKey('create-password'),
+          label: 'Password',
+          controller: password,
+          hint: 'Create a password',
+          validator: _validatePassword,
+          obscure: true,
+          visible: passwordVisible,
+          onToggleVisibility: onTogglePassword,
+        ),
+        _field(
+          key: const ValueKey('confirm-password'),
+          label: 'Confirm password',
+          controller: confirmPassword,
+          hint: 'Re-enter your password',
+          validator: _validateConfirmation,
+          obscure: true,
+          visible: confirmPasswordVisible,
+          onToggleVisibility: onToggleConfirmPassword,
+        ),
+      ),
+      SizedBox(height: compact ? 6 : 10),
+      Text(
+        'Choose a unique password. Both passwords must match.',
+        style: inter(8.5 * _fontScale, C.muted),
+      ),
+      SizedBox(height: compact ? 6 : 9),
+      _primaryButton('Create account', key: const ValueKey('auth-submit')),
+      _footer(
+        Center(
+          child: _link('Already a player? Log in', () => onSwitchMode(false)),
+        ),
+      ),
+    ],
+  );
+
+  Widget _recoveryForm() {
+    if (passwordUpdated) {
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          _header('Password updated', 'Your password is ready to use.'),
+          const SizedBox(height: 20),
+          _primaryButton('Back to login', onPressed: onReturnToLogin),
+        ],
+      );
+    }
+
+    if (resetCodeExpired) {
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          _header('Reset link expired', 'Request a new link to continue.'),
+          const SizedBox(height: 20),
+          _primaryButton('Request new reset link', onPressed: onResendReset),
+          _footer(Center(child: _link('Back to login', onReturnToLogin))),
+        ],
+      );
+    }
+
+    if (hasPasswordResetCode) {
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          _header(
+            'Choose new password',
+            'Enter a new password for your account.',
+          ),
+          const SizedBox(height: 14),
+          _fieldRow(
+            _field(
+              key: const ValueKey('create-password'),
+              label: 'New password',
+              controller: password,
+              hint: 'New password',
+              validator: _validatePassword,
+              obscure: true,
+              visible: passwordVisible,
+              onToggleVisibility: onTogglePassword,
+            ),
+            _field(
+              key: const ValueKey('confirm-password'),
+              label: 'Confirm password',
+              controller: confirmPassword,
+              hint: 'Re-enter new password',
+              validator: _validateConfirmation,
+              obscure: true,
+              visible: confirmPasswordVisible,
+              onToggleVisibility: onToggleConfirmPassword,
+            ),
+          ),
+          const SizedBox(height: 14),
+          _primaryButton('Save new password'),
+          _footer(Center(child: _link('Back to login', onReturnToLogin))),
+        ],
+      );
+    }
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        _header(
+          recoveryEmailSent ? 'Check your email' : 'Password recovery',
+          recoveryEmailSent
+              ? 'We sent a reset link to your email address.'
+              : 'Enter your email and we will send a reset link.',
+        ),
+        if (recoveryEmailSent) ...[
+          const SizedBox(height: 16),
+          _primaryButton(
+            recoveryEmailResent ? 'Resend link' : 'Send again',
+            onPressed: onResendReset,
+          ),
+        ] else ...[
+          const SizedBox(height: 16),
+          _field(
+            key: const ValueKey('auth-email'),
+            label: 'Email',
+            controller: email,
+            hint: 'you@example.com',
+            validator: _validateEmail,
+            keyboardType: TextInputType.emailAddress,
+          ),
+          const SizedBox(height: 14),
+          _primaryButton('Send reset link'),
+        ],
+        _footer(Center(child: _link('Back to login', onReturnToLogin))),
+      ],
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) => Container(
+    decoration: BoxDecoration(
+      color: C.panel.withValues(alpha: 0.96),
+      border: Border.all(color: C.violet, width: 2.5),
+      boxShadow: const [
+        BoxShadow(color: C.ink, offset: Offset(6, 6), blurRadius: 0),
+      ],
+    ),
+    child: Padding(
+      padding: EdgeInsets.all(compact ? 14 : 20),
+      child: Form(
+        key: formKey,
+        child: SingleChildScrollView(
+          keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
+          child: isRecoveringPassword
+              ? _recoveryForm()
+              : isSignUp
+              ? _signUpForm()
+              : _loginForm(),
+        ),
+      ),
+    ),
+  );
+}
+
 // ----------------------------- Login card ----------------------------------
-class _LoginCard extends StatelessWidget {
-  const _LoginCard({
+class LegacyLoginCard extends StatelessWidget {
+  const LegacyLoginCard({
+    super.key,
     required this.formKey,
     required this.email,
     required this.password,
@@ -916,6 +1515,427 @@ class _LoginCard extends StatelessWidget {
   }
 }
 
+class LegacyAuthScene extends StatelessWidget {
+  const LegacyAuthScene({
+    super.key,
+    required this.formKey,
+    required this.email,
+    required this.password,
+    required this.confirmPassword,
+    required this.playerName,
+    required this.busy,
+    required this.isSignUp,
+    required this.isRecoveringPassword,
+    required this.hasPasswordResetCode,
+    required this.recoveryEmailSent,
+    required this.passwordUpdated,
+    required this.resetCodeExpired,
+    required this.validationAttempted,
+    required this.passwordVisible,
+    required this.confirmPasswordVisible,
+    required this.onSubmit,
+    required this.onSwitchMode,
+    required this.onGoogle,
+    required this.onFacebook,
+    required this.onOpenRecovery,
+    required this.onReturnToLogin,
+    required this.onResendReset,
+    required this.onOfflineMode,
+    required this.onTogglePassword,
+    required this.onToggleConfirmPassword,
+  });
+
+  final GlobalKey<FormState> formKey;
+  final TextEditingController email;
+  final TextEditingController password;
+  final TextEditingController confirmPassword;
+  final TextEditingController playerName;
+  final bool busy;
+  final bool isSignUp;
+  final bool isRecoveringPassword;
+  final bool hasPasswordResetCode;
+  final bool recoveryEmailSent;
+  final bool passwordUpdated;
+  final bool resetCodeExpired;
+  final bool validationAttempted;
+  final bool passwordVisible;
+  final bool confirmPasswordVisible;
+  final VoidCallback onSubmit;
+  final ValueChanged<bool> onSwitchMode;
+  final VoidCallback onGoogle;
+  final VoidCallback onFacebook;
+  final VoidCallback onOpenRecovery;
+  final VoidCallback onReturnToLogin;
+  final VoidCallback onResendReset;
+  final VoidCallback? onOfflineMode;
+  final VoidCallback onTogglePassword;
+  final VoidCallback onToggleConfirmPassword;
+
+  String? _validateEmail(String? value) {
+    final trimmed = value?.trim() ?? '';
+    return trimmed.isNotEmpty &&
+            RegExp(r'^[^@\s]+@[^@\s]+\.[^@\s]+$').hasMatch(trimmed)
+        ? null
+        : 'Enter a valid email address.';
+  }
+
+  String? _validatePassword(String? value) =>
+      (value?.length ?? 0) >= 6 ? null : 'Use at least 6 characters.';
+
+  String? _validateName(String? value) =>
+      value?.trim().isNotEmpty == true ? null : 'Enter a player name.';
+
+  String? _validateConfirmPassword(String? value) =>
+      value == password.text ? null : 'Passwords do not match.';
+
+  Widget _field({
+    required String keyName,
+    required TextEditingController controller,
+    required String hint,
+    required double top,
+    required String? Function(String?) validator,
+    bool obscure = false,
+    TextInputType? keyboardType,
+  }) {
+    return Positioned(
+      left: 468,
+      top: top,
+      width: 292,
+      height: 34,
+      child: TextFormField(
+        key: ValueKey(keyName),
+        controller: controller,
+        validator: (value) => validator(value) == null ? null : ' ',
+        obscureText: obscure,
+        keyboardType: keyboardType,
+        textInputAction: TextInputAction.next,
+        style: GoogleFonts.inter(fontSize: 12, color: Colors.white),
+        cursorColor: C.gold,
+        decoration: InputDecoration(
+          hintText: hint,
+          hintStyle: GoogleFonts.inter(fontSize: 11, color: C.muted),
+          contentPadding: const EdgeInsets.symmetric(
+            horizontal: 12,
+            vertical: 8,
+          ),
+          filled: true,
+          fillColor: const Color(0xB8160E33),
+          border: const OutlineInputBorder(
+            borderSide: BorderSide(color: C.violet, width: 1),
+          ),
+          enabledBorder: const OutlineInputBorder(
+            borderSide: BorderSide(color: C.violet, width: 1),
+          ),
+          focusedBorder: const OutlineInputBorder(
+            borderSide: BorderSide(color: C.gold, width: 1.5),
+          ),
+          errorBorder: const OutlineInputBorder(
+            borderSide: BorderSide(color: C.pink, width: 1),
+          ),
+          focusedErrorBorder: const OutlineInputBorder(
+            borderSide: BorderSide(color: C.pink, width: 1.5),
+          ),
+          errorStyle: const TextStyle(fontSize: 0.1, height: 0.1),
+        ),
+      ),
+    );
+  }
+
+  Widget _action({
+    required String label,
+    required Rect bounds,
+    required VoidCallback? onPressed,
+  }) {
+    return Positioned.fromRect(
+      rect: bounds,
+      child: Semantics(
+        button: true,
+        enabled: onPressed != null,
+        label: label,
+        child: Material(
+          color: Colors.transparent,
+          child: InkWell(
+            onTap: onPressed,
+            child: Center(
+              child: Opacity(
+                opacity: 0.01,
+                child: Text(label, maxLines: 1, overflow: TextOverflow.clip),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _passwordToggle({
+    required double top,
+    required bool visible,
+    required VoidCallback onPressed,
+    required String tooltip,
+  }) => Positioned(
+    left: 728,
+    top: top,
+    width: 30,
+    height: 34,
+    child: IconButton(
+      onPressed: onPressed,
+      tooltip: tooltip,
+      padding: EdgeInsets.zero,
+      iconSize: 16,
+      color: C.gold,
+      icon: Icon(visible ? Icons.visibility_off : Icons.visibility),
+    ),
+  );
+
+  @override
+  Widget build(BuildContext context) {
+    final isResetForm =
+        isRecoveringPassword &&
+        hasPasswordResetCode &&
+        !recoveryEmailSent &&
+        !resetCodeExpired;
+    final showEmail =
+        !passwordUpdated &&
+        !resetCodeExpired &&
+        (!isRecoveringPassword ||
+            (!hasPasswordResetCode && !recoveryEmailSent));
+    final showPasswordForm =
+        !passwordUpdated &&
+        !resetCodeExpired &&
+        !recoveryEmailSent &&
+        (!isRecoveringPassword || isResetForm);
+
+    return Stack(
+      fit: StackFit.expand,
+      children: [
+        const SizedBox.expand(),
+        Form(
+          key: formKey,
+          child: Stack(
+            children: [
+              if (!passwordUpdated && !resetCodeExpired && showEmail)
+                _field(
+                  keyName: isSignUp || isRecoveringPassword
+                      ? 'auth-email'
+                      : 'login-email',
+                  controller: email,
+                  hint: 'Email address',
+                  top: isSignUp
+                      ? 178
+                      : isRecoveringPassword
+                      ? 226
+                      : 180,
+                  validator: _validateEmail,
+                  keyboardType: TextInputType.emailAddress,
+                ),
+              if (!passwordUpdated && isSignUp && !isRecoveringPassword)
+                _field(
+                  keyName: 'create-name',
+                  controller: playerName,
+                  hint: 'Player name',
+                  top: 136,
+                  validator: _validateName,
+                ),
+              if (showPasswordForm && (!isSignUp || isRecoveringPassword))
+                _field(
+                  keyName: isRecoveringPassword
+                      ? 'new-password'
+                      : 'login-password',
+                  controller: password,
+                  hint: isRecoveringPassword ? 'New password' : 'Password',
+                  top: isRecoveringPassword ? 198 : 222,
+                  validator: _validatePassword,
+                  obscure: !passwordVisible,
+                ),
+              if (isSignUp && !isRecoveringPassword && !passwordUpdated) ...[
+                _field(
+                  keyName: 'create-password',
+                  controller: password,
+                  hint: 'Password',
+                  top: 220,
+                  validator: _validatePassword,
+                  obscure: !passwordVisible,
+                ),
+                _field(
+                  keyName: 'confirm-password',
+                  controller: confirmPassword,
+                  hint: 'Confirm password',
+                  top: 262,
+                  validator: _validateConfirmPassword,
+                  obscure: !confirmPasswordVisible,
+                ),
+              ],
+              if (isRecoveringPassword &&
+                  _passwordResetCodePresent &&
+                  !resetCodeExpired &&
+                  !passwordUpdated)
+                _field(
+                  keyName: 'confirm-new-password',
+                  controller: confirmPassword,
+                  hint: 'Confirm new password',
+                  top: 240,
+                  validator: _validateConfirmPassword,
+                  obscure: !confirmPasswordVisible,
+                ),
+              if (!passwordUpdated && !resetCodeExpired && showPasswordForm)
+                _passwordToggle(
+                  top: isRecoveringPassword
+                      ? 198
+                      : isSignUp
+                      ? 220
+                      : 222,
+                  visible: passwordVisible,
+                  onPressed: onTogglePassword,
+                  tooltip: passwordVisible ? 'Hide password' : 'Show password',
+                ),
+              if (((isSignUp && !isRecoveringPassword) ||
+                      _passwordResetCodePresent) &&
+                  !passwordUpdated &&
+                  !resetCodeExpired)
+                _passwordToggle(
+                  top: isRecoveringPassword ? 240 : 262,
+                  visible: confirmPasswordVisible,
+                  onPressed: onToggleConfirmPassword,
+                  tooltip: confirmPasswordVisible
+                      ? 'Hide confirm password'
+                      : 'Show confirm password',
+                ),
+              if (!passwordUpdated && !resetCodeExpired)
+                _action(
+                  label: isRecoveringPassword
+                      ? _passwordResetCodePresent
+                            ? 'Save new password'
+                            : recoveryEmailSent
+                            ? 'Resend reset link'
+                            : 'Send reset link'
+                      : isSignUp
+                      ? 'Create account'
+                      : 'PRESS START',
+                  bounds: Rect.fromLTWH(
+                    466,
+                    isSignUp
+                        ? 303
+                        : isRecoveringPassword && _passwordResetCodePresent
+                        ? 282
+                        : 268,
+                    296,
+                    35,
+                  ),
+                  onPressed: busy
+                      ? null
+                      : isRecoveringPassword && recoveryEmailSent
+                      ? onResendReset
+                      : onSubmit,
+                ),
+              if (passwordUpdated)
+                _action(
+                  label: 'Back to login',
+                  bounds: const Rect.fromLTWH(466, 268, 296, 35),
+                  onPressed: onReturnToLogin,
+                ),
+              if (resetCodeExpired) ...[
+                _action(
+                  label: 'Request new reset link',
+                  bounds: const Rect.fromLTWH(466, 268, 296, 35),
+                  onPressed: busy ? null : onResendReset,
+                ),
+                _action(
+                  label: 'Back to login',
+                  bounds: const Rect.fromLTWH(466, 309, 296, 32),
+                  onPressed: onReturnToLogin,
+                ),
+              ],
+              if (!isSignUp && !isRecoveringPassword && !passwordUpdated) ...[
+                Positioned(
+                  left: 466,
+                  top: 309,
+                  width: 140,
+                  height: 30,
+                  child: SocialButton(
+                    label: 'Google',
+                    icon: const GoogleAuthIcon(size: 14),
+                    onPressed: onGoogle,
+                    enabled: !busy,
+                    height: 28,
+                  ),
+                ),
+                Positioned(
+                  left: 614,
+                  top: 309,
+                  width: 146,
+                  height: 30,
+                  child: SocialButton(
+                    label: 'Facebook',
+                    icon: const FacebookAuthIcon(size: 14),
+                    onPressed: onFacebook,
+                    enabled: !busy,
+                    height: 28,
+                  ),
+                ),
+                _action(
+                  label: 'Forgot password?',
+                  bounds: const Rect.fromLTWH(466, 344, 142, 28),
+                  onPressed: busy ? null : onOpenRecovery,
+                ),
+                _action(
+                  label: 'Create account',
+                  bounds: const Rect.fromLTWH(614, 344, 146, 28),
+                  onPressed: busy ? null : () => onSwitchMode(true),
+                ),
+                _action(
+                  label: 'Play offline',
+                  bounds: const Rect.fromLTWH(466, 366, 294, 22),
+                  onPressed: busy ? null : onOfflineMode,
+                ),
+              ],
+              if (isSignUp && !isRecoveringPassword && !passwordUpdated)
+                _action(
+                  label: 'Back to login',
+                  bounds: const Rect.fromLTWH(466, 344, 294, 28),
+                  onPressed: busy ? null : () => onSwitchMode(false),
+                ),
+              if (validationAttempted)
+                Positioned(
+                  left: 468,
+                  top: 340,
+                  width: 292,
+                  height: 22,
+                  child: Text(
+                    _validationMessage(),
+                    style: inter(9, C.pink, weight: FontWeight.w600),
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                  ),
+                ),
+            ],
+          ),
+        ),
+      ],
+    );
+  }
+
+  bool get _passwordResetCodePresent =>
+      isRecoveringPassword && hasPasswordResetCode;
+
+  String _validationMessage() {
+    if (isSignUp && playerName.text.trim().isEmpty) {
+      return 'Enter a player name.';
+    }
+    if (_validateEmail(email.text) != null) {
+      return 'Enter a valid email address.';
+    }
+    if (_validatePassword(password.text) != null) {
+      return 'Use at least 6 characters.';
+    }
+    if ((isSignUp || _passwordResetCodePresent) &&
+        _validateConfirmPassword(confirmPassword.text) != null) {
+      return 'Passwords do not match.';
+    }
+    return '';
+  }
+}
+
 class _Stud extends StatelessWidget {
   const _Stud();
 
@@ -959,20 +1979,25 @@ class SocialButton extends StatelessWidget {
             BoxShadow(color: C.ink, offset: Offset(0, 4), blurRadius: 0),
           ],
         ),
-        child: Row(
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: [
-            icon,
-            const SizedBox(width: 12),
-            Text(
-              label,
-              style: inter(
-                height <= 40 ? 11 : 15,
-                Colors.white,
-                weight: FontWeight.w600,
-              ),
+        child: Center(
+          child: FittedBox(
+            fit: BoxFit.scaleDown,
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                icon,
+                const SizedBox(width: 12),
+                Text(
+                  label,
+                  style: inter(
+                    height <= 40 ? 11 : 15,
+                    Colors.white,
+                    weight: FontWeight.w600,
+                  ),
+                ),
+              ],
             ),
-          ],
+          ),
         ),
       ),
     );
@@ -1340,7 +2365,12 @@ class FacebookAuthIcon extends StatelessWidget {
 }
 
 class LoginPage extends LoginScreen {
-  const LoginPage({super.key, super.onOfflineMode});
+  const LoginPage({
+    super.key,
+    super.onOfflineMode,
+    super.initialPasswordResetCode,
+    super.initialResetExpired,
+  });
 }
 
 class AuthGate extends StatefulWidget {
@@ -1370,6 +2400,15 @@ class _AuthGateState extends State<AuthGate> {
 
   @override
   Widget build(BuildContext context) {
+    final uri = Uri.base;
+    if (uri.queryParameters['mode'] == 'resetPassword') {
+      final code = uri.queryParameters['oobCode'];
+      return LoginPage(
+        initialPasswordResetCode: code,
+        initialResetExpired: code == null || code.isEmpty,
+      );
+    }
+
     if (_offlineMode) {
       return OfflineModeGate(
         accountUserId: _offlineUserId,

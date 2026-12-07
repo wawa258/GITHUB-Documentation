@@ -2,7 +2,6 @@ import 'dart:async';
 
 import 'package:connectivity_plus/connectivity_plus.dart';
 import 'package:flutter/material.dart';
-import 'package:flutter_svg/flutter_svg.dart';
 import 'package:google_fonts/google_fonts.dart';
 
 import '../create_player_screen.dart';
@@ -10,10 +9,10 @@ import '../room_game.dart';
 import '../services/game_progress_service.dart';
 import '../services/offline_progress_sync_service.dart';
 import '../ui/animated_codenect_background.dart';
+import '../ui/pixel_wordmark.dart';
+import 'lobby_section_page.dart';
 
-/// The lobby is designed on a 1280x720 stage (same as the SVG) and scaled to
-/// fit the window, so nothing is ever cropped. Invisible "hot spots" sit on top
-/// of the buttons that are drawn in the SVG.
+/// The lobby is drawn with native widgets on a 844x390 landscape stage.
 class LobbyScreen extends StatefulWidget {
   const LobbyScreen({
     super.key,
@@ -199,6 +198,25 @@ class _LobbyScreenState extends State<LobbyScreen> {
     if (reset == true && mounted) await _loadProgress();
   }
 
+  Future<void> _openSection(LobbySection section) async {
+    await Navigator.of(context).push<void>(
+      MaterialPageRoute<void>(
+        builder: (_) => LobbySectionPage(
+          section: section,
+          player: widget.player,
+          progress: _progress,
+          sheets: _sheets,
+          onStartAdventure: _openGame,
+          onSignOut: widget.onSignOut,
+          onLinkAccount: widget.onLinkAccount,
+          onOpenPoints: section == LobbySection.points
+              ? null
+              : () => _openSection(LobbySection.points),
+        ),
+      ),
+    );
+  }
+
   Future<void> _panel(
     String title,
     String message, {
@@ -219,9 +237,7 @@ class _LobbyScreenState extends State<LobbyScreen> {
               decoration: BoxDecoration(
                 color: cPreviewPanel,
                 border: Border.all(color: cLineHi, width: 4),
-                boxShadow: const [
-                  BoxShadow(color: cInk, offset: Offset(8, 8)),
-                ],
+                boxShadow: const [BoxShadow(color: cInk, offset: Offset(8, 8))],
               ),
               child: Column(
                 mainAxisSize: MainAxisSize.min,
@@ -284,26 +300,194 @@ class _LobbyScreenState extends State<LobbyScreen> {
   Future<void> _soon(String title, String blurb) =>
       _panel(title, '$blurb\n\nComing soon.');
 
-  Widget _hot(
-    double x,
-    double y,
-    double w,
-    double h,
-    String label,
-    VoidCallback onTap,
-  ) => Positioned(
-    left: x,
-    top: y,
-    width: w,
-    height: h,
-    child: _Hot(label: label, onTap: onTap),
+  Future<void> _showQuests() => showDialog<void>(
+    context: context,
+    barrierColor: Colors.black.withValues(alpha: .6),
+    builder: (ctx) => Dialog(
+      backgroundColor: Colors.transparent,
+      elevation: 0,
+      child: StatefulBuilder(
+        builder: (context, setDialogState) => ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 460, maxHeight: 360),
+          child: SingleChildScrollView(
+            child: Container(
+              padding: const EdgeInsets.all(20),
+              decoration: BoxDecoration(
+                color: cPreviewPanel,
+                border: Border.all(color: cLineHi, width: 3),
+                boxShadow: const [BoxShadow(color: cInk, offset: Offset(6, 6))],
+              ),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text('CURRENT MISSION', style: px(12, cGold)),
+                  const SizedBox(height: 8),
+                  Text(
+                    'Level ${_progress.level} · Mission 1',
+                    style: inter(18, Colors.white, w: FontWeight.w700, ls: 0),
+                  ),
+                  const SizedBox(height: 6),
+                  Text(
+                    'Complete a daily quest to earn points and experience.',
+                    style: inter(12, cLav, w: FontWeight.w500, ls: 0),
+                  ),
+                  const SizedBox(height: 14),
+                  for (var i = 0; i < 4; i++) ...[
+                    if (i > 0) const SizedBox(height: 6),
+                    Semantics(
+                      button: true,
+                      label: 'Daily quest ${i + 1}',
+                      excludeSemantics: true,
+                      child: InkWell(
+                        onTap: _progress.completedQuestIds.contains(i)
+                            ? null
+                            : () async {
+                                await _completeQuest(i);
+                                setDialogState(() {});
+                              },
+                        child: Container(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 12,
+                            vertical: 10,
+                          ),
+                          decoration: BoxDecoration(
+                            color: cInk,
+                            border: Border.all(color: cLine),
+                          ),
+                          child: Row(
+                            children: [
+                              Icon(
+                                _progress.completedQuestIds.contains(i)
+                                    ? Icons.check_circle
+                                    : Icons.radio_button_unchecked,
+                                size: 18,
+                                color: _progress.completedQuestIds.contains(i)
+                                    ? cGold
+                                    : cLav,
+                              ),
+                              const SizedBox(width: 10),
+                              Expanded(
+                                child: Text(
+                                  'Daily quest ${i + 1}',
+                                  style: inter(
+                                    12,
+                                    Colors.white,
+                                    w: FontWeight.w600,
+                                    ls: 0,
+                                  ),
+                                ),
+                              ),
+                              Text('+10 PTS', style: px(7, cGold)),
+                            ],
+                          ),
+                        ),
+                      ),
+                    ),
+                  ],
+                  const SizedBox(height: 14),
+                  Align(
+                    alignment: Alignment.centerRight,
+                    child: TextButton(
+                      onPressed: () => Navigator.of(ctx).pop(),
+                      child: Text('CLOSE', style: px(9, cGold)),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      ),
+    ),
+  );
+
+  Widget _outlinedButton({
+    required String label,
+    required Widget child,
+    required VoidCallback onPressed,
+    double? width,
+    double height = 44,
+  }) => Semantics(
+    button: true,
+    label: label,
+    excludeSemantics: true,
+    child: SizedBox(
+      width: width,
+      height: height,
+      child: Material(
+        color: cPreviewPanel.withValues(alpha: .94),
+        child: InkWell(
+          onTap: onPressed,
+          child: Container(
+            decoration: BoxDecoration(
+              border: Border.all(color: cLineHi, width: 1.5),
+            ),
+            child: child,
+          ),
+        ),
+      ),
+    ),
+  );
+
+  Widget _bottomButton({
+    required String label,
+    required IconData icon,
+    required VoidCallback onPressed,
+    required bool primary,
+    required double width,
+  }) => Semantics(
+    button: true,
+    label: label,
+    excludeSemantics: true,
+    child: SizedBox(
+      width: width,
+      height: 56,
+      child: Material(
+        color: primary ? cGold : cPreviewPanel.withValues(alpha: .96),
+        child: InkWell(
+          onTap: onPressed,
+          child: Container(
+            decoration: BoxDecoration(
+              border: Border.all(
+                color: primary ? cGold : cLineHi,
+                width: primary ? 2 : 1.5,
+              ),
+            ),
+            padding: const EdgeInsets.symmetric(horizontal: 16),
+            child: Row(
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                Icon(icon, size: 20, color: primary ? cBrown : cGold),
+                const SizedBox(width: 10),
+                Flexible(
+                  child: Text(
+                    label.toUpperCase(),
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: px(
+                      primary ? 11 : 9,
+                      primary ? cBrown : Colors.white,
+                    ),
+                  ),
+                ),
+                if (primary) ...[
+                  const Spacer(),
+                  const Icon(Icons.arrow_forward, color: cBrown, size: 18),
+                ],
+              ],
+            ),
+          ),
+        ),
+      ),
+    ),
   );
 
   @override
   Widget build(BuildContext context) {
     final p = widget.player;
-    final name = p.name.toUpperCase();
     final sheets = _sheets;
+    final missionProgress = (_progress.experience % 100) / 100;
 
     return Scaffold(
       backgroundColor: cInk,
@@ -311,250 +495,294 @@ class _LobbyScreenState extends State<LobbyScreen> {
         child: FittedBox(
           fit: BoxFit.contain,
           child: SizedBox(
-            width: 1280,
-            height: 720,
+            width: 844,
+            height: 390,
             child: Stack(
               children: [
                 const Positioned.fill(child: AnimatedCodenectBackground()),
-                SvgPicture.asset(
-                  'assets/images/codenect-main-lobby.svg',
-                  width: 1280,
-                  height: 720,
-                  fit: BoxFit.fill,
+                const Positioned.fill(
+                  child: ColoredBox(color: Color(0x520D0620)),
                 ),
-
-                // ---------- hub scene: background photo + shadow ----------
                 Positioned(
-                  left: 252,
-                  top: 108.569,
-                  width: 676,
-                  height: 479.862,
-                  child: ClipRect(
-                    child: Stack(
+                  left: 24,
+                  top: 18,
+                  child: _outlinedButton(
+                    label: 'Profile',
+                    width: 250,
+                    height: 48,
+                    onPressed: () => _openSection(LobbySection.profile),
+                    child: Row(
                       children: [
-                        Positioned(
-                          left: -252,
-                          top: -7.1123 - 108.569,
-                          width: 1280,
-                          height: 771.207,
-                          child: const AnimatedCodenectBackground(
-                            fit: BoxFit.fill,
+                        Container(
+                          width: 40,
+                          height: 40,
+                          margin: const EdgeInsets.only(left: 2),
+                          decoration: BoxDecoration(
+                            color: cInk,
+                            border: Border.all(color: cGold, width: 1.5),
                           ),
+                          child: sheets == null
+                              ? const Icon(Icons.person, color: cGold)
+                              : CustomPaint(
+                                  painter: SpritePainter(
+                                    sheets,
+                                    p.skin,
+                                    p.hairLength,
+                                    p.hairColor,
+                                    p.outfit,
+                                    0,
+                                    kIdleCol,
+                                  ),
+                                ),
                         ),
-                        Positioned.fill(
-                          child: ColoredBox(color: cInk.withValues(alpha: .3)),
+                        const SizedBox(width: 10),
+                        Expanded(
+                          child: Column(
+                            mainAxisAlignment: MainAxisAlignment.center,
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                p.name.toUpperCase(),
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: inter(
+                                  12,
+                                  Colors.white,
+                                  w: FontWeight.w700,
+                                  ls: 0,
+                                ),
+                              ),
+                              const SizedBox(height: 3),
+                              Text(
+                                'LEVEL ${_progress.level}',
+                                style: px(7, cLav),
+                              ),
+                            ],
+                          ),
                         ),
                       ],
                     ),
                   ),
                 ),
                 Positioned(
-                  left: 498,
-                  top: 502,
-                  width: 184,
-                  height: 24,
-                  child: DecoratedBox(
-                    decoration: BoxDecoration(
-                      color: Colors.black.withValues(alpha: .38),
-                      borderRadius: BorderRadius.circular(12),
-                    ),
+                  top: 28,
+                  left: 0,
+                  right: 0,
+                  child: IgnorePointer(
+                    child: Center(child: PixelWordmark(size: 17)),
                   ),
                 ),
-
-                // ---------- real player data drawn over the SVG ----------
-                if (sheets != null)
-                  Positioned(
-                    left: 27,
-                    top: 15,
-                    width: 50,
-                    height: 50,
-                    child: ClipRect(
-                      child: Stack(
-                        children: [
-                          Positioned(
-                            left: -4 * 50 / 24,
-                            top: 0,
-                            width: 32 * 50 / 24,
-                            height: 32 * 50 / 24,
-                            child: CustomPaint(
-                              painter: SpritePainter(
-                                sheets,
-                                p.skin,
-                                p.hairLength,
-                                p.hairColor,
-                                p.outfit,
-                                0,
-                                kIdleCol,
+                Positioned(
+                  right: 24,
+                  top: 16,
+                  child: Row(
+                    children: [
+                      _outlinedButton(
+                        label: 'Points',
+                        width: 104,
+                        height: 44,
+                        onPressed: () => _openSection(LobbySection.points),
+                        child: Row(
+                          mainAxisAlignment: MainAxisAlignment.center,
+                          children: [
+                            const Icon(Icons.star, color: cGold, size: 21),
+                            const SizedBox(width: 8),
+                            Text(
+                              '${_progress.points} PTS',
+                              style: inter(
+                                11,
+                                Colors.white,
+                                w: FontWeight.w700,
+                                ls: 0,
                               ),
                             ),
-                          ),
-                        ],
+                          ],
+                        ),
                       ),
-                    ),
+                      const SizedBox(width: 10),
+                      _outlinedButton(
+                        label: 'Notifications',
+                        width: 44,
+                        height: 44,
+                        onPressed: () =>
+                            _openSection(LobbySection.notifications),
+                        child: const Icon(
+                          Icons.notifications_none,
+                          color: cLav,
+                          size: 22,
+                        ),
+                      ),
+                      const SizedBox(width: 10),
+                      _outlinedButton(
+                        label: 'Settings',
+                        width: 44,
+                        height: 44,
+                        onPressed: () => _openSection(LobbySection.settings),
+                        child: const Icon(
+                          Icons.settings_outlined,
+                          color: cLav,
+                          size: 21,
+                        ),
+                      ),
+                    ],
                   ),
+                ),
                 Positioned(
-                  left: 98,
-                  top: 22,
-                  width: 400,
-                  child: Text(
-                    name,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: px(13, Colors.white).copyWith(height: 1),
+                  left: 24,
+                  top: 78,
+                  width: 310,
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text('YOUR NEXT CHAPTER', style: px(9, cLav)),
+                      const SizedBox(height: 10),
+                      Text(
+                        'Ready, ${p.name}?',
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: inter(
+                          20,
+                          Colors.white,
+                          w: FontWeight.w700,
+                          ls: 0,
+                        ),
+                      ),
+                    ],
                   ),
                 ),
                 if (sheets != null)
                   Positioned(
-                    left: 462,
-                    top: 268,
-                    width: 256,
-                    height: 256,
+                    left: 194,
+                    top: 117,
+                    width: 176,
+                    height: 184,
                     child: _BobbingSprite(sheets: sheets, player: p),
                   ),
                 Positioned(
-                  left: 430,
-                  top: 232,
-                  width: 320,
-                  height: 26,
-                  child: Center(
-                    child: ConstrainedBox(
-                      constraints: const BoxConstraints(
-                        minWidth: 140,
-                        maxWidth: 320,
-                      ),
-                      child: Container(
-                        height: 26,
-                        color: cInk.withValues(alpha: .85),
-                        padding: const EdgeInsets.symmetric(horizontal: 10),
-                        child: Center(
-                          widthFactor: 1,
-                          child: Text(
-                            name,
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: px(10, Colors.white),
+                  left: 80,
+                  top: 274,
+                  child: Text('LV ${_progress.level}', style: px(9, cGold)),
+                ),
+                Positioned(
+                  left: 540,
+                  top: 76,
+                  width: 292,
+                  height: 230,
+                  child: Semantics(
+                    button: true,
+                    label: 'Current mission',
+                    excludeSemantics: true,
+                    child: Material(
+                      color: cPreviewPanel.withValues(alpha: .95),
+                      child: InkWell(
+                        onTap: _showQuests,
+                        child: Container(
+                          padding: const EdgeInsets.all(18),
+                          decoration: BoxDecoration(
+                            border: Border.all(color: cLineHi, width: 1.5),
+                          ),
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text('CURRENT MISSION', style: px(9, cGold)),
+                              const SizedBox(height: 14),
+                              Text(
+                                'Level ${_progress.level} · Mission 1',
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: inter(
+                                  17,
+                                  Colors.white,
+                                  w: FontWeight.w700,
+                                  ls: 0,
+                                ),
+                              ),
+                              const SizedBox(height: 12),
+                              Text(
+                                'Your adventure starts here. Enter the world and begin your first mission.',
+                                maxLines: 3,
+                                overflow: TextOverflow.ellipsis,
+                                style: inter(
+                                  12,
+                                  cLav,
+                                  w: FontWeight.w500,
+                                  ls: 0,
+                                ),
+                              ),
+                              const Spacer(),
+                              Row(
+                                mainAxisAlignment:
+                                    MainAxisAlignment.spaceBetween,
+                                children: [
+                                  Text(
+                                    'Mission progress',
+                                    style: inter(
+                                      10,
+                                      cLav,
+                                      w: FontWeight.w500,
+                                      ls: 0,
+                                    ),
+                                  ),
+                                  Text(
+                                    '${(missionProgress * 100).round()}%',
+                                    style: inter(
+                                      10,
+                                      cLav,
+                                      w: FontWeight.w700,
+                                      ls: 0,
+                                    ),
+                                  ),
+                                ],
+                              ),
+                              const SizedBox(height: 8),
+                              LinearProgressIndicator(
+                                value: missionProgress,
+                                minHeight: 6,
+                                color: cGold,
+                                backgroundColor: cLine,
+                              ),
+                            ],
                           ),
                         ),
                       ),
                     ),
                   ),
                 ),
-
-                // ---------- completed daily-quest checkmarks ----------
-                for (final i in _progress.completedQuestIds)
-                  Positioned(
-                    left: 977,
-                    top: 428.9 + 56.4 * i,
-                    width: 14,
-                    height: 17.2,
-                    child: const ColoredBox(color: cGold),
+                Positioned(
+                  left: 24,
+                  bottom: 16,
+                  child: Row(
+                    children: [
+                      _bottomButton(
+                        label: 'Wardrobe',
+                        icon: Icons.checkroom,
+                        primary: false,
+                        width: 176,
+                        onPressed: () => _openSection(LobbySection.wardrobe),
+                      ),
+                      const SizedBox(width: 12),
+                      _bottomButton(
+                        label: 'Ranks',
+                        icon: Icons.emoji_events_outlined,
+                        primary: false,
+                        width: 176,
+                        onPressed: () => _soon(
+                          'RANKS',
+                          'See how you compare with other players.',
+                        ),
+                      ),
+                      const SizedBox(width: 12),
+                      _bottomButton(
+                        label: 'Start adventure',
+                        icon: Icons.play_arrow,
+                        primary: true,
+                        width: 420,
+                        onPressed: () => _openSection(LobbySection.adventure),
+                      ),
+                    ],
                   ),
-
-                // ---------- hot spots: top bar ----------
-                _hot(20, 8, 250, 64, 'Profile',
-                    () => _soon(
-                      'PROFILE',
-                      '${p.name} · Level ${_progress.level} · ${_progress.experience} XP',
-                    )),
-                _hot(980, 18, 150, 44, 'Points',
-                    () => _panel(
-                      'POINTS',
-                      '${_progress.points} points · ${_progress.experience} XP',
-                    )),
-                _hot(1142, 14, 52, 52, 'Notifications',
-                    () => _panel('NOTIFICATIONS', 'No new notifications.')),
-                _hot(1204, 14, 52, 52, 'Settings',
-                    () => _panel(
-                      'SETTINGS',
-                      widget.onLinkAccount == null
-                          ? 'Signed in as ${p.name}.'
-                          : 'Offline progress is saved on this device.',
-                      signOut: widget.onLinkAccount == null,
-                      linkAccount: widget.onLinkAccount,
-                      )),
-
-                // ---------- left menu ----------
-                _hot(24, 104, 200, 64.3, 'Code Lab',
-                    () => _soon('CODE LAB', 'Practice coding lessons.')),
-                _hot(24, 183.2, 200, 64.3, 'Quests',
-                    () => _soon('QUESTS', 'Your active and finished quests.')),
-                _hot(24, 262.3, 200, 64.3, 'Ranks',
-                    () => _soon('RANKS', 'See how you compare with other players.')),
-                _hot(24, 341.5, 200, 64.3, 'Wardrobe',
-                    () => _soon('WARDROBE', 'Change your outfit and look.')),
-                _hot(24, 420.7, 200, 64.3, 'Backpack',
-                    () => _soon('BACKPACK', 'Items you have collected.')),
-                _hot(24, 504.8, 200, 163.3, 'Event',
-                    () => _soon('EVENT', 'Limited-time events.')),
-
-                // ---------- hub scene ----------
-                _hot(462, 268, 256, 256, 'Your character',
-                    () => _soon('WARDROBE', 'Change your outfit and look.')),
-
-                // ---------- right panel ----------
-                _hot(956, 104, 300, 240.3, 'Current mission',
-                    () => _soon('CHAPTER 1: MISSION 1', 'Your current mission.')),
-                for (int i = 0; i < 4; i++)
-                  _hot(
-                    962,
-                    415.5 + 56.4 * i,
-                    288,
-                    44,
-                    'Daily quest ${i + 1}',
-                    () {
-                      _completeQuest(i);
-                    },
-                  ),
-
-                // ---------- main action ----------
-                _hot(415, 616, 360, 68, 'Start adventure', _openGame),
+                ),
               ],
-            ),
-          ),
-        ),
-      ),
-    );
-  }
-}
-
-/// Invisible button area that highlights on hover / press.
-class _Hot extends StatefulWidget {
-  const _Hot({required this.label, required this.onTap});
-
-  final String label;
-  final VoidCallback onTap;
-
-  @override
-  State<_Hot> createState() => _HotState();
-}
-
-class _HotState extends State<_Hot> {
-  bool _hover = false;
-  bool _down = false;
-
-  @override
-  Widget build(BuildContext context) {
-    final active = _hover || _down;
-    return Semantics(
-      button: true,
-      label: widget.label,
-      child: MouseRegion(
-        cursor: SystemMouseCursors.click,
-        onEnter: (_) => setState(() => _hover = true),
-        onExit: (_) => setState(() {
-          _hover = false;
-          _down = false;
-        }),
-        child: GestureDetector(
-          behavior: HitTestBehavior.opaque,
-          onTapDown: (_) => setState(() => _down = true),
-          onTapUp: (_) => setState(() => _down = false),
-          onTapCancel: () => setState(() => _down = false),
-          onTap: widget.onTap,
-          child: Container(
-            decoration: BoxDecoration(
-              color: cGold.withValues(alpha: _down ? .22 : (_hover ? .10 : 0)),
-              border: active ? Border.all(color: cGold, width: 3) : null,
             ),
           ),
         ),
