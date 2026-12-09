@@ -103,10 +103,16 @@ class _OfflineModeGateState extends State<OfflineModeGate> {
       future: _databaseReady,
       builder: (context, snapshot) {
         if (snapshot.connectionState != ConnectionState.done) {
-          return const GameLoadingScreen(message: 'PREPARING OFFLINE MODE');
+          return GameLoadingScreen(
+            key: ValueKey(('loading', _databaseReady)),
+            steps: [
+              LoadingStep('PREPARING OFFLINE MODE', (_, _) => _databaseReady),
+            ],
+          );
         }
         if (snapshot.hasError) {
           return GameLoadingScreen(
+            key: ValueKey(('error', _databaseReady)),
             error: snapshot.error,
             onRetry: _retryDatabase,
           );
@@ -117,8 +123,7 @@ class _OfflineModeGateState extends State<OfflineModeGate> {
           player: const PlayerConfig('Offline Player', 0, 0, 1, 1, 1),
           onSignOut: widget.onConnectAccount,
           onLinkAccount: widget.onConnectAccount,
-          userId:
-              widget.accountUserId ?? OfflineGameProgressStore.guestUserId,
+          userId: widget.accountUserId ?? OfflineGameProgressStore.guestUserId,
           progressStore: _progressStore,
           resetProgressOnReturn: widget.accountUserId == null,
         );

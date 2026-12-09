@@ -1,0 +1,101 @@
+import 'l1_t1_puzzle_data.dart';
+
+const l10T6Puzzle = PuzzleData(
+  id: 'L10-T6',
+  taskNumber: 6,
+  title: 'LEVEL 10 TASK 6',
+  fileName: 'main.c',
+  instruction: 'Try to put the code into the right place of this file.',
+  fixedLines: {
+    1: '#include <stdio.h>',
+    2: '#include "airplane_functions.h"',
+    3: '',
+    4: 'int main() {',
+    5: '    int choice;',
+    6: '',
+    7: '    do {',
+    8: '        printf("\\n1. Show Seat Map\\n2. Book Ticket\\n3. Cancel Ticket\\n4. Save Flight\\n5. Exit\\n");',
+    9: '        printf("Choice: ");',
+    10: '        scanf("%d", &choice);',
+    11: '        getchar();',
+    12: '',
+    13: '        switch (choice) {',
+    15: '            case 2: bookTicket(); break;',
+    16: '            case 3: cancelTicket(); break;',
+    19: '            default: printf("Invalid choice!\\n");',
+    20: '        }',
+    22: '',
+    23: '        return 0;',
+    24: '}',
+  },
+  mode: PuzzleMode.drag,
+  removeFromPool: false,
+  chips: [
+    'showSeatMap',
+    'saveFlight',
+    '5',
+    '!=',
+    '==',
+    'bookTicket',
+    '4',
+    'showSeat',
+  ],
+  blanks: [
+    PuzzleBlank(
+      number: 1,
+      line: 14,
+      before: '            case 1: ',
+      after: '(); break;',
+    ),
+    PuzzleBlank(
+      number: 2,
+      line: 17,
+      before: '            case 4: ',
+      after: '(); break;',
+    ),
+    PuzzleBlank(
+      number: 3,
+      line: 18,
+      before: '            case ',
+      after: ': printf("Goodbye!\\n"); break;',
+    ),
+    PuzzleBlank(
+      number: 4,
+      line: 21,
+      before: '    } while (choice ',
+      after: ' 5);',
+    ),
+  ],
+  answers: ['showSeatMap', 'saveFlight', '5', '!='],
+  explanations: [
+    PuzzleExplanation(
+      number: 1,
+      code: 'case 1: showSeatMap(); break;',
+      description: 'Choice 1 shows the airplane seat map.',
+    ),
+    PuzzleExplanation(
+      number: 2,
+      code: 'case 4: saveFlight(); break;',
+      description: 'Choice 4 saves the flight tickets to a file.',
+    ),
+    PuzzleExplanation(
+      number: 3,
+      code: 'case 5: printf("Goodbye!\\n"); break;',
+      description: 'Choice 5 exits the airport program.',
+    ),
+    PuzzleExplanation(
+      number: 4,
+      code: '} while (choice != 5);',
+      description: 'The menu repeats until the staff member chooses Exit.',
+    ),
+  ],
+  hint:
+      'Choice 1 shows the map, choice 4 saves the flight, Exit is 5, and '
+      '!= 5 keeps the menu running.',
+  reward: 1000,
+  wrongAnswerPenalty: 30,
+  hintPenalty: 0,
+  levelTaskCount: 5,
+  completedMessage:
+      'main.c now connects all airplane functions to the final airport menu.',
+);

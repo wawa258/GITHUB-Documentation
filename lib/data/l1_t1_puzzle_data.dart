@@ -166,7 +166,7 @@ const l1T2Puzzle = PuzzleData(
     12: '    printf("Task added!\\n");',
     13: '}',
   },
-  mode: PuzzleMode.click,
+  mode: PuzzleMode.drag,
   removeFromPool: true,
   chips: ['>=', 'fgets', '0', '++', '<', 'scanf', '1', '--'],
   blanks: [

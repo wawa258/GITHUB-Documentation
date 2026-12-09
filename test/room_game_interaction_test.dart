@@ -1,8 +1,13 @@
+import 'dart:math' as math;
+
+import 'package:flame/cache.dart';
 import 'package:flame/camera.dart';
 import 'package:flame/components.dart';
 import 'package:flame_tiled/flame_tiled.dart' hide Text;
 import 'package:codenect_project/data/tutorial_data.dart';
 import 'package:codenect_project/data/map_object_ids.dart';
+import 'package:codenect_project/data/building_levels_data.dart';
+import 'package:codenect_project/data/townsfolk_data.dart';
 import 'package:codenect_project/data/l1_t1_dialogue.dart';
 import 'package:codenect_project/data/l1_t2_dialogue.dart';
 import 'package:codenect_project/data/l1_t3_dialogue.dart';
@@ -50,6 +55,7 @@ import 'package:codenect_project/models/l1_t3_progress.dart';
 import 'package:codenect_project/models/l1_t4_progress.dart';
 import 'package:codenect_project/models/l1_t5_progress.dart';
 import 'package:codenect_project/room_game.dart';
+import 'package:codenect_project/townsfolk.dart';
 import 'package:codenect_project/services/game_state.dart';
 import 'package:codenect_project/services/offline_game_progress_store.dart';
 import 'package:codenect_project/ui/exit_blocked_popup.dart';
@@ -603,7 +609,7 @@ void main() {
           objectName: MapObjectIds.spawnPoint,
           mapName: tiledMapFileName(MapNames.library),
         ),
-        Vector2(245.333, 359.333),
+        Vector2(254, 602),
       );
 
       final libraryEntry = mapTriggerRegistry.singleWhere(
@@ -691,6 +697,476 @@ void main() {
           .every((layer) => !layer.visible),
       isTrue,
     );
+  });
+
+  group('townsfolk', () {
+    test(
+      'people walk the town and campus, chat, and stay off obstacles',
+      () async {
+        final game = RoomGame(
+          startAtTown: true,
+          townsfolkRandom: math.Random(7),
+        );
+        await game.onLoad();
+        final crowd = game.townCrowd!;
+        expect(crowd.people, hasLength(townsfolkOn(MapNames.town).length));
+        expect(crowd.people, hasLength(19));
+        expect(
+          crowd.people.where((p) => p.info.area == TownArea.campus),
+          hasLength(9),
+        );
+        for (final person in crowd.people) {
+          expect(person.grid.isWalkable(person.cell), isTrue);
+          expect(
+            (person.feet - person.info.home).distance,
+            lessThan(24),
+            reason: '${person.info.id} starts at home',
+          );
+          expect(person.wanderCells, isNotEmpty, reason: person.info.id);
+          expect(person.talkZone != null, person.info.talkable);
+        }
+
+        final farthest = {for (final p in crowd.people) p: 0.0};
+        final jun = crowd.byId('jun')!;
+        final junCorners = <int>{};
+        var overlaps = 0;
+        for (var i = 0; i < 2400; i++) {
+          crowd.step(0.05);
+          for (final person in crowd.people) {
+            expect(
+              person.grid.isWalkable(person.cell),
+              isTrue,
+              reason: '${person.info.id} at ${person.feet}',
+            );
+            final moved = (person.feet - person.info.home).distance;
+            if (moved > farthest[person]!) farthest[person] = moved;
+            for (final other in crowd.people) {
+              if (identical(other, person)) continue;
+              if (person.footBounds.deflate(2).overlaps(other.footBounds)) {
+                overlaps++;
+              }
+            }
+          }
+          final route = jun.info.route!;
+          for (var c = 0; c < route.length; c++) {
+            if ((jun.feet - route[c]).distance < 12) junCorners.add(c);
+          }
+        }
+        expect(crowd.chatsStarted, greaterThan(2));
+        expect(
+          farthest.values.where((d) => d > 48).length,
+          greaterThanOrEqualTo(12),
+        );
+        expect(junCorners, hasLength(jun.info.route!.length));
+        expect(overlaps, 0);
+      },
+    );
+
+    test('every other map with townsfolk gets its own people', () async {
+      final game = RoomGame(startAtTown: true);
+      final expected = {
+        MapNames.airport: 4,
+        MapNames.schoolInterior: 4,
+        MapNames.clinic: 2,
+        MapNames.library: 2,
+        MapNames.store: 2,
+        MapNames.hotel: 2,
+        MapNames.waterStation: 2,
+      };
+      expect(townsfolk, hasLength(37));
+      for (final MapEntry(key: mapName, value: count) in expected.entries) {
+        final loaded = await game.loadMap(mapName);
+        final map = loaded.tileMap.map;
+        final crowd = await TownCrowd.load(
+          images: Images(prefix: 'assets/sprites/'),
+          mapName: mapName,
+          mapSize: Size(map.width * 32.0, map.height * 32.0),
+          obstacles: RoomGame.townsfolkObstacles(
+            map,
+            RoomGame.collisionBoundsFromMap(map),
+          ),
+          noLoiter: RoomGame.townsfolkNoLoiterAreas(map),
+          random: math.Random(5),
+        );
+        expect(crowd.people, hasLength(count), reason: mapName);
+        final farthest = {for (final p in crowd.people) p: 0.0};
+        var overlaps = 0;
+        for (var i = 0; i < 1200; i++) {
+          crowd.step(0.05);
+          for (final person in crowd.people) {
+            expect(
+              person.grid.isWalkable(person.cell),
+              isTrue,
+              reason: '${person.info.id} at ${person.feet} on $mapName',
+            );
+            final moved = (person.feet - person.info.home).distance;
+            if (moved > farthest[person]!) farthest[person] = moved;
+            for (final other in crowd.people) {
+              if (!identical(other, person) &&
+                  person.footBounds.deflate(2).overlaps(other.footBounds)) {
+                overlaps++;
+              }
+            }
+          }
+        }
+        expect(overlaps, 0, reason: mapName);
+        for (final entry in farthest.entries) {
+          expect(
+            entry.value,
+            greaterThan(32),
+            reason: '${entry.key.info.id} walks around on $mapName',
+          );
+        }
+      }
+    });
+
+    test('TALK opens what the person says without touching progress', () async {
+      final game = RoomGame(startAtTown: true, townsfolkRandom: math.Random(3));
+      game.overlays.addEntry(
+        'miaDialogue',
+        (context, game) => const SizedBox(),
+      );
+      await game.onLoad();
+      final crowd = game.townCrowd!;
+      final paolo = crowd.byId('student_paolo')!;
+      final zone = paolo.talkZone! as InteractZone;
+
+      // Too far away: nothing happens.
+      game.interact(paolo.info.objectId);
+      expect(game.overlays.isActive('miaDialogue'), isFalse);
+
+      game.player.position = paolo.position + Vector2(26, 0);
+      zone.onCollisionStart(<Vector2>{}, game.player);
+      expect(game.nearZone.value, 'townsfolk:student_paolo');
+      crowd.step(0.05);
+      expect(paolo.mode, TownspersonMode.attentive);
+      expect(paolo.facingRow, 2, reason: 'looks right, at the player');
+
+      game.interact(paolo.info.objectId);
+      expect(game.overlays.isActive('miaDialogue'), isTrue);
+      expect(game.activeDialogue, paolo.info.talks.first);
+      expect(paolo.mode, TownspersonMode.talking);
+
+      await game.finishMiaDialogue();
+      expect(game.overlays.isActive('miaDialogue'), isFalse);
+      expect(game.inputLocked.value, isFalse);
+      expect(paolo.mode, TownspersonMode.idle);
+      expect(game.levelOneProgress.introSeen, isFalse);
+
+      game.interact(paolo.info.objectId);
+      expect(game.activeDialogue, paolo.info.talks[1]);
+      game.cancelMiaDialogue();
+      expect(game.overlays.isActive('miaDialogue'), isFalse);
+
+      // Someone in a hurry has no TALK zone.
+      expect(crowd.byId('student_miguel')!.talkZone, isNull);
+    });
+  });
+
+  group('new maps', () {
+    test(
+      'town, store, water station, airport and hotel doors connect',
+      () async {
+        final game = RoomGame(startAtTown: true);
+        game.overlays.addEntry(
+          'doorTransition',
+          (context, game) => const SizedBox(),
+        );
+        await game.onLoad();
+        final town = await game.loadMap(MapNames.town);
+        final townSpawns = RoomGame.townDoorSpawnPointsFromMap(
+          town.tileMap.map,
+        );
+
+        for (final (mapName, exitId) in [
+          (MapNames.store, MapObjectIds.interiorExit),
+          (MapNames.waterStation, MapObjectIds.interiorExit),
+          (MapNames.airport, MapObjectIds.airportTownRoad),
+          (MapNames.hotel, MapObjectIds.interiorExit),
+        ]) {
+          final loaded = await game.loadMap(mapName);
+          final map = loaded.tileMap.map;
+          final mapSize = Vector2(map.width * 32.0, map.height * 32.0);
+          // Arranged like the town: tall objects have above_ layers.
+          expect(
+            map.layers.map((layer) => layer.name),
+            contains(startsWith('above_')),
+            reason: mapName,
+          );
+          expect(RoomGame.collisionBoundsFromMap(map), isNotEmpty);
+          final spawn = RoomGame.playerSpawnFromMap(
+            map,
+            objectName: mapObjectMaps[mapName]!.spawnObjectId,
+          );
+          expect(spawn.x, inInclusiveRange(0, mapSize.x));
+          expect(spawn.y, inInclusiveRange(0, mapSize.y));
+          final exit = game
+              .interactZonesFromMap(map, mapName: mapName)
+              .singleWhere((zone) => zone.action == exitId);
+          // The exit can be reached from inside the map.
+          expect(exit.position.y, lessThan(mapSize.y));
+          expect(exit.position.y + exit.size.y, greaterThan(0));
+          final route = mapTriggerRegistry.singleWhere(
+            (route) => route.mapName == mapName && route.objectId == exitId,
+          );
+          if (route.targetMap == MapNames.town) {
+            final back = townSpawns[route.targetDoorId]!;
+            expect(back.dx, inInclusiveRange(0, 1600 - 32));
+            expect(back.dy, inInclusiveRange(0, 1600 - 32));
+          }
+        }
+
+        // The road out of town is on the bottom edge: coming back from the
+        // airport puts the player just above it, inside the town.
+        expect(townSpawns[MapObjectIds.airportRoad]!.dy, lessThan(1600 - 32));
+
+        for (final door in [
+          MapObjectIds.door3,
+          MapObjectIds.waterStationDoor,
+          MapObjectIds.airportRoad,
+        ]) {
+          expect(
+            mapTriggerRegistry
+                .singleWhere(
+                  (route) =>
+                      route.mapName == MapNames.town && route.objectId == door,
+                )
+                .action,
+            MapTriggerAction.townDoor,
+          );
+        }
+        game.interact(MapObjectIds.door3);
+        expect(game.overlays.isActive('doorTransition'), isTrue);
+      },
+    );
+
+    test(
+      'leaving the hotel puts the player at the airport hotel door',
+      () async {
+        final game = RoomGame(startAtTown: true);
+        final airport = await game.loadMap(MapNames.airport);
+        final back = RoomGame.townDoorSpawnPointFromMap(
+          airport.tileMap.map,
+          doorName: MapObjectIds.hotelDoor,
+          mapName: 'Airport_map.tmx',
+        );
+        // Just below the hotel door at (103.3, 136), 40 x 9.7 in Tiled.
+        expect(back.dx, closeTo(103.3 + (40 - 32) / 2, 1));
+        expect(back.dy, closeTo(136 + 9.7 + 8, 1));
+        final hotelExit = mapTriggerRegistry.singleWhere(
+          (route) =>
+              route.mapName == MapNames.hotel &&
+              route.objectId == MapObjectIds.interiorExit,
+        );
+        expect(hotelExit.targetMap, MapNames.airport);
+        expect(hotelExit.targetDoorId, MapObjectIds.hotelDoor);
+      },
+    );
+
+    test('every computer has a "!" marker', () async {
+      final game = RoomGame(startAtTown: true);
+      for (final (mapName, pcId) in [
+        (MapNames.library, MapObjectIds.libraryPc),
+        (MapNames.store, MapObjectIds.storePc),
+        (MapNames.waterStation, MapObjectIds.waterStationPc),
+        (MapNames.hotel, MapObjectIds.hotelPc),
+        (MapNames.clinic, MapObjectIds.clinicComputer),
+      ]) {
+        final loaded = await game.loadMap(mapName);
+        final zones = game.interactZonesFromMap(
+          loaded.tileMap.map,
+          mapName: mapName,
+        );
+        final pc = zones.singleWhere((zone) => zone.action == pcId);
+        expect(pc.taskMarker, isNotNull, reason: mapName);
+        // No task is waiting on these computers at the start.
+        expect(pc.taskMarker!.visible, isFalse, reason: mapName);
+        expect(
+          zones
+              .where((zone) => zone.action == MapObjectIds.interiorExit)
+              .every((zone) => zone.taskMarker == null),
+          isTrue,
+        );
+      }
+    });
+
+    test('building maps expose their manager and task computer', () async {
+      final game = RoomGame(startAtTown: true);
+      for (final (mapName, npcId, pcId) in [
+        (MapNames.library, MapObjectIds.libraryNpc, MapObjectIds.libraryPc),
+        (
+          MapNames.waterStation,
+          MapObjectIds.waterStationNpc,
+          MapObjectIds.waterStationPc,
+        ),
+        (MapNames.store, MapObjectIds.storeNpc, MapObjectIds.storePc),
+        (MapNames.hotel, MapObjectIds.hotelNpc, MapObjectIds.hotelPc),
+      ]) {
+        final loaded = await game.loadMap(mapName);
+        final actions = game
+            .interactZonesFromMap(loaded.tileMap.map, mapName: mapName)
+            .map((zone) => zone.action);
+        expect(actions, contains(npcId), reason: mapName);
+        expect(actions, contains(pcId), reason: mapName);
+        expect(
+          mapTriggerRegistry.any(
+            (route) =>
+                route.mapName == mapName &&
+                route.objectId == npcId &&
+                route.action == MapTriggerAction.buildingNpc,
+          ),
+          isTrue,
+          reason: mapName,
+        );
+        expect(
+          mapTriggerRegistry.any(
+            (route) =>
+                route.mapName == mapName &&
+                route.objectId == pcId &&
+                route.action == MapTriggerAction.buildingPc,
+          ),
+          isTrue,
+          reason: mapName,
+        );
+      }
+    });
+
+    test('each building manager unlocks that level first puzzle', () async {
+      final store = OfflineGameProgressStore(
+        databaseFactory: databaseFactoryFfi,
+        databasePath: inMemoryDatabasePath,
+      );
+      addTearDown(store.close);
+
+      for (final level in buildingLevels) {
+        final state = GameState(
+          userId: 'building-level-${level.number}',
+          store: store,
+        );
+        await state.saveGameFlowProgress(
+          GameFlowProgress(tutorialCompleted: true, lastMapName: level.mapName),
+        );
+        final game = RoomGame(gameState: state)
+          ..overlays.addEntry(
+            'miaDialogue',
+            (context, game) => const SizedBox(),
+          )
+          ..overlays.addEntry('puzzle', (context, game) => const SizedBox());
+        await game.onLoad();
+
+        game.nearZone.value = level.npcObjectId;
+        game.interact(level.npcObjectId);
+        expect(game.activeDialogue, isNotNull, reason: level.mapName);
+        await game.finishMiaDialogue();
+
+        game.nearZone.value = level.pcObjectId;
+        game.interact(level.pcObjectId);
+        expect(
+          game.activePuzzleId,
+          level.tasks.first.puzzle.id,
+          reason: level.mapName,
+        );
+        game.closePuzzle();
+      }
+    });
+
+    test('library dialogue unlocks its first puzzle and persists', () async {
+      final store = OfflineGameProgressStore(
+        databaseFactory: databaseFactoryFfi,
+        databasePath: inMemoryDatabasePath,
+      );
+      addTearDown(store.close);
+      final state = GameState(userId: 'level-five-interaction', store: store);
+      await state.saveGameFlowProgress(
+        const GameFlowProgress(
+          tutorialCompleted: true,
+          lastMapName: MapNames.library,
+        ),
+      );
+      final game = RoomGame(gameState: state);
+      game.overlays.addEntry(
+        'miaDialogue',
+        (context, game) => const SizedBox(),
+      );
+      game.overlays.addEntry('puzzle', (context, game) => const SizedBox());
+      await game.onLoad();
+
+      game.nearZone.value = MapObjectIds.libraryNpc;
+      game.interact(MapObjectIds.libraryNpc);
+      expect(game.activeDialogue, isNotNull);
+      await game.finishMiaDialogue();
+      expect((await state.loadBuildingTask('L5-T1')).introSeen, isTrue);
+
+      game.nearZone.value = MapObjectIds.libraryPc;
+      game.interact(MapObjectIds.libraryPc);
+      expect(game.activePuzzleId, 'L5-T1');
+      expect(game.isPuzzleOverlayActive, isTrue);
+    });
+  });
+
+  test('town map shows the whole town, the player and the places', () async {
+    final game = RoomGame(startAtTown: true);
+    await game.onLoad();
+
+    expect(game.currentMap.value, MapNames.town);
+    final snapshot = await game.captureTownMap();
+    expect(snapshot, isNotNull);
+    final map = snapshot!;
+    expect(map.mapSize, const Size(1600, 1600));
+    expect(map.image.width, 800);
+    expect(map.image.height, 800);
+    final labels = map.places.map((place) => place.label).toList();
+    expect(labels, containsAll(['School', 'Library', 'Clinic', 'Home']));
+    for (final place in map.places) {
+      expect(place.position.dx, inInclusiveRange(0, 1600));
+      expect(place.position.dy, inInclusiveRange(0, 1600));
+    }
+
+    final foreground = game.world.children
+        .whereType<FadingForegroundMap>()
+        .single;
+    final player = foreground.focus!;
+    expect(
+      map.player,
+      Offset(
+        player.position.x + player.size.x / 2,
+        player.position.y + player.size.y / 2,
+      ),
+    );
+  });
+
+  test('town foreground fades while the player stands behind it', () async {
+    final game = RoomGame(startAtTown: true);
+    await game.onLoad();
+
+    final foreground = game.world.children
+        .whereType<FadingForegroundMap>()
+        .single;
+    final player = foreground.focus!;
+    final map = foreground.tileMap.map;
+    final tile = foreground.tileMap.destTileSize;
+    final covered = List<bool>.filled(map.width * map.height, false);
+    for (final layer in map.layers.whereType<TileLayer>()) {
+      if (!layer.visible) continue;
+      for (var i = 0; i < layer.data!.length; i++) {
+        if (layer.data![i] != 0) covered[i] = true;
+      }
+    }
+    final coveredIndex = covered.indexOf(true);
+
+    player.position = Vector2(
+      (coveredIndex % map.width) * tile.x,
+      (coveredIndex ~/ map.width) * tile.y,
+    );
+    expect(foreground.isFocusCovered, isTrue);
+    foreground.update(1);
+    expect(foreground.fade, 1);
+
+    // Out in the open (here: off the map edge) the foreground is solid again.
+    player.position = Vector2(-200, -200);
+    expect(foreground.isFocusCovered, isFalse);
+    foreground.update(1);
+    expect(foreground.fade, 0);
   });
 
   test(
@@ -1337,11 +1813,7 @@ void main() {
       final game = RoomGame(startAtTown: true);
       await game.onLoad();
 
-      for (final door in [
-        MapObjectIds.door2,
-        MapObjectIds.door3,
-        MapObjectIds.playerDoor,
-      ]) {
+      for (final door in [MapObjectIds.door2, MapObjectIds.playerDoor]) {
         game.interact(door);
 
         expect(game.lockedDoorMessage.value, 'This door is locked for now.');

@@ -51,10 +51,7 @@ class GameProgress {
       _maximum(experience, other.experience),
       questExperience,
     );
-    final mergedPoints = _maximum(
-      _maximum(points, other.points),
-      questPoints,
-    );
+    final mergedPoints = _maximum(_maximum(points, other.points), questPoints);
 
     if (mergedExperience == experience &&
         mergedPoints == points &&

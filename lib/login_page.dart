@@ -561,7 +561,10 @@ class _AuthBrandPanel extends StatelessWidget {
               SizedBox(height: compact ? 16 : 24),
               SizedBox(
                 height: gamepadHeight,
-                width: gamepadHeight * 154 / 91,
+                width:
+                    gamepadHeight *
+                    PixelGamepad.designSize.width /
+                    PixelGamepad.designSize.height,
                 child: const FittedBox(
                   fit: BoxFit.contain,
                   child: PixelGamepad(),
@@ -581,63 +584,128 @@ class _AuthBrandPanel extends StatelessWidget {
   );
 }
 
-/// Pixel-art gamepad icon.
+/// Pixel-art gamepad icon: a lavender stepped pill with a white plus and a
+/// yellow and a pink button, as in the login design.
 class PixelGamepad extends StatelessWidget {
   const PixelGamepad({super.key});
 
+  /// The painter's design size, shadow included.
+  static const designSize = Size(130, 82);
+
   @override
   Widget build(BuildContext context) =>
-      const CustomPaint(size: Size(154, 91), painter: _GamepadPainter());
+      const CustomPaint(size: designSize, painter: _GamepadPainter());
 }
 
 class _GamepadPainter extends CustomPainter {
   const _GamepadPainter();
 
-  void _r(Canvas c, double x, double y, double w, double h, Color col) =>
-      c.drawRect(
-        Rect.fromLTWH(x, y, w, h),
-        Paint()
-          ..isAntiAlias = false
-          ..color = col,
-      );
+  static const _cell = 6.0;
+  static const _outline = 2.0;
+  static const _origin = Offset(2, 2);
+  static const _ink = Color(0xFF0D0620);
+  static const _shadow = Color(0xFF0E0722);
+  static const _body = Color(0xFF8F6BFF);
+  static const _highlight = Color(0xFFCDBBFF);
+  static const _shade = Color(0xFF6A45D6);
+  static const _shadeEdge = Color(0xFF5A38C4);
+
+  /// The body, one character per 6 px cell (from the login design):
+  /// h = highlight, b = body, s = shade, e = shade edge.
+  static const _rows = [
+    '..hhhhhhhhhhhhhhhh..',
+    '.hbbbbbbbbbbbbbbbbh.',
+    'hbbbbbbbbbbbbbbbbbbh',
+    'bbbbbbbbbbbbbbbbbbbb',
+    'bbbbbbbbbbbbbbbbbbbb',
+    'bbbbbbbbbbbbbbbbbbbb',
+    'bbbbbbbbbbbbbbbbbbbb',
+    'bbbbbbbbbbbbbbbbbbbb',
+    'bbbbbbbbbbbbbbbbbbbb',
+    'esssssssssssssssssse',
+    '.ebbbbbbbbbbbbbbbbe.',
+    '..eeeeeeeeeeeeeeee..',
+  ];
+
+  static Rect _cellRect(int column, int row) => Rect.fromLTWH(
+    _origin.dx + column * _cell,
+    _origin.dy + row * _cell,
+    _cell,
+    _cell,
+  );
+
+  static Paint _fill(Color color) => Paint()
+    ..isAntiAlias = false
+    ..color = color;
 
   @override
-  void paint(Canvas c, Size s) {
-    void silhouette(Color color, {double dx = 0, double dy = 0}) {
-      void rect(double x, double y, double w, double h) =>
-          _r(c, x + dx, y + dy, w, h, color);
+  void paint(Canvas canvas, Size size) {
+    canvas.scale(
+      size.width / PixelGamepad.designSize.width,
+      size.height / PixelGamepad.designSize.height,
+    );
 
-      rect(25, 4, 104, 6);
-      rect(17, 10, 120, 6);
-      rect(10, 16, 134, 6);
-      rect(7, 22, 140, 44);
-      rect(10, 66, 134, 6);
-      rect(17, 72, 120, 6);
-      rect(25, 78, 104, 6);
+    final cells = <(Rect, String)>[
+      for (var row = 0; row < _rows.length; row++)
+        for (var column = 0; column < _rows[row].length; column++)
+          if (_rows[row][column] != '.')
+            (_cellRect(column, row), _rows[row][column]),
+    ];
+
+    // Drop shadow, then the 2 px outline: every cell grown by the outline
+    // width, which gives the stepped pixel corners.
+    final shadow = _fill(_shadow);
+    final outline = _fill(_ink);
+    for (final (rect, _) in cells) {
+      canvas.drawRect(rect.inflate(_outline).shift(const Offset(6, 6)), shadow);
+    }
+    for (final (rect, _) in cells) {
+      canvas.drawRect(rect.inflate(_outline), outline);
+    }
+    for (final (rect, kind) in cells) {
+      canvas.drawRect(
+        // A hair of overlap so neighbouring cells never show seams.
+        rect.inflate(0.25),
+        _fill(switch (kind) {
+          'h' => _highlight,
+          's' => _shade,
+          'e' => _shadeEdge,
+          _ => _body,
+        }),
+      );
     }
 
-    silhouette(C.violetDark.withValues(alpha: 0.8), dx: 5, dy: 6);
-    silhouette(C.ink);
+    // Plus: a dark outline with a white cross inside.
+    const vertical = Rect.fromLTRB(24, 18, 40, 58);
+    const horizontal = Rect.fromLTRB(12, 30, 52, 46);
+    canvas
+      ..drawRect(vertical, outline)
+      ..drawRect(horizontal, outline);
+    final white = _fill(Colors.white);
+    canvas
+      ..drawRect(vertical.deflate(2.5), white)
+      ..drawRect(horizontal.deflate(2.5), white);
 
-    _r(c, 25, 10, 104, 4, C.violetLight);
-    _r(c, 17, 14, 120, 4, C.violetLight);
-    _r(c, 12, 18, 130, 4, C.violetLight);
-    _r(c, 12, 22, 130, 44, C.violet);
-    _r(c, 14, 66, 126, 6, C.violetDark);
-    _r(c, 21, 72, 112, 6, C.violetDark);
-    _r(c, 29, 78, 96, 4, C.violetDark);
+    // Buttons: light top half, saturated bottom half.
+    void button(Rect rect, Color light, Color base) {
+      canvas
+        ..drawRect(rect, _fill(base))
+        ..drawRect(
+          Rect.fromLTWH(rect.left, rect.top, rect.width, rect.height / 2),
+          _fill(light),
+        );
+    }
 
-    // D-pad
-    _r(c, 29, 24, 14, 44, C.ink);
-    _r(c, 12, 39, 48, 14, C.ink);
-    _r(c, 32, 28, 8, 36, Colors.white);
-    _r(c, 16, 42, 40, 8, Colors.white);
-
-    // Buttons
-    _r(c, 96, 26, 13, 12, C.gold);
-    _r(c, 96, 26, 13, 5, C.goldLight);
-    _r(c, 112, 46, 13, 12, C.pink);
-    _r(c, 112, 46, 13, 5, const Color(0xFFFFD6EC));
+    button(
+      const Rect.fromLTWH(79, 20, 12, 12),
+      const Color(0xFFFFF0A8),
+      const Color(0xFFFFC933),
+    );
+    button(
+      const Rect.fromLTWH(91, 37, 12, 12),
+      const Color(0xFFFFD6EC),
+      const Color(0xFFFF5FB0),
+    );
   }
 
   @override

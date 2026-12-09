@@ -1,5 +1,4 @@
 import 'package:flutter/material.dart';
-import 'package:google_fonts/google_fonts.dart';
 
 import '../data/tutorial_data.dart';
 import 'computer_widgets.dart';
@@ -18,197 +17,111 @@ class LessonScreen extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Material(
-      color: Colors.black54,
-      child: SafeArea(
-        child: LayoutBuilder(
-          builder: (context, constraints) {
-            final availableWidth = constraints.maxWidth - 24;
-            final availableHeight = constraints.maxHeight - 24;
-
-            return Center(
-              child: SingleChildScrollView(
-                padding: const EdgeInsets.all(12),
-                child: FittedBox(
-                  fit: BoxFit.contain,
-                  child: SizedBox(
-                    width: availableWidth.clamp(320, 920).toDouble(),
-                    height: availableHeight.clamp(220, 430).toDouble(),
-                    child: CustomPaint(
-                      painter: const ComputerGridPainter(),
-                      child: Container(
-                        decoration: BoxDecoration(
-                          border: Border.all(
-                            color: ComputerColors.purpleBorder,
-                            width: 2,
-                          ),
-                        ),
-                        child: Padding(
-                          padding: const EdgeInsets.fromLTRB(16, 12, 16, 12),
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.stretch,
-                            children: [
-                              SizedBox(
-                                height: 42,
-                                child: ComputerHeader(
-                                  rightLabel: '/ LESSON ${lesson.number}',
-                                  onBack: onBack,
-                                ),
-                              ),
-                              const SizedBox(height: 8),
-                              Text(
-                                partLabelFor(lesson.number),
-                                style: const TextStyle(
-                                  color: ComputerColors.purpleLight,
-                                  fontSize: 9,
-                                  fontWeight: FontWeight.w900,
-                                  letterSpacing: 0.8,
-                                ),
-                              ),
-                              const SizedBox(height: 5),
-                              Text(
-                                lesson.heading,
-                                style: GoogleFonts.pressStart2p(
-                                  color: ComputerColors.yellow,
-                                  fontSize: 14,
-                                  height: 1.2,
-                                ),
-                              ),
-                              const SizedBox(height: 10),
-                              Expanded(
-                                child: Row(
-                                  crossAxisAlignment:
-                                      CrossAxisAlignment.stretch,
-                                  children: [
-                                    Expanded(
-                                      flex: 55,
-                                      child: _LearnPanel(lesson: lesson),
-                                    ),
-                                    const SizedBox(width: 12),
-                                    Expanded(
-                                      flex: 45,
-                                      child: _ExamplePanel(lesson: lesson),
-                                    ),
-                                  ],
-                                ),
-                              ),
-                              const SizedBox(height: 10),
-                              SizedBox(
-                                height: 56,
-                                child: Row(
-                                  children: [
-                                    Expanded(
-                                      flex: 20,
-                                      child: RetroOutlinedButton(
-                                        label: 'Back to trail',
-                                        onPressed: onBack,
-                                      ),
-                                    ),
-                                    const SizedBox(width: 12),
-                                    Expanded(
-                                      flex: 80,
-                                      child: PixelYellowButton(
-                                        label: 'TAKE THE TEST',
-                                        onPressed: onTakeTest,
-                                      ),
-                                    ),
-                                  ],
-                                ),
-                              ),
-                            ],
-                          ),
-                        ),
-                      ),
-                    ),
+    return ComputerFrame(
+      label: 'LESSON ${lesson.number}',
+      onBack: onBack,
+      trailing: _LessonCounter(number: lesson.number),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Expanded(
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Expanded(child: _LearnColumn(lesson: lesson)),
+                const SizedBox(width: 24),
+                SizedBox(
+                  width: 330,
+                  child: ComputerCodeWindow(
+                    filename: 'lesson_${lesson.number}.c',
+                    code: lesson.code,
+                    output: lesson.output,
                   ),
                 ),
-              ),
-            );
-          },
-        ),
+              ],
+            ),
+          ),
+          const SizedBox(height: 14),
+          ComputerActionRow(
+            primary: ComputerPrimaryButton(
+              label: 'TAKE THE TEST',
+              onPressed: onTakeTest,
+            ),
+            secondary: ComputerSecondaryButton(
+              label: 'Back to trail',
+              onPressed: onBack,
+            ),
+          ),
+        ],
       ),
     );
   }
 }
 
-class _LearnPanel extends StatelessWidget {
-  const _LearnPanel({required this.lesson});
+class _LessonCounter extends StatelessWidget {
+  const _LessonCounter({required this.number});
+
+  final int number;
+
+  @override
+  Widget build(BuildContext context) {
+    return Text(
+      'LESSON $number / ${allLessons.length}',
+      style: computerPixel(8, ComputerColors.label, height: 1),
+    );
+  }
+}
+
+class _LearnColumn extends StatelessWidget {
+  const _LearnColumn({required this.lesson});
 
   final TutorialLesson lesson;
 
   @override
   Widget build(BuildContext context) {
+    final points = lesson.points;
+    Widget point(int index) => index < points.length
+        ? _PointCard(number: index + 1, text: points[index])
+        : const SizedBox.shrink();
+
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        const Text(
-          'WHAT YOU WILL LEARN',
-          style: TextStyle(
-            color: ComputerColors.purpleLight,
-            fontSize: 9,
-            fontWeight: FontWeight.w900,
-            letterSpacing: 0.8,
+        ComputerSectionLabel(partLabelFor(lesson.number).replaceAll(':', ' ·')),
+        const SizedBox(height: 10),
+        Text(
+          lesson.heading,
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
+          style: computerBody(
+            20,
+            ComputerColors.text,
+            weight: FontWeight.w700,
+            height: 1.2,
           ),
         ),
-        const SizedBox(height: 7),
+        const SizedBox(height: 14),
+        Text(
+          'WHAT YOU WILL LEARN',
+          style: computerPixel(7, ComputerColors.soft, height: 1),
+        ),
+        const SizedBox(height: 10),
         Expanded(
           child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              for (var index = 0; index < lesson.points.length; index++) ...[
+              for (var row = 0; row * 2 < points.length; row++) ...[
+                if (row > 0) const SizedBox(height: 10),
                 Expanded(
-                  child: Container(
-                    padding: const EdgeInsets.symmetric(horizontal: 10),
-                    decoration: BoxDecoration(
-                      color: ComputerColors.purpleBackground,
-                      border: Border.all(
-                        color: ComputerColors.purpleBorder,
-                        width: 2,
-                      ),
-                    ),
-                    child: Row(
-                      children: [
-                        SizedBox(
-                          width: 38,
-                          child: Text(
-                            '${index + 1}',
-                            style: GoogleFonts.pressStart2p(
-                              color: ComputerColors.yellow,
-                              fontSize: 10,
-                            ),
-                          ),
-                        ),
-                        Expanded(
-                          child: RichText(
-                            maxLines: 2,
-                            overflow: TextOverflow.ellipsis,
-                            text: TextSpan(
-                              style: const TextStyle(
-                                color: Color(0xFFD8CEF8),
-                                fontSize: 13,
-                                height: 1.3,
-                              ),
-                              children: [
-                                for (final segment in parseBold(
-                                  lesson.points[index],
-                                ))
-                                  TextSpan(
-                                    text: segment.text,
-                                    style: segment.bold
-                                        ? const TextStyle(
-                                            color: Colors.white,
-                                            fontWeight: FontWeight.w900,
-                                          )
-                                        : null,
-                                  ),
-                              ],
-                            ),
-                          ),
-                        ),
-                      ],
-                    ),
+                  child: Row(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      Expanded(child: point(row * 2)),
+                      const SizedBox(width: 10),
+                      Expanded(child: point(row * 2 + 1)),
+                    ],
                   ),
                 ),
-                if (index < lesson.points.length - 1) const SizedBox(height: 8),
               ],
             ],
           ),
@@ -218,100 +131,50 @@ class _LearnPanel extends StatelessWidget {
   }
 }
 
-class _ExamplePanel extends StatelessWidget {
-  const _ExamplePanel({required this.lesson});
+class _PointCard extends StatelessWidget {
+  const _PointCard({required this.number, required this.text});
 
-  final TutorialLesson lesson;
+  final int number;
+  final String text;
 
   @override
   Widget build(BuildContext context) {
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        const Text(
-          'EXAMPLE',
-          style: TextStyle(
-            color: ComputerColors.purpleLight,
-            fontSize: 9,
-            fontWeight: FontWeight.w900,
-            letterSpacing: 0.8,
+    final style = computerBody(12.5, ComputerColors.body, height: 1.4);
+    return ComputerPanel(
+      padding: const EdgeInsets.fromLTRB(12, 11, 12, 9),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          SizedBox(
+            width: 24,
+            child: Text(
+              '$number',
+              style: computerPixel(12, ComputerColors.yellow, height: 1.3),
+            ),
           ),
-        ),
-        const SizedBox(height: 7),
-        Expanded(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              Expanded(
-                child: Container(
-                  padding: const EdgeInsets.all(16),
-                  decoration: BoxDecoration(
-                    color: ComputerColors.codeBackground,
-                    border: Border.all(
-                      color: ComputerColors.purpleBorder,
-                      width: 2,
+          Expanded(
+            child: ComputerFitText(
+              TextSpan(
+                children: [
+                  for (final segment in parseBold(text))
+                    TextSpan(
+                      text: segment.text,
+                      style: segment.bold
+                          ? computerBody(
+                              12.5,
+                              ComputerColors.text,
+                              weight: FontWeight.w800,
+                              height: 1.4,
+                            )
+                          : null,
                     ),
-                  ),
-                  child: SingleChildScrollView(
-                    child: SingleChildScrollView(
-                      scrollDirection: Axis.horizontal,
-                      child: Text(
-                        lesson.code,
-                        softWrap: false,
-                        style: const TextStyle(
-                          color: Color(0xFFE8E3F7),
-                          fontFamily: 'monospace',
-                          fontSize: 11,
-                          height: 1.5,
-                        ),
-                      ),
-                    ),
-                  ),
-                ),
+                ],
               ),
-              const SizedBox(height: 7),
-              Container(
-                padding: const EdgeInsets.symmetric(
-                  horizontal: 10,
-                  vertical: 6,
-                ),
-                decoration: BoxDecoration(
-                  border: Border.all(
-                    color: ComputerColors.purpleBorder,
-                    width: 2,
-                  ),
-                ),
-                child: Row(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    const Text(
-                      'OUTPUT',
-                      style: TextStyle(
-                        color: ComputerColors.purpleLight,
-                        fontSize: 8,
-                        fontWeight: FontWeight.w900,
-                        letterSpacing: 1,
-                      ),
-                    ),
-                    const SizedBox(width: 10),
-                    Expanded(
-                      child: Text(
-                        lesson.output,
-                        style: const TextStyle(
-                          color: ComputerColors.green,
-                          fontFamily: 'monospace',
-                          fontSize: 10,
-                          fontWeight: FontWeight.w700,
-                        ),
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-            ],
+              style: style,
+            ),
           ),
-        ),
-      ],
+        ],
+      ),
     );
   }
 }

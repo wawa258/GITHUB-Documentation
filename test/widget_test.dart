@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flame/game.dart';
 import 'package:codenect_project/create_player_screen.dart';
 import 'package:codenect_project/login_page.dart';
@@ -61,61 +63,103 @@ void main() {
     sqflite.databaseFactory = ffi.databaseFactoryFfi;
   });
 
-  testWidgets(
-    'loading screen fills its segmented bar before the enter screen',
-    (tester) async {
-      setViewport(tester, const Size(1280, 720));
-      var loadingComplete = false;
-      await tester.pumpWidget(
-        MaterialApp(
-          home: GameLoadingScreen(onComplete: () => loadingComplete = true),
+  testWidgets('loading screen bar follows the real loading steps', (
+    tester,
+  ) async {
+    setViewport(tester, const Size(1280, 720));
+    var loadingComplete = false;
+    final firstStep = Completer<void>();
+    final secondStep = Completer<void>();
+    await tester.pumpWidget(
+      MaterialApp(
+        home: GameLoadingScreen(
+          steps: [
+            LoadingStep('STARTING SERVICES', (_, _) => firstStep.future),
+            LoadingStep('LOADING ARTWORK', (_, _) => secondStep.future),
+          ],
+          onComplete: () => loadingComplete = true,
         ),
-      );
+      ),
+    );
+    await tester.pump();
 
-      expect(find.text('LOADING..'), findsOneWidget);
-      expect(find.bySemanticsLabel('Codenect logo'), findsOneWidget);
-      final background = find.byKey(
-        const ValueKey('codenect-animated-background'),
-      );
-      expect(background, findsOneWidget);
-      final cloud = find.byKey(const ValueKey('codenect-cloud-A'));
-      expect(cloud, findsOneWidget);
-      final initialCloudLeft = tester.getTopLeft(cloud).dx;
-      final fireflies = find.byKey(const ValueKey('codenect-fireflies'));
-      final initialFireflyPainter = tester
-          .widget<CustomPaint>(fireflies)
-          .painter;
-      expect(find.byKey(const ValueKey('pixel-loading-meter')), findsOneWidget);
-      final progress = find.byKey(const ValueKey('loading-progress-semantics'));
-      expect(tester.getSemantics(progress).value, '0%');
-      expect(
-        find.byKey(const ValueKey('visible-loading-percentage')),
-        findsNothing,
-      );
-      final firstFilledSegment = find.byKey(
-        const ValueKey('pixel-loading-segment-8-fill'),
-      );
-      expect(tester.getSize(firstFilledSegment).width, 0);
-      await tester.pump(const Duration(seconds: 6));
-      expect(tester.getTopLeft(cloud).dx, greaterThan(initialCloudLeft));
-      expect(tester.getSemantics(progress).value, '60%');
-      expect(tester.getSize(firstFilledSegment).width, greaterThan(0));
-      expect(
-        tester.widget<CustomPaint>(fireflies).painter,
-        isNot(same(initialFireflyPainter)),
-      );
-      expect(loadingComplete, isFalse);
-      await tester.pump(const Duration(seconds: 4));
-      await tester.pump(const Duration(milliseconds: 1));
-      expect(tester.getSemantics(progress).value, '100%');
-      final finalFilledSegment = find.byKey(
-        const ValueKey('pixel-loading-segment-15-fill'),
-      );
-      expect(tester.getSize(finalFilledSegment).width, greaterThan(0));
-      expect(loadingComplete, isTrue);
-      expect(tester.takeException(), isNull);
-    },
-  );
+    expect(find.text('LOADING'), findsOneWidget);
+    expect(find.text('STARTING SERVICES'), findsOneWidget);
+    expect(find.bySemanticsLabel('Codenect logo'), findsOneWidget);
+    final background = find.byKey(
+      const ValueKey('codenect-animated-background'),
+    );
+    expect(background, findsOneWidget);
+    final cloud = find.byKey(const ValueKey('codenect-cloud-A'));
+    expect(cloud, findsOneWidget);
+    final initialCloudLeft = tester.getTopLeft(cloud).dx;
+    final fireflies = find.byKey(const ValueKey('codenect-fireflies'));
+    final initialFireflyPainter = tester.widget<CustomPaint>(fireflies).painter;
+    expect(find.byKey(const ValueKey('pixel-loading-meter')), findsOneWidget);
+    final progress = find.byKey(const ValueKey('loading-progress-semantics'));
+    final percentage = find.byKey(const ValueKey('visible-loading-percentage'));
+    expect(tester.getSemantics(progress).value, '0%');
+    expect(tester.widget<Text>(percentage).data, '0%');
+
+    // Nothing finished yet: the bar waits however long it takes.
+    await tester.pump(const Duration(seconds: 3));
+    expect(tester.getSemantics(progress).value, '0%');
+    expect(tester.getTopLeft(cloud).dx, greaterThan(initialCloudLeft));
+    expect(
+      tester.widget<CustomPaint>(fireflies).painter,
+      isNot(same(initialFireflyPainter)),
+    );
+
+    firstStep.complete();
+    await tester.pump();
+    expect(find.text('LOADING ARTWORK'), findsOneWidget);
+    for (var i = 0; i < 30; i++) {
+      await tester.pump(const Duration(milliseconds: 50));
+    }
+    expect(tester.getSemantics(progress).value, '50%');
+    expect(tester.widget<Text>(percentage).data, '50%');
+    expect(loadingComplete, isFalse);
+
+    secondStep.complete();
+    await tester.pump();
+    for (var i = 0; i < 30; i++) {
+      await tester.pump(const Duration(milliseconds: 50));
+    }
+    expect(tester.getSemantics(progress).value, '100%');
+    expect(loadingComplete, isTrue);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('a failed loading step can be retried', (tester) async {
+    setViewport(tester, const Size(1280, 720));
+    var attempts = 0;
+    var loadingComplete = false;
+    await tester.pumpWidget(
+      MaterialApp(
+        home: GameLoadingScreen(
+          minimumDisplayDuration: Duration.zero,
+          steps: [
+            LoadingStep('STARTING SERVICES', (_, _) async {
+              attempts++;
+              if (attempts == 1) throw StateError('offline');
+            }),
+          ],
+          onComplete: () => loadingComplete = true,
+        ),
+      ),
+    );
+    await tester.pump();
+    await tester.pump();
+    expect(find.text('COULD NOT START'), findsOneWidget);
+
+    await tester.tap(find.text('TRY AGAIN'));
+    for (var i = 0; i < 20; i++) {
+      await tester.pump(const Duration(milliseconds: 50));
+    }
+    expect(attempts, 2);
+    expect(find.text('COULD NOT START'), findsNothing);
+    expect(loadingComplete, isTrue);
+  });
 
   testWidgets('enter screen blinks and accepts keyboard or tap input', (
     tester,
@@ -555,7 +599,7 @@ void main() {
     await tester.pumpWidget(const MaterialApp(home: GameLoadingScreen()));
     await tester.pump(const Duration(milliseconds: 100));
 
-    expect(find.text('LOADING..'), findsOneWidget);
+    expect(find.text('LOADING'), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
 

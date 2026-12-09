@@ -90,14 +90,17 @@ class _PuzzleScreenState<P extends PuzzleProgress<P>>
   double _fs = 1;
 
   PuzzleData get data => widget.data;
-  bool get _isDragMode => data.mode == PuzzleMode.drag;
+  // Click tasks use the same drag-the-answer play: chips can be dragged
+  // onto a blank, or tapped to fill the next empty one.
+  bool get _isDragMode =>
+      data.mode == PuzzleMode.drag || data.mode == PuzzleMode.click;
   bool get _isFindBugMode => data.mode == PuzzleMode.findBug;
   bool get _isPredictMode => data.mode == PuzzleMode.predictOutput;
   bool get _usesChoices => _isPredictMode || _isFindBugMode;
 
   String get _modeTitle => switch (data.mode) {
     PuzzleMode.drag => 'Drag the Answer',
-    PuzzleMode.click => 'Click the Answer',
+    PuzzleMode.click => 'Drag the Answer',
     PuzzleMode.predictOutput => 'Predict the Output',
     PuzzleMode.findBug => 'Find the bug',
   };

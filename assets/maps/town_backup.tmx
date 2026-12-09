@@ -352,13 +352,13 @@
 0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0
 </data>
  </layer>
- <objectgroup id="10" name="player">
+ <objectgroup id="10" name="player" visible="0">
   <object id="2" gid="1" x="2084" y="849.333" width="32" height="32"/>
   <object id="579" name="spawn_point" x="334" y="390">
    <point/>
   </object>
  </objectgroup>
- <objectgroup id="12" name="collision">
+ <objectgroup id="12" name="collision" visible="0">
   <object id="8" x="0.5" y="196.5" width="159.75" height="24.5"/>
   <object id="9" x="160.5" y="220.75" width="63.25" height="21"/>
   <object id="10" x="160.5" y="240.75" width="60.25" height="6"/>
@@ -693,7 +693,7 @@
 0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0
 </data>
  </layer>
- <objectgroup id="13" name="doors">
+ <objectgroup id="13" name="doors" visible="0">
   <object id="353" name="door_1" x="755.341" y="1442.68" width="30" height="6.25"/>
   <object id="354" name="door_2" x="506.758" y="1160.64" width="29.75" height="5"/>
   <object id="355" name="door_3" x="1302.92" y="773.083" width="31.5" height="6"/>

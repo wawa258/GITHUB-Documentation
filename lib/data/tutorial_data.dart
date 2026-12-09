@@ -83,8 +83,9 @@ List<TextSegment> parseBold(String s) {
 }
 
 /// All lessons in order (1..9).
-List<TutorialLesson> get allLessons =>
-    [for (final p in tutorialParts) ...p.lessons];
+List<TutorialLesson> get allLessons => [
+  for (final p in tutorialParts) ...p.lessons,
+];
 
 TutorialLesson? lessonByNumber(int n) {
   for (final l in allLessons) {

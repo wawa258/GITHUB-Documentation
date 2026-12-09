@@ -1,12 +1,11 @@
-import 'dart:math' as math;
 import 'dart:async';
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
-import 'package:google_fonts/google_fonts.dart';
 
 import '../data/l1_t1_dialogue.dart';
-import 'l1_puzzle_theme.dart';
+import 'computer_widgets.dart';
+import 'retro_dialogue_box.dart';
 
 class MiaDialogueScreen extends StatefulWidget {
   const MiaDialogueScreen({
@@ -98,6 +97,7 @@ class _MiaDialogueScreenState extends State<MiaDialogueScreen> {
   @override
   Widget build(BuildContext context) {
     final line = widget.lines[_lineIndex];
+    final isLast = _lineIndex + 1 == widget.lines.length;
     return Focus(
       autofocus: true,
       focusNode: _focusNode,
@@ -112,84 +112,53 @@ class _MiaDialogueScreenState extends State<MiaDialogueScreen> {
               builder: (context, constraints) {
                 final compact =
                     constraints.maxHeight < 420 || constraints.maxWidth < 480;
-                final width = math.min(
-                  560.0,
-                  math.max(0.0, constraints.maxWidth - 24),
-                );
                 return Align(
                   alignment: Alignment.bottomCenter,
-                  child: SizedBox(
-                    width: width,
-                    child: Container(
-                      margin: EdgeInsets.symmetric(vertical: compact ? 8 : 12),
-                      padding: const EdgeInsets.all(2),
-                      color: L1PuzzleTheme.lavender,
-                      child: Container(
-                        color: L1PuzzleTheme.popup,
-                        padding: EdgeInsets.symmetric(
-                          horizontal: compact ? 12 : 16,
-                          vertical: compact ? 8 : 12,
+                  child: Padding(
+                    padding: EdgeInsets.only(bottom: compact ? 10 : 16),
+                    child: SizedBox(
+                      width: retroDialogueWidth(constraints.maxWidth),
+                      child: RetroDialogueBox(
+                        speaker: line.speaker,
+                        compact: compact,
+                        onClose: _cancel,
+                        footer: Text(
+                          '${_lineIndex + 1}/${widget.lines.length}  ·  '
+                          '${isLast ? 'TAP / SPACE TO FINISH' : 'TAP / SPACE TO CONTINUE'}'
+                          '  ·  ESC TO CLOSE',
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: retroDialogueHint(),
                         ),
+                        trailing: _finishing
+                            ? const SizedBox(
+                                width: 14,
+                                height: 14,
+                                child: CircularProgressIndicator(
+                                  strokeWidth: 2,
+                                  color: ComputerColors.yellow,
+                                ),
+                              )
+                            : const RetroNextArrow(),
                         child: Column(
                           mainAxisSize: MainAxisSize.min,
-                          crossAxisAlignment: CrossAxisAlignment.start,
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
                           children: [
-                            Row(
-                              mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                              children: [
-                                Text(
-                                  line.speaker.toUpperCase(),
-                                  style: GoogleFonts.pressStart2p(
-                                    color: L1PuzzleTheme.lavender,
-                                    fontSize: compact ? 9 : 10,
-                                  ),
-                                ),
-                                IconButton(
-                                  tooltip: 'Close dialogue',
-                                  onPressed: _cancel,
-                                  icon: const Icon(Icons.close),
-                                  color: L1PuzzleTheme.muted,
-                                  visualDensity: VisualDensity.compact,
-                                  constraints: BoxConstraints.tightFor(
-                                    width: compact ? 30 : 36,
-                                    height: compact ? 30 : 36,
-                                  ),
-                                  padding: EdgeInsets.zero,
-                                ),
-                              ],
-                            ),
-                            SizedBox(height: compact ? 4 : 8),
                             Text(
                               line.text,
-                              style: TextStyle(
-                                color: L1PuzzleTheme.text,
-                                fontSize: compact ? 14 : 16,
-                                height: 1.4,
-                              ),
+                              style: retroDialogueText(compact: compact),
                             ),
-                            if (_saveError != null) ...[
-                              const SizedBox(height: 6),
+                            if (_saveError case final error?) ...[
+                              const SizedBox(height: 8),
                               Text(
-                                _saveError!,
-                                style: const TextStyle(
-                                  color: L1PuzzleTheme.red,
-                                  fontSize: 12,
+                                error,
+                                style: computerBody(
+                                  12,
+                                  const Color(0xFFFF8A8A),
+                                  weight: FontWeight.w600,
                                 ),
                               ),
                             ],
-                            SizedBox(height: compact ? 6 : 8),
-                            Align(
-                              alignment: Alignment.centerRight,
-                              child: Text(
-                                '${_lineIndex + 1}/${widget.lines.length}  ·  CLICK / SPACE · ESC TO CLOSE',
-                                style: TextStyle(
-                                  color: L1PuzzleTheme.muted,
-                                  fontFamily: 'monospace',
-                                  fontSize: compact ? 8 : 9,
-                                ),
-                                textAlign: TextAlign.right,
-                              ),
-                            ),
                           ],
                         ),
                       ),

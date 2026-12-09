@@ -1,12 +1,12 @@
 import 'dart:async';
-import 'dart:math' as math;
 
 import 'package:flutter/foundation.dart' show ValueListenable;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
-import 'package:google_fonts/google_fonts.dart';
 
 import '../data/intro_dialogue.dart';
+import 'computer_widgets.dart';
+import 'retro_dialogue_box.dart';
 
 const int kFadeInMs = 800;
 const int kIntroDelayMs = 300;
@@ -254,17 +254,9 @@ class _IntroDialogueState extends State<IntroDialogue>
   Widget build(BuildContext context) {
     return LayoutBuilder(
       builder: (context, constraints) {
-        final width = math.min(math.max(0.0, constraints.maxWidth - 48), 720.0);
-        final fontSize = (constraints.maxWidth * 0.021).clamp(12.0, 18.0);
-        final textStyle = GoogleFonts.getFont(
-          'Press Start 2P',
-          textStyle: TextStyle(
-            color: const Color(0xFFF5F0FF),
-            fontSize: fontSize,
-            height: 1.7,
-            letterSpacing: 1,
-          ),
-        );
+        final width = retroDialogueWidth(constraints.maxWidth);
+        final compact = constraints.maxHeight < 420;
+        final textStyle = retroDialogueText(compact: compact);
 
         return Focus(
           focusNode: _focusNode,
@@ -287,74 +279,58 @@ class _IntroDialogueState extends State<IntroDialogue>
                       ),
                       child: SizedBox(
                         width: width,
-                        child: Container(
-                          color: const Color(0xFF120A26),
-                          padding: const EdgeInsets.all(2),
-                          child: Container(
-                            color: const Color(0xFFFFD93D),
-                            padding: const EdgeInsets.all(4),
-                            child: Container(
-                              color: const Color(0xFFE0A020),
-                              padding: const EdgeInsets.all(2),
-                              child: Container(
-                                color: const Color(0xFF2A1B4D),
-                                padding: const EdgeInsets.all(20),
-                                child: Column(
-                                  mainAxisSize: MainAxisSize.min,
-                                  children: [
-                                    Stack(
-                                      alignment: Alignment.topLeft,
-                                      children: [
-                                        Text(
-                                          _currentPage,
-                                          textAlign: TextAlign.left,
-                                          style: textStyle.copyWith(
-                                            color: Colors.transparent,
-                                          ),
-                                        ),
-                                        Text(
-                                          _currentPage.substring(
-                                            0,
-                                            _visibleCharacters,
-                                          ),
-                                          textAlign: TextAlign.left,
-                                          style: textStyle,
-                                        ),
-                                      ],
+                        child: RetroDialogueBox(
+                          speaker: 'CodeNect',
+                          compact: compact,
+                          footer: Text(
+                            '${_pageIndex + 1}/${widget.pages.length}  ·  '
+                            'TAP / SPACE TO CONTINUE',
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: retroDialogueHint(),
+                          ),
+                          trailing: Opacity(
+                            opacity: _pageComplete && _indicatorVisible ? 1 : 0,
+                            child: const RetroNextArrow(),
+                          ),
+                          child: Column(
+                            mainAxisSize: MainAxisSize.min,
+                            crossAxisAlignment: CrossAxisAlignment.stretch,
+                            children: [
+                              // The invisible full page keeps the box the
+                              // same size while the text types out.
+                              Stack(
+                                alignment: Alignment.topLeft,
+                                children: [
+                                  Text(
+                                    _currentPage,
+                                    textAlign: TextAlign.left,
+                                    style: textStyle.copyWith(
+                                      color: Colors.transparent,
                                     ),
-                                    if (_completionError case final error?) ...[
-                                      const SizedBox(height: 12),
-                                      Text(
-                                        error,
-                                        textAlign: TextAlign.center,
-                                        style: const TextStyle(
-                                          color: Color(0xFFFF8A8A),
-                                          fontFamily: 'monospace',
-                                          fontSize: 11,
-                                        ),
-                                      ),
-                                    ],
-                                    const SizedBox(height: 8),
-                                    SizedBox(
-                                      height: 10,
-                                      child: Align(
-                                        alignment: Alignment.centerRight,
-                                        child: Opacity(
-                                          opacity:
-                                              _pageComplete && _indicatorVisible
-                                              ? 1
-                                              : 0,
-                                          child: const CustomPaint(
-                                            size: Size(14, 10),
-                                            painter: _DownTrianglePainter(),
-                                          ),
-                                        ),
-                                      ),
+                                  ),
+                                  Text(
+                                    _currentPage.substring(
+                                      0,
+                                      _visibleCharacters,
                                     ),
-                                  ],
-                                ),
+                                    textAlign: TextAlign.left,
+                                    style: textStyle,
+                                  ),
+                                ],
                               ),
-                            ),
+                              if (_completionError case final error?) ...[
+                                const SizedBox(height: 10),
+                                Text(
+                                  error,
+                                  style: computerBody(
+                                    12,
+                                    const Color(0xFFFF8A8A),
+                                    weight: FontWeight.w600,
+                                  ).copyWith(decoration: TextDecoration.none),
+                                ),
+                              ],
+                            ],
                           ),
                         ),
                       ),
@@ -368,23 +344,6 @@ class _IntroDialogueState extends State<IntroDialogue>
       },
     );
   }
-}
-
-class _DownTrianglePainter extends CustomPainter {
-  const _DownTrianglePainter();
-
-  @override
-  void paint(Canvas canvas, Size size) {
-    final path = Path()
-      ..moveTo(0, 0)
-      ..lineTo(size.width, 0)
-      ..lineTo(size.width / 2, size.height)
-      ..close();
-    canvas.drawPath(path, Paint()..color = const Color(0xFFFFD93D));
-  }
-
-  @override
-  bool shouldRepaint(covariant _DownTrianglePainter oldDelegate) => false;
 }
 
 class IntroDialogueChoice extends StatefulWidget {
@@ -486,14 +445,9 @@ class _IntroDialogueChoiceState extends State<IntroDialogueChoice> {
 
   @override
   Widget build(BuildContext context) {
-    final width = math.min(
-      math.max(0.0, MediaQuery.sizeOf(context).width - 48),
-      720.0,
-    );
-    final fontSize = (MediaQuery.sizeOf(context).width * 0.021).clamp(
-      12.0,
-      18.0,
-    );
+    final size = MediaQuery.sizeOf(context);
+    final width = retroDialogueWidth(size.width);
+    final compact = size.height < 420;
 
     return Focus(
       autofocus: true,
@@ -502,80 +456,62 @@ class _IntroDialogueChoiceState extends State<IntroDialogueChoice> {
         color: Colors.black54,
         child: SafeArea(
           child: Center(
-            child: SizedBox(
-              width: width,
-              child: Container(
-                color: const Color(0xFF120A26),
-                padding: const EdgeInsets.all(2),
-                child: Container(
-                  color: const Color(0xFFFFD93D),
-                  padding: const EdgeInsets.all(4),
-                  child: Container(
-                    color: const Color(0xFFE0A020),
-                    padding: const EdgeInsets.all(2),
-                    child: Container(
-                      color: const Color(0xFF2A1B4D),
-                      padding: const EdgeInsets.all(20),
-                      child: Column(
-                        mainAxisSize: MainAxisSize.min,
-                        crossAxisAlignment: CrossAxisAlignment.stretch,
-                        children: [
-                          Text(
-                            widget.step.prompt,
-                            textAlign: TextAlign.center,
-                            style: GoogleFonts.getFont(
-                              'Press Start 2P',
-                              textStyle: TextStyle(
-                                color: const Color(0xFFF5F0FF),
-                                fontSize: fontSize,
-                                height: 1.7,
-                              ),
-                            ),
-                          ),
-                          const SizedBox(height: 20),
-                          IgnorePointer(
-                            ignoring: _closing,
-                            child: Column(
-                              children: [
-                                for (
-                                  var index = 0;
-                                  index < widget.step.options.length;
-                                  index++
-                                )
-                                  Padding(
-                                    padding: const EdgeInsets.only(bottom: 10),
-                                    child: _choiceButton(
-                                      widget.step.options[index],
-                                      index,
-                                    ),
-                                  ),
-                              ],
-                            ),
-                          ),
-                          if (_errorMessage case final message?) ...[
-                            const SizedBox(height: 8),
-                            Text(
-                              message,
-                              textAlign: TextAlign.center,
-                              style: const TextStyle(
-                                color: Color(0xFFFF8A8A),
-                                fontSize: 13,
-                              ),
-                            ),
-                          ],
-                          const SizedBox(height: 8),
-                          const Text(
-                            'ARROWS / WASD TO SELECT  ·  E / ENTER TO CONFIRM',
-                            textAlign: TextAlign.center,
-                            style: TextStyle(
-                              color: Color(0xFFBDB1D5),
-                              fontFamily: 'monospace',
-                              fontSize: 10,
-                            ),
-                          ),
-                        ],
+            child: SingleChildScrollView(
+              padding: const EdgeInsets.symmetric(vertical: 12),
+              child: SizedBox(
+                width: width,
+                child: RetroDialogueBox(
+                  speaker: 'CodeNect',
+                  compact: compact,
+                  footer: Text(
+                    'ARROWS / WASD TO SELECT  ·  E / ENTER TO CONFIRM',
+                    textAlign: TextAlign.center,
+                    style: retroDialogueHint(),
+                  ),
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      Text(
+                        widget.step.prompt,
+                        style: retroDialogueText(compact: compact)
+                            .copyWith(fontWeight: FontWeight.w600),
                       ),
-                    ),
+                      SizedBox(height: compact ? 12 : 16),
+                      IgnorePointer(
+                        ignoring: _closing,
+                        child: Row(
+                          children: [
+                            for (
+                              var index = 0;
+                              index < widget.step.options.length;
+                              index++
+                            ) ...[
+                              if (index > 0) const SizedBox(width: 10),
+                              Expanded(
+                                child: _choiceButton(
+                                  widget.step.options[index],
+                                  index,
+                                  compact,
+                                ),
+                              ),
+                            ],
+                          ],
+                        ),
+                      ),
+                      if (_errorMessage case final message?) ...[
+                        const SizedBox(height: 10),
+                        Text(
+                          message,
+                          textAlign: TextAlign.center,
+                          style: computerBody(
+                            13,
+                            const Color(0xFFFF8A8A),
+                            weight: FontWeight.w600,
+                          ),
+                        ),
+                      ],
+                    ],
                   ),
                 ),
               ),
@@ -586,31 +522,55 @@ class _IntroDialogueChoiceState extends State<IntroDialogueChoice> {
     );
   }
 
-  Widget _choiceButton(IntroDialogueChoiceOption option, int index) {
+  Widget _choiceButton(
+    IntroDialogueChoiceOption option,
+    int index,
+    bool compact,
+  ) {
     final selected = _selectedIndex == index;
     return Material(
-      color: selected ? const Color(0xFFFFD93D) : const Color(0xFF3A2D58),
+      color: selected ? ComputerColors.yellow : ComputerColors.window,
       child: InkWell(
         onTap: () => unawaited(_activate(option)),
+        hoverColor: selected ? null : ComputerColors.raised,
         child: Container(
-          width: double.infinity,
-          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
+          height: compact ? 44 : 50,
+          padding: const EdgeInsets.symmetric(horizontal: 12),
           decoration: BoxDecoration(
-            border: Border.all(
-              color: selected
-                  ? const Color(0xFFFFD93D)
-                  : const Color(0xFF8F7BAE),
-              width: selected ? 2 : 1,
-            ),
+            border: selected
+                ? const Border(
+                    bottom: BorderSide(
+                      color: ComputerColors.yellowEdge,
+                      width: 4,
+                    ),
+                  )
+                : Border.all(color: ComputerColors.border),
           ),
-          child: Text(
-            option.label,
-            textAlign: TextAlign.center,
-            style: TextStyle(
-              color: selected ? const Color(0xFF201535) : Colors.white,
-              fontSize: 16,
-              fontWeight: FontWeight.w700,
-            ),
+          child: Row(
+            children: [
+              Text(
+                '${index + 1}',
+                style: computerPixel(
+                  9,
+                  selected ? ComputerColors.onTile : ComputerColors.yellow,
+                  height: 1,
+                ),
+              ),
+              const SizedBox(width: 10),
+              Expanded(
+                child: Text(
+                  option.label,
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                  style: computerBody(
+                    compact ? 13 : 14,
+                    selected ? ComputerColors.onTile : ComputerColors.text,
+                    weight: FontWeight.w700,
+                    height: 1.25,
+                  ),
+                ),
+              ),
+            ],
           ),
         ),
       ),

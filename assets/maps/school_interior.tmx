@@ -209,7 +209,7 @@
  <objectgroup id="8" name="interact">
   <object id="2" name="exit_school" x="448" y="608" width="64" height="32"/>
  </objectgroup>
- <objectgroup id="9" name="collision">
+ <objectgroup id="9" name="collision" visible="0">
   <object id="7" name="wall_top" x="0" y="0" width="960" height="96"/>
   <object id="8" name="wall_left" x="0" y="96" width="32" height="544"/>
   <object id="9" name="wall_right" x="928" y="96" width="32" height="544"/>
@@ -264,7 +264,7 @@
   <object id="75" x="328" y="414.667" width="17.3333" height="30"/>
   <object id="84" x="421.636" y="174" width="20.1818" height="16.9091"/>
  </objectgroup>
- <objectgroup id="12" name="PC">
+ <objectgroup id="12" name="PC" visible="0">
   <object id="77" name="Mr. Cruz PC" x="385" y="128.667" width="31.6667" height="47.3333"/>
  </objectgroup>
 </map>

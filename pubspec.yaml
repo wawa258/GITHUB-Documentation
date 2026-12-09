@@ -73,6 +73,7 @@ flutter:
     - assets/images/codenect_background_layers/
     - assets/images/task_ui/
     - assets/sprites/
+    - assets/sprites/townsfolk/
     - assets/maps/
     - assets/maps/tilesets/
     - assets/videos/

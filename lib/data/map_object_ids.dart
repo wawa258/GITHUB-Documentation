@@ -7,6 +7,10 @@ class MapNames {
   static const schoolInterior = 'school_interior';
   static const clinic = 'Clinic_map';
   static const library = 'Library_map';
+  static const store = 'Store_map';
+  static const waterStation = 'water_station';
+  static const airport = 'Airport_map';
+  static const hotel = 'hotel_map';
   static const legacyMiaRoom = 'Room_1 for task 1';
 }
 
@@ -30,7 +34,7 @@ class MapObjectIds {
   static const schoolTeacherCharacter = 'Mr. Cruz';
   static const schoolTeacherLevel4Character = 'Ms. Santos';
   static const door1 = 'door_1';
-  static const door2 = 'door_2';
+  static const door2 = 'door_store';
   static const door3 = 'door_3';
   static const door4 = 'door_4';
   static const playerDoor = 'player_door';
@@ -42,7 +46,29 @@ class MapObjectIds {
   static const clinicNpc = 'Mr.Cruz interact Area';
   static const clinicDoctorCharacter = 'Dr. Reyes';
   static const clinicComputer = 'computer';
+
+  /// The exit door object every small interior map uses.
+  static const interiorExit = 'exit _door';
+  static const waterStationDoor = 'water_station_door';
+  static const airportRoad = 'airport_map_road';
+  static const waterStationSpawn = 'player_spawn_point';
+  static const hotelDoor = 'hotel_door';
+  static const airportTerminalDoor = 'airport_door';
+  static const airportTownRoad = 'town_road';
+  static const libraryPc = 'PC_interact for level 5';
+  static const storePc = 'PC-interact_area';
+  static const hotelPc = 'PC_interact_area';
+  static const waterStationPc = 'PC_interact_area';
+  static const libraryNpc = 'Mrs.Garcia_interact';
+  static const waterStationNpc = 'interact_area for Mang_tony';
+  static const waterStationNpcCharacter = 'Mang Tony';
+  static const storeNpc = 'Aling Nena interact_area';
+  static const storeNpcCharacter = 'Aling Nena';
+  static const hotelNpc = ' Ms. Villanueva';
 }
+
+/// Computers whose task is not connected yet. They show a short message.
+const idleComputerMessage = 'There is no task on this computer yet.';
 
 enum MapTriggerAction {
   tutorialPc,
@@ -53,9 +79,14 @@ enum MapTriggerAction {
   schoolNpc,
   clinicPc,
   clinicNpc,
+  buildingPc,
+  buildingNpc,
   townDoor,
   lockedDoor,
   miaExit,
+
+  /// A computer without a task yet: shows [MapTriggerDefinition.lockedMessage].
+  idlePc,
 }
 
 class MapObjectMapDefinition {
@@ -128,7 +159,50 @@ const mapObjectMaps = <String, MapObjectMapDefinition>{
   ),
   MapNames.library: MapObjectMapDefinition(
     spawnObjectId: MapObjectIds.spawnPoint,
-    objectIds: <String>{MapObjectIds.spawnPoint, MapObjectIds.libraryExit},
+    objectIds: <String>{
+      MapObjectIds.spawnPoint,
+      MapObjectIds.libraryExit,
+      MapObjectIds.libraryPc,
+      MapObjectIds.libraryNpc,
+    },
+  ),
+  MapNames.store: MapObjectMapDefinition(
+    spawnObjectId: MapObjectIds.spawnPoint,
+    objectIds: <String>{
+      MapObjectIds.spawnPoint,
+      MapObjectIds.interiorExit,
+      MapObjectIds.storePc,
+      MapObjectIds.storeNpc,
+      MapObjectIds.storeNpcCharacter,
+    },
+  ),
+  MapNames.waterStation: MapObjectMapDefinition(
+    spawnObjectId: MapObjectIds.waterStationSpawn,
+    objectIds: <String>{
+      MapObjectIds.waterStationSpawn,
+      MapObjectIds.interiorExit,
+      MapObjectIds.waterStationPc,
+      MapObjectIds.waterStationNpc,
+      MapObjectIds.waterStationNpcCharacter,
+    },
+  ),
+  MapNames.hotel: MapObjectMapDefinition(
+    spawnObjectId: MapObjectIds.spawnPoint,
+    objectIds: <String>{
+      MapObjectIds.spawnPoint,
+      MapObjectIds.interiorExit,
+      MapObjectIds.hotelPc,
+      MapObjectIds.hotelNpc,
+    },
+  ),
+  MapNames.airport: MapObjectMapDefinition(
+    spawnObjectId: MapObjectIds.spawnPoint,
+    objectIds: <String>{
+      MapObjectIds.spawnPoint,
+      MapObjectIds.hotelDoor,
+      MapObjectIds.airportTerminalDoor,
+      MapObjectIds.airportTownRoad,
+    },
   ),
   MapNames.town: MapObjectMapDefinition(
     spawnObjectId: MapObjectIds.townSpawn,
@@ -141,6 +215,8 @@ const mapObjectMaps = <String, MapObjectMapDefinition>{
       MapObjectIds.schoolDoor,
       MapObjectIds.libraryDoor,
       MapObjectIds.clinicDoor,
+      MapObjectIds.waterStationDoor,
+      MapObjectIds.airportRoad,
     },
   ),
 };
@@ -172,8 +248,104 @@ const mapTriggerRegistry = <MapTriggerDefinition>[
   MapTriggerDefinition(
     mapName: MapNames.town,
     objectId: MapObjectIds.door3,
+    action: MapTriggerAction.townDoor,
+    targetMap: MapNames.store,
+    targetSpawnObjectId: MapObjectIds.spawnPoint,
+  ),
+  MapTriggerDefinition(
+    mapName: MapNames.store,
+    objectId: MapObjectIds.interiorExit,
+    action: MapTriggerAction.townDoor,
+    targetMap: MapNames.town,
+    targetDoorId: MapObjectIds.door3,
+  ),
+  MapTriggerDefinition(
+    mapName: MapNames.town,
+    objectId: MapObjectIds.waterStationDoor,
+    action: MapTriggerAction.townDoor,
+    targetMap: MapNames.waterStation,
+    targetSpawnObjectId: MapObjectIds.waterStationSpawn,
+  ),
+  MapTriggerDefinition(
+    mapName: MapNames.waterStation,
+    objectId: MapObjectIds.interiorExit,
+    action: MapTriggerAction.townDoor,
+    targetMap: MapNames.town,
+    targetDoorId: MapObjectIds.waterStationDoor,
+  ),
+  MapTriggerDefinition(
+    mapName: MapNames.town,
+    objectId: MapObjectIds.airportRoad,
+    action: MapTriggerAction.townDoor,
+    targetMap: MapNames.airport,
+    targetSpawnObjectId: MapObjectIds.spawnPoint,
+  ),
+  MapTriggerDefinition(
+    mapName: MapNames.airport,
+    objectId: MapObjectIds.airportTownRoad,
+    action: MapTriggerAction.townDoor,
+    targetMap: MapNames.town,
+    targetDoorId: MapObjectIds.airportRoad,
+  ),
+  MapTriggerDefinition(
+    mapName: MapNames.airport,
+    objectId: MapObjectIds.hotelDoor,
+    action: MapTriggerAction.townDoor,
+    targetMap: MapNames.hotel,
+    targetSpawnObjectId: MapObjectIds.spawnPoint,
+  ),
+  MapTriggerDefinition(
+    mapName: MapNames.hotel,
+    objectId: MapObjectIds.interiorExit,
+    action: MapTriggerAction.townDoor,
+    targetMap: MapNames.airport,
+    targetDoorId: MapObjectIds.hotelDoor,
+  ),
+  MapTriggerDefinition(
+    mapName: MapNames.airport,
+    objectId: MapObjectIds.airportTerminalDoor,
     action: MapTriggerAction.lockedDoor,
-    lockedMessage: 'This door is locked for now.',
+    lockedMessage: 'The airport terminal is closed for now.',
+  ),
+  MapTriggerDefinition(
+    mapName: MapNames.library,
+    objectId: MapObjectIds.libraryPc,
+    action: MapTriggerAction.buildingPc,
+  ),
+  MapTriggerDefinition(
+    mapName: MapNames.library,
+    objectId: MapObjectIds.libraryNpc,
+    action: MapTriggerAction.buildingNpc,
+  ),
+  MapTriggerDefinition(
+    mapName: MapNames.store,
+    objectId: MapObjectIds.storePc,
+    action: MapTriggerAction.buildingPc,
+  ),
+  MapTriggerDefinition(
+    mapName: MapNames.store,
+    objectId: MapObjectIds.storeNpc,
+    action: MapTriggerAction.buildingNpc,
+  ),
+  MapTriggerDefinition(
+    mapName: MapNames.waterStation,
+    objectId: MapObjectIds.waterStationPc,
+    action: MapTriggerAction.buildingPc,
+  ),
+  MapTriggerDefinition(
+    mapName: MapNames.waterStation,
+    objectId: MapObjectIds.waterStationNpc,
+    action: MapTriggerAction.buildingNpc,
+  ),
+  MapTriggerDefinition(
+    mapName: MapNames.hotel,
+    objectId: MapObjectIds.hotelPc,
+    action: MapTriggerAction.buildingPc,
+  ),
+  MapTriggerDefinition(
+    mapName: MapNames.hotel,
+    objectId: MapObjectIds.hotelNpc,
+    action: MapTriggerAction.buildingNpc,
   ),
   MapTriggerDefinition(
     mapName: MapNames.town,

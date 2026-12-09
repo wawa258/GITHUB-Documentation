@@ -18,19 +18,20 @@ void main() {
       tester.view.devicePixelRatio = 1;
       await tester.pumpWidget(
         MaterialApp(
-          home: ComputerScreen(onStart: () {}, onSkip: () {}, onLeave: () {}),
+          home: ComputerScreen(onStart: () {}, onLeave: () {}),
         ),
       );
       await tester.pumpAndSettle();
 
       expect(find.text('START TUTORIAL'), findsOneWidget, reason: '$size');
-      expect(find.text('Skip tutorial'), findsOneWidget, reason: '$size');
       expect(find.text('Leave computer'), findsOneWidget, reason: '$size');
       expect(
-        find.text('C BASICS TUTORIAL · WILLOWMERE HAMLET'),
+        find.text('C BASICS · TUTORIAL · WILLOWMERE HAMLET'),
         findsOneWidget,
         reason: '$size',
       );
+      expect(find.text('Welcome to the C Basics Tutorial'), findsOneWidget);
+      expect(find.text('hello.c'), findsOneWidget, reason: '$size');
       expect(tester.takeException(), isNull, reason: '$size');
     }
 

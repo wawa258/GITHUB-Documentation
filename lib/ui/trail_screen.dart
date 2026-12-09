@@ -1,6 +1,5 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
-import 'package:google_fonts/google_fonts.dart';
 
 import '../data/tutorial_data.dart';
 import 'computer_widgets.dart';
@@ -36,6 +35,9 @@ class TrailScreen extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final next = _nextLesson;
+    final total = allLessons.length;
+
     return PopScope<void>(
       canPop: false,
       onPopInvokedWithResult: (didPop, result) {
@@ -51,122 +53,81 @@ class TrailScreen extends StatelessWidget {
           }
           return KeyEventResult.ignored;
         },
-        child: Material(
-          color: Colors.black54,
-          child: SafeArea(
-            child: LayoutBuilder(
-              builder: (context, constraints) {
-                final availableWidth = constraints.maxWidth - 24;
-                final availableHeight = constraints.maxHeight - 24;
-
-                return Center(
-                  child: SingleChildScrollView(
-                    padding: const EdgeInsets.all(12),
-                    child: FittedBox(
-                      fit: BoxFit.contain,
-                      child: SizedBox(
-                        width: availableWidth.clamp(320, 920).toDouble(),
-                        height: availableHeight.clamp(280, 430).toDouble(),
-                        child: CustomPaint(
-                          painter: const ComputerGridPainter(),
-                          child: Container(
-                            decoration: BoxDecoration(
-                              border: Border.all(
-                                color: ComputerColors.purpleBorder,
-                                width: 2,
-                              ),
-                            ),
-                            child: Padding(
-                              padding: const EdgeInsets.fromLTRB(
-                                14,
-                                10,
-                                14,
-                                10,
-                              ),
-                              child: Column(
-                                crossAxisAlignment: CrossAxisAlignment.stretch,
-                                children: [
-                                  SizedBox(
-                                    height: 38,
-                                    child: _TrailHeader(
-                                      completedCount: completed.length,
-                                      onBack: onClose,
-                                    ),
-                                  ),
-                                  const SizedBox(height: 8),
-                                  Text(
-                                    'TUTORIAL TRAIL',
-                                    style: GoogleFonts.pressStart2p(
-                                      color: ComputerColors.yellow,
-                                      fontSize: 15,
-                                      height: 1.3,
-                                    ),
-                                  ),
-                                  const SizedBox(height: 10),
-                                  Expanded(
-                                    child: Row(
-                                      crossAxisAlignment:
-                                          CrossAxisAlignment.stretch,
-                                      children: [
-                                        for (
-                                          var index = 0;
-                                          index < tutorialParts.length;
-                                          index++
-                                        ) ...[
-                                          if (index > 0)
-                                            const SizedBox(width: 12),
-                                          Expanded(
-                                            child: _TrailPartPanel(
-                                              part: tutorialParts[index],
-                                              completed: completed,
-                                              currentLesson: _nextLesson,
-                                              onOpenLesson: onOpenLesson,
-                                            ),
-                                          ),
-                                        ],
-                                      ],
-                                    ),
-                                  ),
-                                  const SizedBox(height: 10),
-                                  SizedBox(
-                                    height: 56,
-                                    child: Row(
-                                      children: [
-                                        Expanded(
-                                          flex: 35,
-                                          child: RetroOutlinedButton(
-                                            label: 'Skip tutorial',
-                                            onPressed: onSkip,
-                                          ),
-                                        ),
-                                        const SizedBox(width: 12),
-                                        Expanded(
-                                          flex: 65,
-                                          child: PixelYellowButton(
-                                            label: _nextLesson == null
-                                                ? 'ALL LESSONS DONE'
-                                                : 'START LESSON $_nextLesson',
-                                            onPressed: _nextLesson == null
-                                                ? null
-                                                : () => onOpenLesson(
-                                                    _nextLesson!,
-                                                  ),
-                                          ),
-                                        ),
-                                      ],
-                                    ),
-                                  ),
-                                ],
-                              ),
-                            ),
+        child: ComputerFrame(
+          label: 'TUTORIAL TRAIL',
+          onBack: onClose,
+          trailing: _DoneChip(done: completed.length, total: total),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Row(
+                crossAxisAlignment: CrossAxisAlignment.end,
+                children: [
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        ComputerSectionLabel(
+                          'C BASICS · ${tutorialParts.length} PARTS · '
+                          '$total LESSONS',
+                        ),
+                        const SizedBox(height: 8),
+                        Text(
+                          'Tutorial Trail',
+                          style: computerBody(
+                            20,
+                            ComputerColors.text,
+                            weight: FontWeight.w700,
+                            height: 1.2,
                           ),
                         ),
-                      ),
+                      ],
                     ),
                   ),
-                );
-              },
-            ),
+                  const SizedBox(width: 16),
+                  SizedBox(
+                    width: 200,
+                    child: _TrailProgress(done: completed.length, total: total),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 14),
+              Expanded(
+                child: Row(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    for (
+                      var index = 0;
+                      index < tutorialParts.length;
+                      index++
+                    ) ...[
+                      if (index > 0) const SizedBox(width: 12),
+                      Expanded(
+                        child: _TrailPartPanel(
+                          part: tutorialParts[index],
+                          completed: completed,
+                          currentLesson: next,
+                          onOpenLesson: onOpenLesson,
+                        ),
+                      ),
+                    ],
+                  ],
+                ),
+              ),
+              const SizedBox(height: 14),
+              ComputerActionRow(
+                primary: ComputerPrimaryButton(
+                  label: next == null
+                      ? 'ALL LESSONS DONE'
+                      : 'START LESSON $next',
+                  onPressed: next == null ? null : () => onOpenLesson(next),
+                ),
+                secondary: ComputerSecondaryButton(
+                  label: 'Skip tutorial',
+                  onPressed: onSkip,
+                ),
+              ),
+            ],
           ),
         ),
       ),
@@ -174,120 +135,57 @@ class TrailScreen extends StatelessWidget {
   }
 }
 
-class _TrailHeader extends StatelessWidget {
-  const _TrailHeader({required this.completedCount, required this.onBack});
+class _DoneChip extends StatelessWidget {
+  const _DoneChip({required this.done, required this.total});
 
-  final int completedCount;
-  final VoidCallback onBack;
+  final int done;
+  final int total;
 
   @override
   Widget build(BuildContext context) {
-    return LayoutBuilder(
-      builder: (context, constraints) {
-        final compact = constraints.maxWidth < 500;
-        final gap = compact ? 4.0 : 8.0;
-        final iconSize = compact ? 22.0 : 28.0;
+    return ComputerPanel(
+      shadow: false,
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 7),
+      child: Text(
+        '$done / $total DONE',
+        style: computerPixel(8, ComputerColors.text, height: 1),
+      ),
+    );
+  }
+}
 
-        Widget fittedLabel(String text, TextStyle style, double width) {
-          return SizedBox(
-            width: width,
-            child: FittedBox(
-              fit: BoxFit.scaleDown,
-              alignment: Alignment.centerLeft,
-              child: Text(text, style: style),
-            ),
-          );
-        }
+class _TrailProgress extends StatelessWidget {
+  const _TrailProgress({required this.done, required this.total});
 
-        return Row(
-          children: [
-            SizedBox(
-              width: iconSize,
-              height: iconSize,
-              child: BackTile(
-                onPressed: onBack,
-                hitTargetOffset: compact ? const Offset(-7, 0) : Offset.zero,
-              ),
-            ),
-            SizedBox(width: gap),
-            fittedLabel(
-              'CODENECT',
-              TextStyle(
-                color: Colors.white,
-                fontSize: compact ? 11 : 14,
-                fontWeight: FontWeight.w900,
-                letterSpacing: compact ? 0.4 : 1,
-              ),
-              compact ? 56 : 90,
-            ),
-            SizedBox(width: gap),
-            fittedLabel(
-              '/ TUTORIAL TRAIL',
-              TextStyle(
-                color: ComputerColors.purpleLight,
-                fontSize: compact ? 7 : 9,
-                fontWeight: FontWeight.w700,
-                letterSpacing: compact ? 0 : 0.5,
-              ),
-              compact ? 61 : 140,
-            ),
-            const Spacer(),
-            fittedLabel(
-              'PLAYER_01',
-              TextStyle(
-                color: const Color(0xFFE9E3FF),
-                fontSize: compact ? 7 : 9,
-                fontWeight: FontWeight.w700,
-                letterSpacing: compact ? 0 : 0.8,
-              ),
-              compact ? 40 : 65,
-            ),
-            SizedBox(width: gap),
-            Container(
-              width: compact ? 52 : 80,
-              height: compact ? 24 : 28,
-              padding: EdgeInsets.symmetric(horizontal: compact ? 4 : 8),
-              alignment: Alignment.center,
-              decoration: BoxDecoration(
-                border: Border.all(
-                  color: ComputerColors.purpleBorder,
-                  width: 2,
-                ),
-              ),
-              child: FittedBox(
-                fit: BoxFit.scaleDown,
-                child: Text(
-                  '$completedCount / 9 DONE',
-                  style: TextStyle(
-                    color: Colors.white,
-                    fontSize: compact ? 7 : 8,
-                    fontWeight: FontWeight.w900,
-                  ),
-                ),
-              ),
-            ),
-            SizedBox(width: gap),
-            Container(
-              width: compact ? 24 : 36,
-              height: compact ? 24 : 36,
-              alignment: Alignment.center,
-              decoration: BoxDecoration(
-                color: ComputerColors.purpleBackground,
-                border: Border.all(
-                  color: ComputerColors.purpleBorder,
-                  width: 2,
-                ),
-              ),
-              // TODO: Add sun/theme action.
-              child: Icon(
-                Icons.wb_sunny_outlined,
-                color: ComputerColors.purpleLight,
-                size: compact ? 14 : 20,
-              ),
-            ),
-          ],
-        );
-      },
+  final int done;
+  final int total;
+
+  @override
+  Widget build(BuildContext context) {
+    final value = total == 0 ? 0.0 : (done / total).clamp(0.0, 1.0);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.end,
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Text(
+          'PROGRESS ${(value * 100).round()}%',
+          style: computerPixel(7, ComputerColors.soft, height: 1),
+        ),
+        const SizedBox(height: 7),
+        Container(
+          height: 8,
+          decoration: BoxDecoration(
+            color: ComputerColors.strip,
+            border: Border.all(color: ComputerColors.divider),
+          ),
+          alignment: Alignment.centerLeft,
+          child: FractionallySizedBox(
+            widthFactor: value,
+            heightFactor: 1,
+            child: const ColoredBox(color: ComputerColors.yellow),
+          ),
+        ),
+      ],
     );
   }
 }
@@ -307,42 +205,47 @@ class _TrailPartPanel extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Container(
-      padding: const EdgeInsets.all(10),
-      decoration: BoxDecoration(
-        color: ComputerColors.purpleBackground,
-        border: Border.all(color: ComputerColors.purpleBorder, width: 2),
-      ),
+    final doneHere = part.lessons
+        .where((lesson) => completed.contains(lesson.number))
+        .length;
+    return ComputerPanel(
+      color: ComputerColors.window,
+      padding: const EdgeInsets.fromLTRB(12, 12, 12, 12),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Text(
-            part.label,
-            style: const TextStyle(
-              color: ComputerColors.purpleLight,
-              fontSize: 9,
-              fontWeight: FontWeight.w900,
-              letterSpacing: 0.8,
-            ),
-          ),
-          const SizedBox(height: 4),
-          FittedBox(
-            fit: BoxFit.scaleDown,
-            alignment: Alignment.centerLeft,
-            child: Text(
-              part.name,
-              style: const TextStyle(
-                color: Colors.white,
-                fontSize: 12,
-                fontWeight: FontWeight.w800,
+          Row(
+            children: [
+              Expanded(
+                child: Text(
+                  part.label,
+                  style: computerPixel(7, ComputerColors.label, height: 1),
+                ),
               ),
+              Text(
+                '$doneHere/${part.lessons.length}',
+                style: computerPixel(7, ComputerColors.soft, height: 1),
+              ),
+            ],
+          ),
+          const SizedBox(height: 7),
+          Text(
+            part.name,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: computerBody(
+              13,
+              ComputerColors.text,
+              weight: FontWeight.w700,
+              height: 1.2,
             ),
           ),
-          const SizedBox(height: 8),
+          const SizedBox(height: 10),
           Expanded(
             child: Column(
               children: [
                 for (var index = 0; index < part.lessons.length; index++) ...[
+                  if (index > 0) const SizedBox(height: 7),
                   Expanded(
                     child: _TrailLessonRow(
                       lesson: part.lessons[index],
@@ -354,8 +257,6 @@ class _TrailPartPanel extends StatelessWidget {
                       onTap: onOpenLesson,
                     ),
                   ),
-                  if (index < part.lessons.length - 1)
-                    const SizedBox(height: 8),
                 ],
               ],
             ),
@@ -383,63 +284,70 @@ class _TrailLessonRow extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final open = unlocked || completed;
+    final numberColor = current
+        ? ComputerColors.yellow
+        : open
+        ? ComputerColors.soft
+        : ComputerColors.muted;
     final textColor = current
         ? ComputerColors.yellow
-        : unlocked || completed
-        ? const Color(0xFFD8CEF8)
-        : const Color(0xFF77718A);
-    final borderColor = current
-        ? ComputerColors.yellow
-        : ComputerColors.purpleBorder;
+        : open
+        ? ComputerColors.text
+        : ComputerColors.muted;
 
     return Material(
-      color: current ? const Color(0xFF2A1B3F) : const Color(0xFF120A26),
+      color: current ? ComputerColors.raised : ComputerColors.card,
       child: InkWell(
-        onTap: unlocked || completed ? () => onTap(lesson.number) : null,
+        onTap: open ? () => onTap(lesson.number) : null,
+        hoverColor: ComputerColors.raised,
         child: Container(
-          padding: const EdgeInsets.symmetric(horizontal: 8),
+          padding: const EdgeInsets.symmetric(horizontal: 10),
           decoration: BoxDecoration(
-            border: Border.all(color: borderColor, width: 2),
+            border: Border.all(
+              color: current ? ComputerColors.yellow : ComputerColors.divider,
+              width: current ? 1.5 : 1,
+            ),
           ),
           child: Row(
             children: [
-              Text(
-                '${lesson.number}',
-                style: TextStyle(
-                  color: current
-                      ? ComputerColors.yellow
-                      : unlocked || completed
-                      ? ComputerColors.purpleLight
-                      : const Color(0xFF77718A),
-                  fontSize: 11,
-                  fontWeight: FontWeight.w900,
+              SizedBox(
+                width: 22,
+                child: Text(
+                  '${lesson.number}',
+                  style: computerPixel(9, numberColor, height: 1),
                 ),
               ),
-              const SizedBox(width: 7),
               Expanded(
                 child: FittedBox(
                   fit: BoxFit.scaleDown,
                   alignment: Alignment.centerLeft,
                   child: Text(
                     lesson.title,
-                    style: TextStyle(
-                      color: textColor,
-                      fontSize: 11,
-                      fontWeight: FontWeight.w700,
+                    style: computerBody(
+                      12,
+                      textColor,
+                      weight: FontWeight.w600,
+                      height: 1.2,
                     ),
                   ),
                 ),
               ),
+              const SizedBox(width: 6),
               if (completed)
-                const Icon(Icons.check, color: ComputerColors.green, size: 14)
-              else if (!unlocked) ...[
-                const SizedBox(width: 4),
+                const Icon(Icons.check, color: ComputerColors.green, size: 15)
+              else if (!unlocked)
                 const Icon(
                   Icons.lock_outline,
-                  color: Color(0xFFAAA2C0),
+                  color: ComputerColors.muted,
                   size: 14,
+                )
+              else if (current)
+                const Icon(
+                  Icons.play_arrow,
+                  color: ComputerColors.yellow,
+                  size: 15,
                 ),
-              ],
             ],
           ),
         ),

@@ -22,6 +22,7 @@ import 'data/l1_t2_dialogue.dart';
 import 'data/l1_t3_dialogue.dart';
 import 'data/l1_t4_dialogue.dart';
 import 'data/l1_t5_dialogue.dart';
+import 'data/building_levels_data.dart';
 import 'data/l2_t1_dialogue.dart';
 import 'data/l2_t1_puzzle_data.dart';
 import 'data/l2_t2_dialogue.dart';
@@ -57,9 +58,11 @@ import 'data/l4_t4_puzzle_data.dart';
 import 'data/l4_t5_dialogue.dart';
 import 'data/l4_t5_puzzle_data.dart';
 import 'data/map_object_ids.dart';
+import 'data/townsfolk_data.dart';
 import 'data/intro_dialogue.dart' as intro_data;
 import 'data/tutorial_data.dart';
 import 'data/game_hud_strings.dart';
+import 'townsfolk.dart';
 import 'ui/computer_screen.dart';
 import 'ui/door_transition.dart';
 import 'ui/exit_blocked_popup.dart';
@@ -71,11 +74,17 @@ import 'ui/level_one_final_test_screen.dart';
 import 'ui/level_two_final_test_screen.dart';
 import 'ui/level_three_final_test_screen.dart';
 import 'ui/level_four_final_test_screen.dart';
+import 'ui/level_five_final_test_screen.dart';
+import 'ui/level_six_final_test_screen.dart';
+import 'ui/level_seven_final_test_screen.dart';
+import 'ui/level_eight_final_test_screen.dart';
+import 'ui/hud_widgets.dart';
 import 'ui/lesson_screen.dart';
 import 'ui/puzzle_screen.dart';
 import 'ui/map_transition_overlay.dart';
 import 'ui/test_screen.dart';
 import 'ui/task_guide_panel.dart';
+import 'ui/town_map_panel.dart';
 import 'ui/trail_screen.dart';
 import 'models/game_flow_progress.dart';
 import 'models/l1_t1_progress.dart';
@@ -99,6 +108,7 @@ import 'models/l4_t2_progress.dart';
 import 'models/l4_t3_progress.dart';
 import 'models/l4_t4_progress.dart';
 import 'models/l4_t5_progress.dart';
+import 'models/level_task_progress.dart';
 import 'models/task_guide_entry.dart';
 import 'services/game_state.dart';
 
@@ -209,7 +219,11 @@ class _RoomScreenState extends State<RoomScreen>
   async.Timer? _introDelayTimer;
   bool _showBlackCover = true;
   bool _pauseMenuIsOpen = false;
-  bool _taskGuideIsOpen = true;
+  bool _taskGuideIsOpen = false;
+  TownMapSnapshot? _townMap;
+  bool _townMapOpening = false;
+  bool _resumeEngineAfterTownMap = false;
+  bool _inputLockedBeforeTownMap = false;
   bool _allowPop = false;
   bool _resumeEngineAfterPauseMenu = false;
   bool _inputLockedBeforePauseMenu = false;
@@ -303,7 +317,58 @@ class _RoomScreenState extends State<RoomScreen>
     _requestKeyboardFocus();
   }
 
+  bool get _canOpenTownMap =>
+      _game.currentMap.value == MapNames.town &&
+      _townMap == null &&
+      !_townMapOpening &&
+      !_pauseMenuIsOpen &&
+      !_showBlackCover &&
+      !_game.uiOpen.value &&
+      !_game.isDoorTransitionActive &&
+      !_game.isMapTransitionActive;
+
+  Future<void> _openTownMap() async {
+    if (!_canOpenTownMap) return;
+    _townMapOpening = true;
+    final TownMapSnapshot? snapshot;
+    try {
+      snapshot = await _game.captureTownMap();
+    } finally {
+      _townMapOpening = false;
+    }
+    if (!mounted || snapshot == null || !_canOpenTownMap) return;
+    _resumeEngineAfterTownMap = !_game.paused;
+    _inputLockedBeforeTownMap = _game.inputLocked.value;
+    _clearHeldMovement();
+    _game.inputLocked.value = true;
+    if (!_game.paused) _game.pauseEngine();
+    setState(() {
+      _taskGuideIsOpen = false;
+      _townMap = snapshot;
+    });
+  }
+
+  void _closeTownMap() {
+    if (_townMap == null) return;
+    _clearHeldMovement();
+    _game.inputLocked.value = _inputLockedBeforeTownMap;
+    setState(() => _townMap = null);
+    if (_resumeEngineAfterTownMap && !_pauseMenuIsOpen && !_game.uiOpen.value) {
+      _game.resumeEngine();
+    }
+    _requestKeyboardFocus();
+  }
+
+  void _toggleTownMap() {
+    if (_townMap != null) {
+      _closeTownMap();
+    } else {
+      _openTownMap();
+    }
+  }
+
   void _handleGameOverlayChanged() {
+    if (_game.uiOpen.value && _townMap != null) _closeTownMap();
     if (_game.uiOpen.value) {
       _clearHeldMovement();
     } else {
@@ -417,10 +482,6 @@ class _RoomScreenState extends State<RoomScreen>
         platform == TargetPlatform.windows ||
         platform == TargetPlatform.macOS ||
         platform == TargetPlatform.linux;
-    final viewportHeight = MediaQuery.sizeOf(context).height;
-    final taskGuideBottom = showKeyboardHint
-        ? 84.0
-        : math.min(148.0, math.max(124.0, viewportHeight * .33)).toDouble();
 
     return PopScope<void>(
       canPop: _allowPop,
@@ -529,190 +590,223 @@ class _RoomScreenState extends State<RoomScreen>
                             onExit: _game.leaveLevelFourFinalTest,
                             onComplete: _game.completeLevelFourFinalTest,
                           ),
-                      'puzzle': (context, game) =>
-                          _game.activePuzzleId == l3T6Puzzle.id
-                          ? PuzzleScreen<L3T6Progress>(
-                              data: l3T6Puzzle,
-                              progress: _game.levelThreeClinicTask6Progress,
-                              onProgressChanged:
-                                  _game.saveLevelThreeClinicTask6Progress,
-                              onDone: _game.closePuzzle,
-                              onPause: _togglePauseMenu,
-                            )
-                          : _game.activePuzzleId == l3T5Puzzle.id
-                          ? PuzzleScreen<L3T5Progress>(
-                              data: l3T5Puzzle,
-                              progress: _game.levelThreeClinicTask5Progress,
-                              onProgressChanged:
-                                  _game.saveLevelThreeClinicTask5Progress,
-                              onDone: _game.closePuzzle,
-                              onPause: _togglePauseMenu,
-                            )
-                          : _game.activePuzzleId == l3T4Puzzle.id
-                          ? PuzzleScreen<L3T4Progress>(
-                              data: l3T4Puzzle,
-                              progress: _game.levelThreeClinicTask4Progress,
-                              onProgressChanged:
-                                  _game.saveLevelThreeClinicTask4Progress,
-                              onDone: _game.closePuzzle,
-                              onPause: _togglePauseMenu,
-                            )
-                          : _game.activePuzzleId == l3T3Puzzle.id
-                          ? PuzzleScreen<L3T3Progress>(
-                              data: l3T3Puzzle,
-                              progress: _game.levelThreeClinicTask3Progress,
-                              onProgressChanged:
-                                  _game.saveLevelThreeClinicTask3Progress,
-                              onDone: _game.closePuzzle,
-                              onPause: _togglePauseMenu,
-                            )
-                          : _game.activePuzzleId == l3T2Puzzle.id
-                          ? PuzzleScreen<L3T2Progress>(
-                              data: l3T2Puzzle,
-                              progress: _game.levelThreeClinicTask2Progress,
-                              onProgressChanged:
-                                  _game.saveLevelThreeClinicTask2Progress,
-                              onDone: _game.closePuzzle,
-                              onPause: _togglePauseMenu,
-                            )
-                          : _game.activePuzzleId == l3T1Puzzle.id
-                          ? PuzzleScreen<L3T1Progress>(
-                              data: l3T1Puzzle,
-                              progress: _game.levelThreeClinicProgress,
-                              onProgressChanged:
-                                  _game.saveLevelThreeClinicProgress,
-                              onDone: _game.closePuzzle,
-                              onPause: _togglePauseMenu,
-                            )
-                          : _game.activePuzzleId == l4T5Puzzle.id
-                          ? PuzzleScreen<L4T5Progress>(
-                              data: l4T5Puzzle,
-                              progress: _game.levelFourGradesTask5Progress,
-                              onProgressChanged:
-                                  _game.saveLevelFourGradesTask5Progress,
-                              onDone: _game.closePuzzle,
-                              onPause: _togglePauseMenu,
-                            )
-                          : _game.activePuzzleId == l4T4Puzzle.id
-                          ? PuzzleScreen<L4T4Progress>(
-                              data: l4T4Puzzle,
-                              progress: _game.levelFourGradesTask4Progress,
-                              onProgressChanged:
-                                  _game.saveLevelFourGradesTask4Progress,
-                              onDone: _game.closePuzzle,
-                              onPause: _togglePauseMenu,
-                            )
-                          : _game.activePuzzleId == l4T3Puzzle.id
-                          ? PuzzleScreen<L4T3Progress>(
-                              data: l4T3Puzzle,
-                              progress: _game.levelFourGradesTask3Progress,
-                              onProgressChanged:
-                                  _game.saveLevelFourGradesTask3Progress,
-                              onDone: _game.closePuzzle,
-                              onPause: _togglePauseMenu,
-                            )
-                          : _game.activePuzzleId == l4T2Puzzle.id
-                          ? PuzzleScreen<L4T2Progress>(
-                              data: l4T2Puzzle,
-                              progress: _game.levelFourGradesTask2Progress,
-                              onProgressChanged:
-                                  _game.saveLevelFourGradesTask2Progress,
-                              onDone: _game.closePuzzle,
-                              onPause: _togglePauseMenu,
-                            )
-                          : _game.activePuzzleId == l4T1Puzzle.id
-                          ? PuzzleScreen<L4T1Progress>(
-                              data: l4T1Puzzle,
-                              progress: _game.levelFourGradesTask1Progress,
-                              onProgressChanged:
-                                  _game.saveLevelFourGradesTask1Progress,
-                              onDone: _game.closePuzzle,
-                              onPause: _togglePauseMenu,
-                            )
-                          : _game.activePuzzleId == l2T5Puzzle.id
-                          ? PuzzleScreen<L2T5Progress>(
-                              data: l2T5Puzzle,
-                              progress: _game.levelTwoAttendanceTask5Progress,
-                              onProgressChanged:
-                                  _game.saveLevelTwoAttendanceTask5Progress,
-                              onDone: _game.closePuzzle,
-                              onPause: _togglePauseMenu,
-                            )
-                          : _game.activePuzzleId == l2T4Puzzle.id
-                          ? PuzzleScreen<L2T4Progress>(
-                              data: l2T4Puzzle,
-                              progress: _game.levelTwoAttendanceTask4Progress,
-                              onProgressChanged:
-                                  _game.saveLevelTwoAttendanceTask4Progress,
-                              onDone: _game.closePuzzle,
-                              onPause: _togglePauseMenu,
-                            )
-                          : _game.activePuzzleId == l2T3Puzzle.id
-                          ? PuzzleScreen<L2T3Progress>(
-                              data: l2T3Puzzle,
-                              progress: _game.levelTwoAttendanceTask3Progress,
-                              onProgressChanged:
-                                  _game.saveLevelTwoAttendanceTask3Progress,
-                              onDone: _game.closePuzzle,
-                              onPause: _togglePauseMenu,
-                            )
-                          : _game.activePuzzleId == l2T2Puzzle.id
-                          ? PuzzleScreen<L2T2Progress>(
-                              data: l2T2Puzzle,
-                              progress: _game.levelTwoAttendanceTask2Progress,
-                              onProgressChanged:
-                                  _game.saveLevelTwoAttendanceTask2Progress,
-                              onDone: _game.closePuzzle,
-                              onPause: _togglePauseMenu,
-                            )
-                          : _game.activePuzzleId == l2T1Puzzle.id
-                          ? PuzzleScreen<L2T1Progress>(
-                              data: l2T1Puzzle,
-                              progress: _game.levelTwoAttendanceProgress,
-                              onProgressChanged:
-                                  _game.saveLevelTwoAttendanceProgress,
-                              onDone: _game.closePuzzle,
-                              onPause: _togglePauseMenu,
-                            )
-                          : _game.activePuzzleId == l1T5Puzzle.id
-                          ? PuzzleScreen<L1T5Progress>(
-                              data: l1T5Puzzle,
-                              progress: _game.levelFiveProgress,
-                              onProgressChanged: _game.saveLevelFiveProgress,
-                              onDone: _game.closePuzzle,
-                              onPause: _togglePauseMenu,
-                            )
-                          : _game.activePuzzleId == l1T4Puzzle.id
-                          ? PuzzleScreen<L1T4Progress>(
-                              data: l1T4Puzzle,
-                              progress: _game.levelFourProgress,
-                              onProgressChanged: _game.saveLevelFourProgress,
-                              onDone: _game.closePuzzle,
-                              onPause: _togglePauseMenu,
-                            )
-                          : _game.activePuzzleId == l1T3Puzzle.id
-                          ? PuzzleScreen<L1T3Progress>(
-                              data: l1T3Puzzle,
-                              progress: _game.levelThreeProgress,
-                              onProgressChanged: _game.saveLevelThreeProgress,
-                              onDone: _game.closePuzzle,
-                              onPause: _togglePauseMenu,
-                            )
-                          : _game.activePuzzleId == l1T2Puzzle.id
-                          ? PuzzleScreen<L1T2Progress>(
-                              data: l1T2Puzzle,
-                              progress: _game.levelTwoProgress,
-                              onProgressChanged: _game.saveLevelTwoProgress,
-                              onDone: _game.closePuzzle,
-                              onPause: _togglePauseMenu,
-                            )
-                          : PuzzleScreen<L1T1Progress>(
-                              data: l1T1Puzzle,
-                              progress: _game.levelOneProgress,
-                              onProgressChanged: _game.saveLevelOneProgress,
-                              onDone: _game.closePuzzle,
-                              onPause: _togglePauseMenu,
-                            ),
+                      'levelFiveFinalTest': (context, game) =>
+                          LevelFiveFinalTestScreen(
+                            onExit: _game.leaveLevelFiveFinalTest,
+                            onComplete: _game.completeLevelFiveFinalTest,
+                          ),
+                      'levelSixFinalTest': (context, game) =>
+                          LevelSixFinalTestScreen(
+                            onExit: _game.leaveLevelSixFinalTest,
+                            onComplete: _game.completeLevelSixFinalTest,
+                          ),
+                      'levelSevenFinalTest': (context, game) =>
+                          LevelSevenFinalTestScreen(
+                            onExit: _game.leaveLevelSevenFinalTest,
+                            onComplete: _game.completeLevelSevenFinalTest,
+                          ),
+                      'levelEightFinalTest': (context, game) =>
+                          LevelEightFinalTestScreen(
+                            onExit: _game.leaveLevelEightFinalTest,
+                            onComplete: _game.completeLevelEightFinalTest,
+                          ),
+                      'puzzle': (context, game) {
+                        final buildingPuzzle = _game.activeBuildingPuzzleData;
+                        if (buildingPuzzle != null) {
+                          final puzzleId = _game.activePuzzleId;
+                          return PuzzleScreen<LevelTaskProgress>(
+                            data: buildingPuzzle,
+                            progress: _game.buildingTaskProgress(puzzleId),
+                            onProgressChanged: (progress) => _game
+                                .saveBuildingTaskProgress(puzzleId, progress),
+                            onDone: _game.closePuzzle,
+                            onPause: _togglePauseMenu,
+                          );
+                        }
+                        return _game.activePuzzleId == l3T6Puzzle.id
+                            ? PuzzleScreen<L3T6Progress>(
+                                data: l3T6Puzzle,
+                                progress: _game.levelThreeClinicTask6Progress,
+                                onProgressChanged:
+                                    _game.saveLevelThreeClinicTask6Progress,
+                                onDone: _game.closePuzzle,
+                                onPause: _togglePauseMenu,
+                              )
+                            : _game.activePuzzleId == l3T5Puzzle.id
+                            ? PuzzleScreen<L3T5Progress>(
+                                data: l3T5Puzzle,
+                                progress: _game.levelThreeClinicTask5Progress,
+                                onProgressChanged:
+                                    _game.saveLevelThreeClinicTask5Progress,
+                                onDone: _game.closePuzzle,
+                                onPause: _togglePauseMenu,
+                              )
+                            : _game.activePuzzleId == l3T4Puzzle.id
+                            ? PuzzleScreen<L3T4Progress>(
+                                data: l3T4Puzzle,
+                                progress: _game.levelThreeClinicTask4Progress,
+                                onProgressChanged:
+                                    _game.saveLevelThreeClinicTask4Progress,
+                                onDone: _game.closePuzzle,
+                                onPause: _togglePauseMenu,
+                              )
+                            : _game.activePuzzleId == l3T3Puzzle.id
+                            ? PuzzleScreen<L3T3Progress>(
+                                data: l3T3Puzzle,
+                                progress: _game.levelThreeClinicTask3Progress,
+                                onProgressChanged:
+                                    _game.saveLevelThreeClinicTask3Progress,
+                                onDone: _game.closePuzzle,
+                                onPause: _togglePauseMenu,
+                              )
+                            : _game.activePuzzleId == l3T2Puzzle.id
+                            ? PuzzleScreen<L3T2Progress>(
+                                data: l3T2Puzzle,
+                                progress: _game.levelThreeClinicTask2Progress,
+                                onProgressChanged:
+                                    _game.saveLevelThreeClinicTask2Progress,
+                                onDone: _game.closePuzzle,
+                                onPause: _togglePauseMenu,
+                              )
+                            : _game.activePuzzleId == l3T1Puzzle.id
+                            ? PuzzleScreen<L3T1Progress>(
+                                data: l3T1Puzzle,
+                                progress: _game.levelThreeClinicProgress,
+                                onProgressChanged:
+                                    _game.saveLevelThreeClinicProgress,
+                                onDone: _game.closePuzzle,
+                                onPause: _togglePauseMenu,
+                              )
+                            : _game.activePuzzleId == l4T5Puzzle.id
+                            ? PuzzleScreen<L4T5Progress>(
+                                data: l4T5Puzzle,
+                                progress: _game.levelFourGradesTask5Progress,
+                                onProgressChanged:
+                                    _game.saveLevelFourGradesTask5Progress,
+                                onDone: _game.closePuzzle,
+                                onPause: _togglePauseMenu,
+                              )
+                            : _game.activePuzzleId == l4T4Puzzle.id
+                            ? PuzzleScreen<L4T4Progress>(
+                                data: l4T4Puzzle,
+                                progress: _game.levelFourGradesTask4Progress,
+                                onProgressChanged:
+                                    _game.saveLevelFourGradesTask4Progress,
+                                onDone: _game.closePuzzle,
+                                onPause: _togglePauseMenu,
+                              )
+                            : _game.activePuzzleId == l4T3Puzzle.id
+                            ? PuzzleScreen<L4T3Progress>(
+                                data: l4T3Puzzle,
+                                progress: _game.levelFourGradesTask3Progress,
+                                onProgressChanged:
+                                    _game.saveLevelFourGradesTask3Progress,
+                                onDone: _game.closePuzzle,
+                                onPause: _togglePauseMenu,
+                              )
+                            : _game.activePuzzleId == l4T2Puzzle.id
+                            ? PuzzleScreen<L4T2Progress>(
+                                data: l4T2Puzzle,
+                                progress: _game.levelFourGradesTask2Progress,
+                                onProgressChanged:
+                                    _game.saveLevelFourGradesTask2Progress,
+                                onDone: _game.closePuzzle,
+                                onPause: _togglePauseMenu,
+                              )
+                            : _game.activePuzzleId == l4T1Puzzle.id
+                            ? PuzzleScreen<L4T1Progress>(
+                                data: l4T1Puzzle,
+                                progress: _game.levelFourGradesTask1Progress,
+                                onProgressChanged:
+                                    _game.saveLevelFourGradesTask1Progress,
+                                onDone: _game.closePuzzle,
+                                onPause: _togglePauseMenu,
+                              )
+                            : _game.activePuzzleId == l2T5Puzzle.id
+                            ? PuzzleScreen<L2T5Progress>(
+                                data: l2T5Puzzle,
+                                progress: _game.levelTwoAttendanceTask5Progress,
+                                onProgressChanged:
+                                    _game.saveLevelTwoAttendanceTask5Progress,
+                                onDone: _game.closePuzzle,
+                                onPause: _togglePauseMenu,
+                              )
+                            : _game.activePuzzleId == l2T4Puzzle.id
+                            ? PuzzleScreen<L2T4Progress>(
+                                data: l2T4Puzzle,
+                                progress: _game.levelTwoAttendanceTask4Progress,
+                                onProgressChanged:
+                                    _game.saveLevelTwoAttendanceTask4Progress,
+                                onDone: _game.closePuzzle,
+                                onPause: _togglePauseMenu,
+                              )
+                            : _game.activePuzzleId == l2T3Puzzle.id
+                            ? PuzzleScreen<L2T3Progress>(
+                                data: l2T3Puzzle,
+                                progress: _game.levelTwoAttendanceTask3Progress,
+                                onProgressChanged:
+                                    _game.saveLevelTwoAttendanceTask3Progress,
+                                onDone: _game.closePuzzle,
+                                onPause: _togglePauseMenu,
+                              )
+                            : _game.activePuzzleId == l2T2Puzzle.id
+                            ? PuzzleScreen<L2T2Progress>(
+                                data: l2T2Puzzle,
+                                progress: _game.levelTwoAttendanceTask2Progress,
+                                onProgressChanged:
+                                    _game.saveLevelTwoAttendanceTask2Progress,
+                                onDone: _game.closePuzzle,
+                                onPause: _togglePauseMenu,
+                              )
+                            : _game.activePuzzleId == l2T1Puzzle.id
+                            ? PuzzleScreen<L2T1Progress>(
+                                data: l2T1Puzzle,
+                                progress: _game.levelTwoAttendanceProgress,
+                                onProgressChanged:
+                                    _game.saveLevelTwoAttendanceProgress,
+                                onDone: _game.closePuzzle,
+                                onPause: _togglePauseMenu,
+                              )
+                            : _game.activePuzzleId == l1T5Puzzle.id
+                            ? PuzzleScreen<L1T5Progress>(
+                                data: l1T5Puzzle,
+                                progress: _game.levelFiveProgress,
+                                onProgressChanged: _game.saveLevelFiveProgress,
+                                onDone: _game.closePuzzle,
+                                onPause: _togglePauseMenu,
+                              )
+                            : _game.activePuzzleId == l1T4Puzzle.id
+                            ? PuzzleScreen<L1T4Progress>(
+                                data: l1T4Puzzle,
+                                progress: _game.levelFourProgress,
+                                onProgressChanged: _game.saveLevelFourProgress,
+                                onDone: _game.closePuzzle,
+                                onPause: _togglePauseMenu,
+                              )
+                            : _game.activePuzzleId == l1T3Puzzle.id
+                            ? PuzzleScreen<L1T3Progress>(
+                                data: l1T3Puzzle,
+                                progress: _game.levelThreeProgress,
+                                onProgressChanged: _game.saveLevelThreeProgress,
+                                onDone: _game.closePuzzle,
+                                onPause: _togglePauseMenu,
+                              )
+                            : _game.activePuzzleId == l1T2Puzzle.id
+                            ? PuzzleScreen<L1T2Progress>(
+                                data: l1T2Puzzle,
+                                progress: _game.levelTwoProgress,
+                                onProgressChanged: _game.saveLevelTwoProgress,
+                                onDone: _game.closePuzzle,
+                                onPause: _togglePauseMenu,
+                              )
+                            : PuzzleScreen<L1T1Progress>(
+                                data: l1T1Puzzle,
+                                progress: _game.levelOneProgress,
+                                onProgressChanged: _game.saveLevelOneProgress,
+                                onDone: _game.closePuzzle,
+                                onPause: _togglePauseMenu,
+                              );
+                      },
                       'computer': (context, game) => ComputerScreen(
                         onLeave: () {
                           _game.hideOverlay('computer');
@@ -720,7 +814,6 @@ class _RoomScreenState extends State<RoomScreen>
                             _game.resumeEngine();
                           }
                         },
-                        onSkip: _game.openTutorialSkipConfirmation,
                         onStart: () {
                           // TODO: Show tutorial-complete messaging or a
                           // "REVIEW TUTORIAL" label here.
@@ -811,7 +904,6 @@ class _RoomScreenState extends State<RoomScreen>
               Positioned(
                 top: 0,
                 left: 0,
-                right: 0,
                 child: AnimatedBuilder(
                   animation: Listenable.merge([
                     _game.uiOpen,
@@ -825,116 +917,16 @@ class _RoomScreenState extends State<RoomScreen>
                             !widget.showHudDuringPuzzle) ||
                         (_game.isMapTransitionActive &&
                             !widget.showHudDuringVideo);
-                    return Offstage(
-                      offstage: hudHidden,
-                      child: Padding(
-                        padding: const EdgeInsets.only(right: 68),
-                        child: child,
-                      ),
-                    );
+                    return Offstage(offstage: hudHidden, child: child);
                   },
                   child: GameHud(
+                    playerName: widget.playerName,
+                    level: _game.hudLevel,
+                    entries: _game.taskGuideEntries,
+                    objective: _game.objectiveHint,
                     score: _game.l1T1Score,
                     scoreReady: _game.scoreReady,
                     avatarImages: _game.avatarImages,
-                  ),
-                ),
-              ),
-              Positioned(
-                left: 8,
-                top: 78,
-                bottom: taskGuideBottom,
-                width: math.min(300.0, MediaQuery.sizeOf(context).width * 0.78),
-                child: SafeArea(
-                  child: AnimatedBuilder(
-                    animation: Listenable.merge([
-                      _game.uiOpen,
-                      _game.pauseMenuOpen,
-                    ]),
-                    builder: (context, child) => Offstage(
-                      offstage:
-                          !_taskGuideIsOpen ||
-                          _game.uiOpen.value ||
-                          _game.pauseMenuOpen.value ||
-                          _showBlackCover,
-                      child: child,
-                    ),
-                    child: ValueListenableBuilder<List<TaskGuideEntry>>(
-                      valueListenable: _game.taskGuideEntries,
-                      builder: (context, entries, child) => TaskGuidePanel(
-                        entries: entries,
-                        controlsHint: showKeyboardHint
-                            ? 'Move with WASD. Press E or use INTERACT near characters and computers.'
-                            : 'Move with the joystick. Tap TALK or INTERACT when near someone or a computer.',
-                        onClose: () => setState(() => _taskGuideIsOpen = false),
-                      ),
-                    ),
-                  ),
-                ),
-              ),
-              Positioned(
-                right: 12,
-                top: 78,
-                child: SafeArea(
-                  child: AnimatedBuilder(
-                    animation: Listenable.merge([
-                      _game.uiOpen,
-                      _game.pauseMenuOpen,
-                    ]),
-                    builder: (context, child) => Offstage(
-                      offstage:
-                          _game.uiOpen.value ||
-                          _game.pauseMenuOpen.value ||
-                          _showBlackCover,
-                      child: child,
-                    ),
-                    child: _RoomFloatingButton(
-                      tooltip: _taskGuideIsOpen
-                          ? 'Hide task guide'
-                          : 'Show task guide',
-                      icon: _taskGuideIsOpen
-                          ? Icons.menu_open
-                          : Icons.assignment_outlined,
-                      onPressed: () =>
-                          setState(() => _taskGuideIsOpen = !_taskGuideIsOpen),
-                      size: 46,
-                    ),
-                  ),
-                ),
-              ),
-              Positioned(
-                top: 0,
-                right: 0,
-                child: SafeArea(
-                  child: Padding(
-                    padding: const EdgeInsets.all(8),
-                    child: AnimatedBuilder(
-                      animation: Listenable.merge([
-                        _game.uiOpen,
-                        _game.pauseMenuOpen,
-                        _game.mapTransitionReady,
-                      ]),
-                      builder: (context, child) => Offstage(
-                        offstage:
-                            _game.uiOpen.value ||
-                            _game.pauseMenuOpen.value ||
-                            _showBlackCover,
-                        child: IgnorePointer(
-                          ignoring:
-                              _showBlackCover ||
-                              _game.isDoorTransitionActive ||
-                              (_game.isMapTransitionActive &&
-                                  !_game.mapTransitionReady.value),
-                          child: child,
-                        ),
-                      ),
-                      child: _RoomFloatingButton(
-                        tooltip: GameHudStrings.menuTooltip,
-                        icon: Icons.menu,
-                        onPressed: _togglePauseMenu,
-                        size: 52,
-                      ),
-                    ),
                   ),
                 ),
               ),
@@ -963,7 +955,7 @@ class _RoomScreenState extends State<RoomScreen>
                   },
                   child: SafeArea(
                     child: Padding(
-                      padding: const EdgeInsets.all(12),
+                      padding: const EdgeInsets.fromLTRB(24, 0, 0, 18),
                       child: _VirtualJoystick(
                         key: _joystickKey,
                         onDirectionChanged: _game.setMovementDirection,
@@ -972,165 +964,253 @@ class _RoomScreenState extends State<RoomScreen>
                   ),
                 ),
               ),
-              AnimatedBuilder(
-                animation: Listenable.merge([
-                  _game.nearZone,
-                  _game.interactionButtonPosition,
-                  _game.uiOpen,
-                  _game.inputLocked,
-                  _game.lockedDoorMessage,
-                ]),
-                builder: (context, child) {
-                  final zone = _game.nearZone.value;
-                  final message = _game.lockedDoorMessage.value;
-                  if (zone == null && message == null) {
-                    return const SizedBox.shrink();
-                  }
-                  final locked = _game.controlsLocked;
-                  final uiOpen = _game.uiOpen.value;
-                  final label = switch (zone) {
-                    MapObjectIds.tutorialPc ||
-                    MapObjectIds.miaPc ||
-                    MapObjectIds.clinicComputer => 'INTERACT',
-                    MapObjectIds.miaNpc ||
-                    MapObjectIds.clinicNpc ||
-                    MapObjectIds.schoolTeacherCharacter ||
-                    MapObjectIds.schoolTeacherLevel4Character => 'TALK',
-                    MapObjectIds.door1 => 'ENTER',
-                    MapObjectIds.playerDoor ||
-                    MapObjectIds.door2 ||
-                    MapObjectIds.door3 ||
-                    MapObjectIds.door4 ||
-                    MapObjectIds.schoolDoor ||
-                    MapObjectIds.libraryDoor => 'ENTER',
-                    MapObjectIds.libraryExit => 'EXIT',
-                    MapObjectIds.clinicDoor => 'ENTER',
-                    MapObjectIds.tutorialExit || MapObjectIds.miaExit => 'EXIT',
-                    _ => 'INTERACT',
-                  };
-                  const buttonWidth = 112.0;
-                  const buttonHeight = 48.0;
-                  final buttonPosition = _game.interactionButtonPosition.value;
-                  final hasTargetPosition =
-                      zone != null && buttonPosition != null;
-                  final safePadding = MediaQuery.paddingOf(context);
-                  final screenSize = MediaQuery.sizeOf(context);
-                  final minLeft = safePadding.left + 8;
-                  final minTop = safePadding.top + 8;
-                  final left = hasTargetPosition
-                      ? (safePadding.left + buttonPosition.dx - buttonWidth / 2)
-                            .clamp(
-                              minLeft,
-                              math.max(
-                                minLeft,
-                                screenSize.width -
-                                    safePadding.right -
-                                    buttonWidth -
-                                    8,
-                              ),
-                            )
-                            .toDouble()
-                      : null;
-                  final top = hasTargetPosition
-                      ? (safePadding.top + buttonPosition.dy - buttonHeight - 8)
-                            .clamp(
-                              minTop,
-                              math.max(
-                                minTop,
-                                screenSize.height -
-                                    safePadding.bottom -
-                                    buttonHeight -
-                                    8,
-                              ),
-                            )
-                            .toDouble()
-                      : null;
-                  final actionButton = Offstage(
-                    offstage: uiOpen,
-                    child: IgnorePointer(
-                      ignoring: locked || uiOpen,
-                      child: AnimatedOpacity(
-                        opacity: locked ? 0 : 1,
-                        duration: const Duration(milliseconds: kHudFadeMs),
-                        child: Column(
-                          mainAxisSize: MainAxisSize.min,
-                          crossAxisAlignment: CrossAxisAlignment.end,
-                          children: [
-                            if (zone != null)
-                              ElevatedButton(
-                                onPressed: () => _game.interact(zone),
-                                style: ElevatedButton.styleFrom(
-                                  backgroundColor: const Color(0xFFFFC933),
-                                  foregroundColor: const Color(0xFF150B34),
-                                  fixedSize: const Size(
-                                    buttonWidth,
-                                    buttonHeight,
+              Positioned(
+                right: 0,
+                bottom: 0,
+                child: AnimatedBuilder(
+                  animation: Listenable.merge([
+                    _game.nearZone,
+                    _game.uiOpen,
+                    _game.inputLocked,
+                    _game.lockedDoorMessage,
+                  ]),
+                  builder: (context, child) {
+                    final zone = _game.nearZone.value;
+                    final message = _game.lockedDoorMessage.value;
+                    final locked = _game.controlsLocked;
+                    final uiOpen = _game.uiOpen.value;
+                    final label = switch (zone) {
+                      MapObjectIds.miaNpc ||
+                      MapObjectIds.clinicNpc ||
+                      MapObjectIds.schoolTeacherCharacter ||
+                      MapObjectIds.schoolTeacherLevel4Character => 'TALK',
+                      MapObjectIds.door1 ||
+                      MapObjectIds.playerDoor ||
+                      MapObjectIds.door2 ||
+                      MapObjectIds.door3 ||
+                      MapObjectIds.door4 ||
+                      MapObjectIds.schoolDoor ||
+                      MapObjectIds.libraryDoor ||
+                      MapObjectIds.clinicDoor ||
+                      MapObjectIds.waterStationDoor ||
+                      MapObjectIds.airportRoad ||
+                      MapObjectIds.hotelDoor ||
+                      MapObjectIds.airportTerminalDoor => 'ENTER',
+                      MapObjectIds.libraryExit ||
+                      MapObjectIds.tutorialExit ||
+                      MapObjectIds.miaExit ||
+                      MapObjectIds.interiorExit ||
+                      MapObjectIds.airportTownRoad => 'EXIT',
+                      final String id
+                          when id.startsWith(townsfolkObjectPrefix) =>
+                        'TALK',
+                      _ => 'USE',
+                    };
+                    return Offstage(
+                      offstage: uiOpen,
+                      child: IgnorePointer(
+                        ignoring: locked || uiOpen,
+                        child: AnimatedOpacity(
+                          opacity: locked ? 0 : 1,
+                          duration: const Duration(milliseconds: kHudFadeMs),
+                          child: SafeArea(
+                            child: Padding(
+                              padding: const EdgeInsets.fromLTRB(0, 0, 20, 18),
+                              child: Column(
+                                mainAxisSize: MainAxisSize.min,
+                                crossAxisAlignment: CrossAxisAlignment.end,
+                                children: [
+                                  if (message != null) ...[
+                                    ConstrainedBox(
+                                      constraints: const BoxConstraints(
+                                        maxWidth: 220,
+                                      ),
+                                      child: HudPanel(
+                                        padding: const EdgeInsets.symmetric(
+                                          horizontal: 10,
+                                          vertical: 7,
+                                        ),
+                                        child: Text(
+                                          message,
+                                          textAlign: TextAlign.right,
+                                          style: hudBody(10, HudColors.text),
+                                        ),
+                                      ),
+                                    ),
+                                    const SizedBox(height: 8),
+                                  ],
+                                  Row(
+                                    mainAxisSize: MainAxisSize.min,
+                                    crossAxisAlignment: CrossAxisAlignment.end,
+                                    children: [
+                                      if (showKeyboardHint)
+                                        const Padding(
+                                          padding: EdgeInsets.only(
+                                            right: 14,
+                                            bottom: 8,
+                                          ),
+                                          child: _WASDHint(),
+                                        ),
+                                      HudUseButton(
+                                        key: const ValueKey('hud-use-button'),
+                                        label: label,
+                                        onPressed: zone == null
+                                            ? null
+                                            : () => _game.interact(zone),
+                                      ),
+                                    ],
                                   ),
-                                  shape: const RoundedRectangleBorder(
-                                    borderRadius: BorderRadius.zero,
-                                  ),
-                                ),
-                                child: Text(
-                                  label,
-                                  style: const TextStyle(
-                                    fontWeight: FontWeight.bold,
-                                    letterSpacing: 1.5,
-                                  ),
-                                ),
+                                ],
                               ),
-                            if (message != null)
-                              Padding(
-                                padding: const EdgeInsets.only(top: 6),
-                                child: Text(
-                                  message,
-                                  textAlign: TextAlign.right,
-                                  style: const TextStyle(
-                                    color: Colors.white,
-                                    backgroundColor: Color(0xDD120A26),
-                                  ),
-                                ),
-                              ),
-                          ],
-                        ),
-                      ),
-                    ),
-                  );
-                  return Positioned(
-                    left: left,
-                    top: top,
-                    right: hasTargetPosition ? null : 12,
-                    bottom: hasTargetPosition ? null : 88,
-                    child: hasTargetPosition
-                        ? actionButton
-                        : SafeArea(child: actionButton),
-                  );
-                },
-              ),
-              if (showKeyboardHint)
-                Positioned(
-                  bottom: 12,
-                  right: 12,
-                  child: AnimatedBuilder(
-                    animation: Listenable.merge([
-                      _game.inputLocked,
-                      _game.uiOpen,
-                    ]),
-                    builder: (context, child) {
-                      final locked = _game.controlsLocked;
-                      final uiOpen = _game.uiOpen.value;
-                      return Offstage(
-                        offstage: uiOpen,
-                        child: IgnorePointer(
-                          ignoring: locked || uiOpen,
-                          child: AnimatedOpacity(
-                            opacity: locked ? 0 : 1,
-                            duration: const Duration(milliseconds: kHudFadeMs),
-                            child: child,
+                            ),
                           ),
                         ),
-                      );
-                    },
-                    child: const _WASDHint(),
+                      ),
+                    );
+                  },
+                ),
+              ),
+              Positioned.fill(
+                child: AnimatedBuilder(
+                  animation: Listenable.merge([
+                    _game.uiOpen,
+                    _game.pauseMenuOpen,
+                  ]),
+                  builder: (context, child) => Offstage(
+                    offstage:
+                        !_taskGuideIsOpen ||
+                        _game.uiOpen.value ||
+                        _game.pauseMenuOpen.value ||
+                        _showBlackCover,
+                    child: child,
+                  ),
+                  child: Stack(
+                    children: [
+                      Positioned.fill(
+                        child: GestureDetector(
+                          key: const ValueKey('quest-journal-scrim'),
+                          behavior: HitTestBehavior.opaque,
+                          onTap: () => setState(() => _taskGuideIsOpen = false),
+                          child: const ColoredBox(color: HudColors.dim),
+                        ),
+                      ),
+                      Positioned.fill(
+                        child: SafeArea(
+                          child: Padding(
+                            padding: const EdgeInsets.fromLTRB(16, 16, 84, 16),
+                            child: Align(
+                              alignment: Alignment.topRight,
+                              child: SizedBox(
+                                width: 246,
+                                child:
+                                    ValueListenableBuilder<
+                                      List<TaskGuideEntry>
+                                    >(
+                                      valueListenable: _game.taskGuideEntries,
+                                      builder: (context, entries, child) =>
+                                          TaskGuidePanel(
+                                            entries: entries,
+                                            controlsHint: showKeyboardHint
+                                                ? 'Move with WASD. Press E or tap USE near characters, doors and computers.'
+                                                : 'Move with the joystick. Tap USE when you are near someone, a door or a computer.',
+                                            onClose: () => setState(
+                                              () => _taskGuideIsOpen = false,
+                                            ),
+                                          ),
+                                    ),
+                              ),
+                            ),
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+              Positioned(
+                top: 0,
+                right: 0,
+                child: SafeArea(
+                  child: Padding(
+                    padding: const EdgeInsets.fromLTRB(0, 16, 16, 0),
+                    child: AnimatedBuilder(
+                      animation: Listenable.merge([
+                        _game.uiOpen,
+                        _game.pauseMenuOpen,
+                        _game.mapTransitionReady,
+                        _game.taskGuideEntries,
+                        _game.currentMap,
+                      ]),
+                      builder: (context, child) {
+                        final activeTasks = _game.taskGuideEntries.value
+                            .where(
+                              (entry) => entry.status == TaskGuideStatus.active,
+                            )
+                            .length;
+                        return Offstage(
+                          offstage:
+                              _game.uiOpen.value ||
+                              _game.pauseMenuOpen.value ||
+                              _showBlackCover,
+                          child: IgnorePointer(
+                            ignoring:
+                                _showBlackCover ||
+                                _game.isDoorTransitionActive ||
+                                (_game.isMapTransitionActive &&
+                                    !_game.mapTransitionReady.value),
+                            child: Column(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                HudIconButton(
+                                  tooltip: GameHudStrings.menuTooltip,
+                                  label: 'MENU',
+                                  icon: Icons.menu,
+                                  onPressed: _togglePauseMenu,
+                                ),
+                                const SizedBox(height: 12),
+                                HudIconButton(
+                                  tooltip: _taskGuideIsOpen
+                                      ? 'Hide task guide'
+                                      : 'Show task guide',
+                                  label: 'TASKS',
+                                  icon: Icons.assignment_turned_in_outlined,
+                                  iconColor: HudColors.yellowIcon,
+                                  badge: activeTasks,
+                                  active: _taskGuideIsOpen,
+                                  onPressed: () => setState(
+                                    () => _taskGuideIsOpen = !_taskGuideIsOpen,
+                                  ),
+                                ),
+                                if (_game.currentMap.value ==
+                                    MapNames.town) ...[
+                                  const SizedBox(height: 12),
+                                  HudIconButton(
+                                    key: const ValueKey('hud-map-button'),
+                                    tooltip: _townMap == null
+                                        ? 'Show town map'
+                                        : 'Hide town map',
+                                    label: 'MAP',
+                                    icon: Icons.map_outlined,
+                                    iconColor: HudColors.yellowIcon,
+                                    active: _townMap != null,
+                                    onPressed: _toggleTownMap,
+                                  ),
+                                ],
+                              ],
+                            ),
+                          ),
+                        );
+                      },
+                    ),
+                  ),
+                ),
+              ),
+              if (_townMap case final townMap?)
+                Positioned.fill(
+                  child: TownMapPanel(
+                    snapshot: townMap,
+                    playerName: widget.playerName,
+                    onClose: _closeTownMap,
                   ),
                 ),
               if (_showBlackCover)
@@ -1171,6 +1251,18 @@ class _RoomScreenState extends State<RoomScreen>
   };
 
   KeyEventResult _handleKeyEvent(FocusNode node, KeyEvent event) {
+    if (_townMap != null) {
+      if (event is KeyDownEvent &&
+          (event.logicalKey == LogicalKeyboardKey.escape ||
+              event.logicalKey == LogicalKeyboardKey.keyM)) {
+        _closeTownMap();
+      }
+      return KeyEventResult.handled;
+    }
+    if (event.logicalKey == LogicalKeyboardKey.keyM && event is KeyDownEvent) {
+      if (!_game.controlsLocked) _openTownMap();
+      return KeyEventResult.handled;
+    }
     if (event.logicalKey == LogicalKeyboardKey.escape &&
         event is KeyDownEvent) {
       _togglePauseMenu();
@@ -1245,8 +1337,8 @@ class _VirtualJoystick extends StatefulWidget {
 }
 
 class _VirtualJoystickState extends State<_VirtualJoystick> {
-  static const _size = 112.0;
-  static const _knobSize = 48.0;
+  static const _size = 128.0;
+  static const _knobSize = 51.0;
   static const _travel = (_size - _knobSize) / 2;
   Offset _offset = Offset.zero;
   bool _isDragging = false;
@@ -1292,84 +1384,10 @@ class _VirtualJoystickState extends State<_VirtualJoystick> {
         onPanUpdate: (details) => _updateDirection(details.localPosition),
         onPanEnd: (_) => _stopMoving(),
         onPanCancel: _stopMoving,
-        child: SizedBox(
-          width: _size,
-          height: _size,
-          child: DecoratedBox(
-            decoration: BoxDecoration(
-              shape: BoxShape.circle,
-              color: const Color(0xDD0D0620),
-              border: Border.all(color: const Color(0xFF8F6BFF), width: 3),
-            ),
-            child: Stack(
-              alignment: Alignment.center,
-              children: [
-                Icon(
-                  Icons.gamepad,
-                  size: 28,
-                  color: Colors.white.withValues(alpha: 0.3),
-                ),
-                Transform.translate(
-                  offset: _offset,
-                  child: Container(
-                    width: _knobSize,
-                    height: _knobSize,
-                    decoration: BoxDecoration(
-                      shape: BoxShape.circle,
-                      color: const Color(0xFFFFC933),
-                      border: Border.all(
-                        color: const Color(0xFF2A1668),
-                        width: 4,
-                      ),
-                      boxShadow: const [
-                        BoxShadow(color: Colors.black54, offset: Offset(2, 3)),
-                      ],
-                    ),
-                    child: const Icon(
-                      Icons.control_camera,
-                      color: Color(0xFF2A1668),
-                    ),
-                  ),
-                ),
-              ],
-            ),
-          ),
-        ),
-      ),
-    );
-  }
-}
-
-class _RoomFloatingButton extends StatelessWidget {
-  const _RoomFloatingButton({
-    required this.tooltip,
-    required this.icon,
-    required this.onPressed,
-    this.size = 48,
-  });
-
-  final String tooltip;
-  final IconData icon;
-  final VoidCallback onPressed;
-  final double size;
-
-  @override
-  Widget build(BuildContext context) {
-    return Tooltip(
-      message: tooltip,
-      child: Material(
-        color: const Color(0xCC0D0620),
-        child: InkWell(
-          onTap: onPressed,
-          child: Container(
-            width: size,
-            height: size,
-            alignment: Alignment.center,
-            decoration: BoxDecoration(
-              border: Border.all(color: const Color(0xFF8F6BFF), width: 1),
-            ),
-            child: Icon(icon, size: 22, color: Colors.white),
-          ),
+        child: HudJoystickFace(
+          size: _size,
+          knobSize: _knobSize,
+          knobOffset: _offset,
         ),
       ),
     );
@@ -1456,13 +1474,25 @@ class RoomGame extends FlameGame with HasCollisionDetection {
     this.gameState,
     this.onPuzzleRequested,
     this.onDialogueRequested,
-  }) {
+    this.townsfolkEnabled = true,
+    math.Random? townsfolkRandom,
+  }) : _townsfolkRandom = townsfolkRandom ?? math.Random() {
     debugMode = false;
   }
+
+  /// Whether people walk around the town.
+  final bool townsfolkEnabled;
+  final math.Random _townsfolkRandom;
+  TownCrowd? _townCrowd;
+  String? _talkingTownspersonId;
+
+  /// The people walking around town, while the town is loaded.
+  TownCrowd? get townCrowd => _townCrowd;
 
   static const _imageDirectory = 'assets/maps/';
   static const _tileSize = 32.0;
   static const _doorExitGap = 8.0;
+  static const _edgeTriggerDepth = 4.0;
   static const _roomCameraFitPadding = 1.1;
   static const _homeMapName = MapNames.tutorialRoom;
   static const _taskRoomMapName = MapNames.miaRoom;
@@ -1534,6 +1564,7 @@ class RoomGame extends FlameGame with HasCollisionDetection {
   String? _doorDestinationName;
   Offset? _doorDestinationSpawnPoint;
   String? _doorDestinationSpawnObjectName;
+  String? _doorDestinationSpawnDoorName;
   Map<String, Offset> _townDoorSpawnPoints = const {};
   String _activeMapName = '';
   bool _transitionStarted = false;
@@ -1542,6 +1573,20 @@ class RoomGame extends FlameGame with HasCollisionDetection {
   bool _showTutorialChoiceOnStart = false;
   bool _initialLoadReady = false;
   bool _isTownMap = false;
+  bool _isCloseCameraMap = false;
+
+  /// Small indoor maps where the camera follows the player a little closer
+  /// instead of showing the whole room.
+  static const _closeCameraMaps = {
+    MapNames.clinic,
+    MapNames.library,
+    MapNames.store,
+    MapNames.hotel,
+    MapNames.waterStation,
+  };
+
+  /// How much closer than "whole room on screen" those maps are shown.
+  static const closeCameraZoom = 1.4;
   bool _isSchoolMap = false;
   bool _isClinicMap = false;
   bool _isTaskRoom = false;
@@ -1553,6 +1598,10 @@ class RoomGame extends FlameGame with HasCollisionDetection {
   bool _isShowingL3FinaleClosingDialogue = false;
   bool _isShowingL4FinalTestIntro = false;
   bool _isShowingL4FinaleClosingDialogue = false;
+  bool _isShowingBuildingFinalTestIntro = false;
+  bool _isShowingBuildingFinaleClosingDialogue = false;
+  int? _activeBuildingDialogueLevel;
+  int? _activeBuildingDialogueTask;
   int? _activeClinicDialogueTask;
   int? _activeAttendanceDialogueTask;
   int? _activeGradeDialogueTask;
@@ -1584,6 +1633,10 @@ class RoomGame extends FlameGame with HasCollisionDetection {
   L4T3Progress _levelFourGradesTask3Progress = L4T3Progress.initial;
   L4T4Progress _levelFourGradesTask4Progress = L4T4Progress.initial;
   L4T5Progress _levelFourGradesTask5Progress = L4T5Progress.initial;
+  final Map<String, LevelTaskProgress> _buildingTaskProgress = {
+    for (final level in buildingLevels)
+      for (final task in level.tasks) task.puzzle.id: LevelTaskProgress.initial,
+  };
   String _activePuzzleId = l1T1Puzzle.id;
   Future<void> _pendingFlowSave = Future<void>.value();
   Player? _player;
@@ -1624,6 +1677,10 @@ class RoomGame extends FlameGame with HasCollisionDetection {
       'levelTwoFinalTest',
       'levelThreeFinalTest',
       'levelFourFinalTest',
+      'levelFiveFinalTest',
+      'levelSixFinalTest',
+      'levelSevenFinalTest',
+      'levelEightFinalTest',
     }.contains,
   );
 
@@ -1687,13 +1744,94 @@ class RoomGame extends FlameGame with HasCollisionDetection {
 
   String get activePuzzleId => _activePuzzleId;
 
+  PuzzleData? get activeBuildingPuzzleData =>
+      buildingPuzzlesById[_activePuzzleId];
+
+  LevelTaskProgress buildingTaskProgress(String puzzleId) {
+    final progress = _buildingTaskProgress[puzzleId];
+    if (progress == null) {
+      throw ArgumentError.value(puzzleId, 'puzzleId', 'Unknown building task.');
+    }
+    return progress;
+  }
+
   GameFlowProgress get gameFlowProgress => _flowProgress;
 
   String get activeMapName => _activeMapName;
 
+  /// The map the player is on; the HUD shows the MAP button in the town.
+  final ValueNotifier<String> currentMap = ValueNotifier<String>('');
+
+  ui.Image? _townMapImage;
+
+  /// A picture of the town with the player's position and labelled places,
+  /// for the HUD's town map. Null when the player is not in the town.
+  Future<TownMapSnapshot?> captureTownMap() async {
+    final map = _loadedTiledMap;
+    final player = _player;
+    if (!_isTownMap || map == null || player == null) return null;
+    final mapSize = Size(_mapSize.x, _mapSize.y);
+    if (mapSize.isEmpty) return null;
+
+    // The tiles never change while playing, so one picture is enough.
+    var image = _townMapImage;
+    if (image == null) {
+      const scale = 0.5;
+      final maps = _mapComponents.whereType<TiledComponent>().toList()
+        ..sort((a, b) => a.priority.compareTo(b.priority));
+      final recorder = ui.PictureRecorder();
+      final canvas = Canvas(recorder)..scale(scale);
+      for (final tiled in maps) {
+        // The tile map itself, without the see-through effect around the
+        // player that the foreground component adds.
+        tiled.tileMap.render(canvas);
+      }
+      final picture = recorder.endRecording();
+      image = await picture.toImage(
+        (mapSize.width * scale).ceil(),
+        (mapSize.height * scale).ceil(),
+      );
+      picture.dispose();
+      _townMapImage = image;
+    }
+
+    final toWorldX = _tileSize / map.tileWidth;
+    final toWorldY = _tileSize / map.tileHeight;
+    final places = <TownMapPlace>[
+      for (final layer in map.layers.whereType<ObjectGroup>())
+        for (final object in layer.objects)
+          if (townMapPlaceNames[object.name] case final label?)
+            TownMapPlace(
+              label,
+              Offset(
+                ((object.x + object.width / 2) * toWorldX).clamp(
+                  0,
+                  mapSize.width,
+                ),
+                ((object.y + object.height / 2) * toWorldY).clamp(
+                  0,
+                  mapSize.height,
+                ),
+              ),
+            ),
+    ];
+    return TownMapSnapshot(
+      image: image,
+      mapSize: mapSize,
+      player: Offset(
+        player.position.x + player.size.x / 2,
+        player.position.y + player.size.y / 2,
+      ),
+      places: places,
+    );
+  }
+
   List<DialogueLine>? get activeDialogue => _activeDialogue;
 
   final ValueNotifier<String?> objectiveHint = ValueNotifier<String?>(null);
+
+  /// Curriculum level shown in the HUD's LV badge (1 to 4).
+  final ValueNotifier<int> hudLevel = ValueNotifier<int>(1);
   final ValueNotifier<List<TaskGuideEntry>> taskGuideEntries =
       ValueNotifier<List<TaskGuideEntry>>([]);
   final ValueNotifier<bool> taskPcMarkerVisible = ValueNotifier<bool>(false);
@@ -1820,6 +1958,12 @@ class RoomGame extends FlameGame with HasCollisionDetection {
 
   void interact(String objectId, {MapTransitionConfig? transition}) {
     if (controlsLocked) return;
+    if (objectId.startsWith(townsfolkObjectPrefix)) {
+      if (nearZone.value == objectId) {
+        _talkToTownsperson(objectId.substring(townsfolkObjectPrefix.length));
+      }
+      return;
+    }
 
     MapTriggerDefinition? trigger;
     for (final definition in mapTriggerRegistry) {
@@ -1831,7 +1975,10 @@ class RoomGame extends FlameGame with HasCollisionDetection {
     }
     if (trigger == null) return;
     if ((trigger.action == MapTriggerAction.clinicNpc ||
-            trigger.action == MapTriggerAction.clinicPc) &&
+            trigger.action == MapTriggerAction.clinicPc ||
+            trigger.action == MapTriggerAction.buildingNpc ||
+            trigger.action == MapTriggerAction.buildingPc ||
+            trigger.action == MapTriggerAction.idlePc) &&
         nearZone.value != objectId) {
       return;
     }
@@ -1867,6 +2014,12 @@ class RoomGame extends FlameGame with HasCollisionDetection {
         return;
       case MapTriggerAction.clinicNpc:
         if (_isClinicMap) _openDrReyesDialogue();
+        return;
+      case MapTriggerAction.buildingNpc:
+        _openBuildingLevelDialogue();
+        return;
+      case MapTriggerAction.buildingPc:
+        _openBuildingLevelPuzzle();
         return;
       case MapTriggerAction.clinicPc:
         if (!_isClinicMap) return;
@@ -2008,6 +2161,7 @@ class RoomGame extends FlameGame with HasCollisionDetection {
         _startRouteTransition(trigger);
         return;
       case MapTriggerAction.lockedDoor:
+      case MapTriggerAction.idlePc:
         lockedDoorMessage.value = trigger.lockedMessage;
         return;
     }
@@ -2062,10 +2216,13 @@ class RoomGame extends FlameGame with HasCollisionDetection {
     }
 
     lockedDoorMessage.value = null;
-    final targetSpawnPoint = route.targetDoorId == null
+    final returnsToTown = targetMap == MapNames.town;
+    final targetSpawnPoint = route.targetDoorId == null || !returnsToTown
         ? null
         : _townDoorSpawnPoints[route.targetDoorId];
-    if (route.targetDoorId != null && targetSpawnPoint == null) {
+    if (returnsToTown &&
+        route.targetDoorId != null &&
+        targetSpawnPoint == null) {
       throw StateError(
         'Map "${tiledMapFileName(MapNames.town)}" is missing the return '
         'point for "${route.targetDoorId}".',
@@ -2075,6 +2232,8 @@ class RoomGame extends FlameGame with HasCollisionDetection {
       targetMap,
       spawnPoint: targetSpawnPoint,
       spawnObjectName: route.targetSpawnObjectId,
+      // Other maps (the airport's hotel door) are read when they load.
+      spawnDoorName: returnsToTown ? null : route.targetDoorId,
     );
   }
 
@@ -2141,12 +2300,14 @@ class RoomGame extends FlameGame with HasCollisionDetection {
     String destination, {
     Offset? spawnPoint,
     String? spawnObjectName,
+    String? spawnDoorName,
   }) {
     if (_transitionStarted) return;
     _transitionStarted = true;
     _doorDestinationName = destination;
     _doorDestinationSpawnPoint = spawnPoint;
     _doorDestinationSpawnObjectName = spawnObjectName;
+    _doorDestinationSpawnDoorName = spawnDoorName;
     inputLocked.value = true;
     nearZone.value = null;
     lockedDoorMessage.value = null;
@@ -2165,6 +2326,7 @@ class RoomGame extends FlameGame with HasCollisionDetection {
         destination,
         spawnPoint: _doorDestinationSpawnPoint,
         spawnObjectName: _doorDestinationSpawnObjectName,
+        spawnDoorName: _doorDestinationSpawnDoorName,
         waitForMount: true,
       ));
     } catch (_) {
@@ -2179,6 +2341,7 @@ class RoomGame extends FlameGame with HasCollisionDetection {
     _doorDestinationName = null;
     _doorDestinationSpawnPoint = null;
     _doorDestinationSpawnObjectName = null;
+    _doorDestinationSpawnDoorName = null;
     _doorDestinationLoadFuture = null;
     _transitionStarted = false;
     nearZone.value = null;
@@ -2187,7 +2350,61 @@ class RoomGame extends FlameGame with HasCollisionDetection {
     resumeEngine();
   }
 
+  void _talkToTownsperson(String id) {
+    final lines = _townCrowd?.beginTalk(id);
+    if (lines == null) return;
+    lockedDoorMessage.value = null;
+    _talkingTownspersonId = id;
+    _activeDialogue = lines;
+    pauseEngine();
+    showOverlay('miaDialogue');
+  }
+
+  /// Ends a chat with someone in town; true if one was going on.
+  bool _endTownspersonTalk() {
+    final id = _talkingTownspersonId;
+    if (id == null) return false;
+    _talkingTownspersonId = null;
+    _townCrowd?.endTalk(id);
+    _activeDialogue = null;
+    _releaseTaskOverlay('miaDialogue');
+    return true;
+  }
+
   Future<void> finishMiaDialogue() async {
+    if (_endTownspersonTalk()) return;
+    final buildingDialogueLevel = _activeBuildingDialogueLevel;
+    if (buildingDialogueLevel != null) {
+      if (_isShowingBuildingFinalTestIntro) {
+        _isShowingBuildingFinalTestIntro = false;
+        _activeBuildingDialogueLevel = null;
+        _activeDialogue = null;
+        hideOverlay('miaDialogue');
+        showOverlay(_buildingFinalTestOverlayName(buildingDialogueLevel));
+        return;
+      }
+      if (_isShowingBuildingFinaleClosingDialogue) {
+        _isShowingBuildingFinaleClosingDialogue = false;
+        _activeBuildingDialogueLevel = null;
+        _activeDialogue = null;
+        _releaseTaskOverlay('miaDialogue');
+        return;
+      }
+      final taskNumber = _activeBuildingDialogueTask;
+      if (taskNumber != null) {
+        final level = _buildingLevel(buildingDialogueLevel);
+        final task = level.tasks[taskNumber - 1];
+        await saveBuildingTaskProgress(
+          task.puzzle.id,
+          _buildingTaskProgress[task.puzzle.id]!.copyWith(introSeen: true),
+        );
+        _activeBuildingDialogueLevel = null;
+        _activeBuildingDialogueTask = null;
+        _activeDialogue = null;
+        _releaseTaskOverlay('miaDialogue');
+        return;
+      }
+    }
     final attendanceTask = _activeAttendanceDialogueTask;
     if (attendanceTask == 1) {
       await saveLevelTwoAttendanceProgress(
@@ -2533,6 +2750,19 @@ class RoomGame extends FlameGame with HasCollisionDetection {
     _updateObjectiveHints();
   }
 
+  Future<void> saveBuildingTaskProgress(
+    String puzzleId,
+    LevelTaskProgress progress,
+  ) async {
+    if (!_buildingTaskProgress.containsKey(puzzleId)) {
+      throw ArgumentError.value(puzzleId, 'puzzleId', 'Unknown building task.');
+    }
+    final store = gameState;
+    if (store != null) await store.saveBuildingTask(puzzleId, progress);
+    _buildingTaskProgress[puzzleId] = progress;
+    _updateObjectiveHints();
+  }
+
   Future<void> persistProgress() async {
     final state = gameState;
     if (state == null) return;
@@ -2558,6 +2788,9 @@ class RoomGame extends FlameGame with HasCollisionDetection {
     await state.saveL4T3(_levelFourGradesTask3Progress);
     await state.saveL4T4(_levelFourGradesTask4Progress);
     await state.saveL4T5(_levelFourGradesTask5Progress);
+    for (final entry in _buildingTaskProgress.entries) {
+      await state.saveBuildingTask(entry.key, entry.value);
+    }
     await state.saveGameFlowProgress(_flowProgress);
   }
 
@@ -2653,7 +2886,45 @@ class RoomGame extends FlameGame with HasCollisionDetection {
     showOverlay('miaDialogue');
   }
 
+  void leaveLevelFiveFinalTest() => _leaveBuildingFinalTest(5);
+
+  void leaveLevelSixFinalTest() => _leaveBuildingFinalTest(6);
+
+  void leaveLevelSevenFinalTest() => _leaveBuildingFinalTest(7);
+
+  void leaveLevelEightFinalTest() => _leaveBuildingFinalTest(8);
+
+  Future<void> completeLevelFiveFinalTest() => _completeBuildingFinalTest(5);
+
+  Future<void> completeLevelSixFinalTest() => _completeBuildingFinalTest(6);
+
+  Future<void> completeLevelSevenFinalTest() => _completeBuildingFinalTest(7);
+
+  Future<void> completeLevelEightFinalTest() => _completeBuildingFinalTest(8);
+
+  void _leaveBuildingFinalTest(int levelNumber) {
+    hideOverlay(_buildingFinalTestOverlayName(levelNumber));
+    _activeBuildingDialogueLevel = null;
+    _releaseTaskOverlay(_buildingFinalTestOverlayName(levelNumber));
+  }
+
+  Future<void> _completeBuildingFinalTest(int levelNumber) async {
+    final level = _buildingLevel(levelNumber);
+    final lastTask = level.tasks.last;
+    await saveBuildingTaskProgress(
+      lastTask.puzzle.id,
+      _buildingTaskProgress[lastTask.puzzle.id]!.copyWith(testCompleted: true),
+    );
+    hideOverlay(_buildingFinalTestOverlayName(levelNumber));
+    _activeBuildingDialogueLevel = levelNumber;
+    _activeDialogue = level.finaleDialogue;
+    _isShowingBuildingFinaleClosingDialogue = true;
+    pauseEngine();
+    showOverlay('miaDialogue');
+  }
+
   void cancelMiaDialogue() {
+    if (_endTownspersonTalk()) return;
     _isShowingFinalTestIntro = false;
     _isShowingFinaleClosingDialogue = false;
     _isShowingL2FinalTestIntro = false;
@@ -2662,6 +2933,10 @@ class RoomGame extends FlameGame with HasCollisionDetection {
     _isShowingL3FinaleClosingDialogue = false;
     _isShowingL4FinalTestIntro = false;
     _isShowingL4FinaleClosingDialogue = false;
+    _isShowingBuildingFinalTestIntro = false;
+    _isShowingBuildingFinaleClosingDialogue = false;
+    _activeBuildingDialogueLevel = null;
+    _activeBuildingDialogueTask = null;
     _activeClinicDialogueTask = null;
     _activeAttendanceDialogueTask = null;
     _activeGradeDialogueTask = null;
@@ -2684,6 +2959,18 @@ class RoomGame extends FlameGame with HasCollisionDetection {
     }
     if (_activeUiOverlays.contains('levelFourFinalTest')) {
       leaveLevelFourFinalTest();
+    }
+    if (_activeUiOverlays.contains('levelFiveFinalTest')) {
+      leaveLevelFiveFinalTest();
+    }
+    if (_activeUiOverlays.contains('levelSixFinalTest')) {
+      leaveLevelSixFinalTest();
+    }
+    if (_activeUiOverlays.contains('levelSevenFinalTest')) {
+      leaveLevelSevenFinalTest();
+    }
+    if (_activeUiOverlays.contains('levelEightFinalTest')) {
+      leaveLevelEightFinalTest();
     }
   }
 
@@ -2878,6 +3165,170 @@ class RoomGame extends FlameGame with HasCollisionDetection {
     showOverlay('miaDialogue');
   }
 
+  void _openBuildingLevelDialogue() {
+    final level = buildingLevelsByMap[_activeMapName];
+    if (level == null) return;
+    final currentIndex = level.tasks.indexWhere(
+      (task) => !_buildingTaskProgress[task.puzzle.id]!.completed,
+    );
+    if (currentIndex < 0) {
+      final lastProgress = _buildingTaskProgress[level.tasks.last.puzzle.id]!;
+      if (lastProgress.testCompleted) {
+        lockedDoorMessage.value = level.levelCompleteHint;
+        return;
+      }
+      _activeBuildingDialogueLevel = level.number;
+      _isShowingBuildingFinalTestIntro = true;
+      _activeDialogue = level.finalTestIntroDialogue;
+    } else {
+      final task = level.tasks[currentIndex];
+      final progress = _buildingTaskProgress[task.puzzle.id]!;
+      if (progress.introSeen) {
+        lockedDoorMessage.value = task.computerHint;
+        return;
+      }
+      _activeBuildingDialogueLevel = level.number;
+      _activeBuildingDialogueTask = currentIndex + 1;
+      _activeDialogue = task.introDialogue;
+    }
+    lockedDoorMessage.value = null;
+    pauseEngine();
+    showOverlay('miaDialogue');
+  }
+
+  void _openBuildingLevelPuzzle() {
+    final level = buildingLevelsByMap[_activeMapName];
+    if (level == null) return;
+    final taskIndex = level.tasks.indexWhere(
+      (candidate) => !_buildingTaskProgress[candidate.puzzle.id]!.completed,
+    );
+    if (taskIndex < 0) {
+      final lastProgress = _buildingTaskProgress[level.tasks.last.puzzle.id]!;
+      lockedDoorMessage.value = lastProgress.testCompleted
+          ? level.levelCompleteHint
+          : level.finalTestHint;
+      return;
+    }
+    final task = level.tasks[taskIndex];
+    final progress = _buildingTaskProgress[task.puzzle.id]!;
+    if (!progress.introSeen) {
+      lockedDoorMessage.value = task.talkHint;
+      return;
+    }
+    lockedDoorMessage.value = null;
+    _activePuzzleId = task.puzzle.id;
+    onPuzzleRequested?.call(task.puzzle.id.toLowerCase());
+    pauseEngine();
+    showOverlay('puzzle');
+  }
+
+  BuildingLevelContent _buildingLevel(int levelNumber) =>
+      buildingLevels.singleWhere((level) => level.number == levelNumber);
+
+  String _buildingFinalTestOverlayName(int levelNumber) =>
+      'level${switch (levelNumber) {
+        5 => 'Five',
+        6 => 'Six',
+        7 => 'Seven',
+        8 => 'Eight',
+        _ => throw ArgumentError.value(levelNumber, 'levelNumber'),
+      }}FinalTest';
+
+  bool _buildingNpcMarkerVisible(String mapName) {
+    final level = buildingLevelsByMap[mapName];
+    if (level == null) return false;
+    final currentIndex = level.tasks.indexWhere(
+      (task) => !_buildingTaskProgress[task.puzzle.id]!.completed,
+    );
+    if (currentIndex >= 0) {
+      return !_buildingTaskProgress[level.tasks[currentIndex].puzzle.id]!
+          .introSeen;
+    }
+    return !_buildingTaskProgress[level.tasks.last.puzzle.id]!.testCompleted;
+  }
+
+  bool _buildingPcMarkerVisible(String mapName) {
+    final level = buildingLevelsByMap[mapName];
+    if (level == null) return false;
+    final currentIndex = level.tasks.indexWhere(
+      (task) => !_buildingTaskProgress[task.puzzle.id]!.completed,
+    );
+    return currentIndex >= 0 &&
+        _buildingTaskProgress[level.tasks[currentIndex].puzzle.id]!.introSeen;
+  }
+
+  void _updateBuildingLevelHints(BuildingLevelContent level) {
+    final currentIndex = level.tasks.indexWhere(
+      (task) => !_buildingTaskProgress[task.puzzle.id]!.completed,
+    );
+    final finalProgress = _buildingTaskProgress[level.tasks.last.puzzle.id]!;
+    objectiveHint.value = currentIndex >= 0
+        ? _buildingTaskProgress[level.tasks[currentIndex].puzzle.id]!.introSeen
+              ? level.tasks[currentIndex].computerHint
+              : level.tasks[currentIndex].talkHint
+        : finalProgress.testCompleted
+        ? level.levelCompleteHint
+        : level.finalTestHint;
+    hudLevel.value = level.number;
+    tutorialPcMarkerVisible.value = false;
+    taskPcMarkerVisible.value = _buildingPcMarkerVisible(level.mapName);
+    taskGuideEntries.value = [
+      for (var index = 0; index < level.tasks.length; index++)
+        _buildingTaskGuideEntry(level, index, currentIndex),
+      if (currentIndex < 0)
+        TaskGuideEntry(
+          title: 'L${level.number}-END · Final program test',
+          description: finalProgress.testCompleted
+              ? 'Level complete.'
+              : 'Talk to ${level.managerName} to run the final test.',
+          status: finalProgress.testCompleted
+              ? TaskGuideStatus.complete
+              : TaskGuideStatus.active,
+        ),
+    ];
+    for (final zone in _mapComponents.whereType<InteractZone>()) {
+      if (zone.action == level.pcObjectId) {
+        zone.setTaskMarkerVisible(taskPcMarkerVisible.value);
+      } else if (zone.action == level.npcObjectId) {
+        zone.setTaskMarkerVisible(_buildingNpcMarkerVisible(level.mapName));
+      }
+    }
+  }
+
+  TaskGuideEntry _buildingTaskGuideEntry(
+    BuildingLevelContent level,
+    int index,
+    int currentIndex,
+  ) {
+    final task = level.tasks[index];
+    final progress = _buildingTaskProgress[task.puzzle.id]!;
+    final description = progress.completed
+        ? 'Task complete.'
+        : index > currentIndex
+        ? 'Complete Task $index to unlock this task.'
+        : progress.introSeen
+        ? 'Go to the ${_buildingPlaceName(level)} computer to finish Task ${index + 1}.'
+        : 'Talk to ${level.managerName} to get started.';
+    return TaskGuideEntry(
+      title: 'L${level.number}-T${index + 1} · ${task.puzzle.fileName}',
+      description: description,
+      status: progress.completed
+          ? TaskGuideStatus.complete
+          : index == currentIndex
+          ? TaskGuideStatus.active
+          : TaskGuideStatus.locked,
+    );
+  }
+
+  String _buildingPlaceName(BuildingLevelContent level) =>
+      switch (level.number) {
+        5 => 'library',
+        6 => 'water-station',
+        7 => 'store',
+        8 => 'reception',
+        _ => throw ArgumentError.value(level.number, 'level'),
+      };
+
   void _openPuzzle() {
     if (!_levelOneProgress.completed) {
       if (!_levelOneProgress.introSeen) {
@@ -2924,6 +3375,7 @@ class RoomGame extends FlameGame with HasCollisionDetection {
 
   void _updateObjectiveHints() {
     if (_activeMapName == _homeMapName) {
+      hudLevel.value = 1;
       final choiceMade = _flowProgress.tutorialChoiceMade;
       final tutorialComplete = _flowProgress.tutorialCompleted;
       objectiveHint.value = !choiceMade
@@ -2964,6 +3416,7 @@ class RoomGame extends FlameGame with HasCollisionDetection {
     }
 
     if (_isClinicMap) {
+      hudLevel.value = 3;
       final taskOne = _levelThreeClinicProgress;
       final taskTwo = _levelThreeClinicTask2Progress;
       final taskThree = _levelThreeClinicTask3Progress;
@@ -3127,6 +3580,7 @@ class RoomGame extends FlameGame with HasCollisionDetection {
           taskFour.completed &&
           taskFive.completed;
       final levelTwoComplete = taskFive.testCompleted;
+      hudLevel.value = levelTwoComplete ? 4 : 2;
       final gradeTaskOne = _levelFourGradesTask1Progress;
       final gradeTaskTwo = _levelFourGradesTask2Progress;
       final gradeTaskThree = _levelFourGradesTask3Progress;
@@ -3385,6 +3839,12 @@ class RoomGame extends FlameGame with HasCollisionDetection {
       return;
     }
 
+    final buildingLevel = buildingLevelsByMap[_activeMapName];
+    if (buildingLevel != null) {
+      _updateBuildingLevelHints(buildingLevel);
+      return;
+    }
+
     if (!_isTaskRoom) {
       objectiveHint.value = null;
       tutorialPcMarkerVisible.value = false;
@@ -3401,6 +3861,7 @@ class RoomGame extends FlameGame with HasCollisionDetection {
     }
 
     tutorialPcMarkerVisible.value = false;
+    hudLevel.value = 1;
     final (
       completed,
       introSeen,
@@ -3638,9 +4099,19 @@ class RoomGame extends FlameGame with HasCollisionDetection {
     final door = doors.single;
     final xScale = _tileSize / map.tileWidth;
     final yScale = _tileSize / map.tileHeight;
+    final mapHeight = map.height * _tileSize;
+    final below = (door.y + door.height) * yScale + _doorExitGap;
+    // A door on the bottom edge of the map (a road out of town) has no room
+    // below it, so the player comes back just above it instead.
+    final y = below + _tileSize <= mapHeight
+        ? below
+        : door.y * yScale - _tileSize - _doorExitGap;
     return Offset(
-      door.x * xScale + (door.width * xScale - _tileSize) / 2,
-      (door.y + door.height) * yScale + _doorExitGap,
+      (door.x * xScale + (door.width * xScale - _tileSize) / 2).clamp(
+        0,
+        map.width * _tileSize - _tileSize,
+      ),
+      y.clamp(0, mapHeight - _tileSize),
     );
   }
 
@@ -3685,6 +4156,73 @@ class RoomGame extends FlameGame with HasCollisionDetection {
       mia.x * _tileSize / map.tileWidth,
       mia.y * _tileSize / map.tileHeight,
     );
+  }
+
+  /// Characters placed as tile objects in a map's `NPC` object layer, for
+  /// maps that have no character code of their own (store, hotel, water
+  /// station, library).
+  Future<List<FacingCharacter>> _npcCharactersFromMap(TiledMap map) async {
+    final characters = <FacingCharacter>[];
+    final objects = map.layers
+        .whereType<ObjectGroup>()
+        .where((layer) => layer.name == 'NPC')
+        .expand((layer) => layer.objects)
+        .where((object) => object.gid != null && object.rotation == 0);
+    for (final object in objects) {
+      final gid = object.gid! & 0x1fffffff;
+      final tileset = map.tilesetByTileGId(gid);
+      final imageSource = tileset.image?.source;
+      final columns = tileset.columns;
+      final firstGid = tileset.firstGid;
+      if (imageSource == null ||
+          columns == null ||
+          columns <= 0 ||
+          firstGid == null) {
+        continue;
+      }
+      // The image path is relative to the tileset file.
+      final tilesetSource = tileset.source;
+      final folder = tilesetSource == null || !tilesetSource.contains('/')
+          ? ''
+          : tilesetSource.substring(0, tilesetSource.lastIndexOf('/') + 1);
+      final path = _normalizeAssetPath('$_imageDirectory$folder$imageSource');
+      try {
+        final image = await Images(prefix: '').load(path);
+        final tileId = gid - firstGid;
+        final xScale = _tileSize / map.tileWidth;
+        final yScale = _tileSize / map.tileHeight;
+        characters.add(
+          FacingCharacter(
+            position: Vector2(
+              object.x * xScale,
+              (object.y - object.height) * yScale,
+            ),
+            spriteSheet: SpriteSheet(
+              image: image,
+              srcSize: Vector2.all(_tileSize),
+            ),
+            initialRow: tileId ~/ columns,
+            initialColumn: tileId % columns,
+          )..priority = 1,
+        );
+      } on Object catch (error) {
+        debugPrint('Warning: could not draw "${object.name}": $error');
+      }
+    }
+    return characters;
+  }
+
+  /// Resolves `.` and `..` in an asset path.
+  static String _normalizeAssetPath(String path) {
+    final parts = <String>[];
+    for (final part in path.split('/')) {
+      if (part == '..') {
+        if (parts.isNotEmpty) parts.removeLast();
+      } else if (part.isNotEmpty && part != '.') {
+        parts.add(part);
+      }
+    }
+    return parts.join('/');
   }
 
   Future<FacingCharacter> _schoolTeacherFromMap(TiledMap map) async {
@@ -3875,6 +4413,48 @@ class RoomGame extends FlameGame with HasCollisionDetection {
     );
   }
 
+  /// Moves a trigger that sits on or past the map edge (an exit door drawn
+  /// under the bottom wall, a road leaving the map) so at least
+  /// [_edgeTriggerDepth] of it is inside the map, where the player can
+  /// touch it.
+  static Rect _insideMap(Rect rect, Size mapSize) {
+    const depth = _edgeTriggerDepth;
+    var left = rect.left;
+    var top = rect.top;
+    var right = rect.right;
+    var bottom = rect.bottom;
+    if (bottom > mapSize.height) {
+      bottom = mapSize.height;
+      top = math.min(top, bottom - depth);
+    }
+    if (top < 0) {
+      top = 0;
+      bottom = math.max(bottom, depth);
+    }
+    if (right > mapSize.width) {
+      right = mapSize.width;
+      left = math.min(left, right - depth);
+    }
+    if (left < 0) {
+      left = 0;
+      right = math.max(right, depth);
+    }
+    return Rect.fromLTRB(left, top, right, bottom);
+  }
+
+  static const _talkAndUseActions = <MapTriggerAction>{
+    MapTriggerAction.tutorialPc,
+    MapTriggerAction.miaPc,
+    MapTriggerAction.miaNpc,
+    MapTriggerAction.schoolPc,
+    MapTriggerAction.schoolNpc,
+    MapTriggerAction.clinicPc,
+    MapTriggerAction.clinicNpc,
+    MapTriggerAction.buildingPc,
+    MapTriggerAction.buildingNpc,
+    MapTriggerAction.idlePc,
+  };
+
   List<InteractZone> interactZonesFromMap(
     TiledMap map, {
     String mapName = 'Tiled map',
@@ -3955,17 +4535,34 @@ class RoomGame extends FlameGame with HasCollisionDetection {
         MapTriggerAction.schoolPc ||
         MapTriggerAction.schoolNpc ||
         MapTriggerAction.clinicPc ||
-        MapTriggerAction.clinicNpc => false,
+        MapTriggerAction.clinicNpc ||
+        MapTriggerAction.buildingPc ||
+        MapTriggerAction.buildingNpc ||
+        MapTriggerAction.idlePc => false,
         _ => true,
       };
-      final zonePosition = Vector2(object.x * xScale, object.y * yScale);
-      final zoneSize = Vector2(object.width * xScale, object.height * yScale);
-      if (route.action == MapTriggerAction.miaNpc ||
-          route.action == MapTriggerAction.schoolNpc ||
-          route.action == MapTriggerAction.clinicNpc) {
+      final zoneRect = _insideMap(
+        Rect.fromLTWH(
+          object.x * xScale,
+          object.y * yScale,
+          object.width * xScale,
+          object.height * yScale,
+        ),
+        Size(map.width * _tileSize, map.height * _tileSize),
+      );
+      final zonePosition = Vector2(zoneRect.left, zoneRect.top);
+      final zoneSize = Vector2(zoneRect.width, zoneRect.height);
+      // Computers and people are used from the spot in front of them, so the
+      // zone is grown around the object. Doors keep their exact size.
+      if (_talkAndUseActions.contains(route.action)) {
         const talkProximityPadding = 20.0;
+        // The front of a desk or counter is where the player stands, and
+        // furniture collision stops the feet short of the object, so the
+        // zone reaches further toward the player.
+        const talkFrontPadding = 36.0;
         zonePosition.sub(Vector2.all(talkProximityPadding));
         zoneSize.add(Vector2.all(talkProximityPadding * 2));
+        zoneSize.y += talkFrontPadding - talkProximityPadding;
       }
       final attendanceMarkerVisible = !_levelTwoAttendanceProgress.completed
           ? _levelTwoAttendanceProgress.introSeen
@@ -4007,6 +4604,16 @@ class RoomGame extends FlameGame with HasCollisionDetection {
           onActivate: interact,
           lockedDoorMessage: lockedDoorMessage,
           activateOnTouch: activateOnTouch,
+          hasTaskMarker: switch (route.action) {
+            MapTriggerAction.tutorialPc ||
+            MapTriggerAction.miaPc ||
+            MapTriggerAction.schoolPc ||
+            MapTriggerAction.clinicPc ||
+            MapTriggerAction.buildingPc ||
+            MapTriggerAction.buildingNpc ||
+            MapTriggerAction.idlePc => true,
+            _ => route.objectId == MapObjectIds.schoolTeacherLevel4Character,
+          },
           taskMarkerVisible: normalizedMapName == MapNames.tutorialRoom
               ? _flowProgress.tutorialChoiceMade &&
                     !_flowProgress.tutorialCompleted
@@ -4048,7 +4655,11 @@ class RoomGame extends FlameGame with HasCollisionDetection {
                         gradeTeacherMarkerVisible ||
                     normalizedMapName == MapNames.clinic &&
                         route.action == MapTriggerAction.clinicPc &&
-                        clinicMarkerVisible,
+                        clinicMarkerVisible ||
+                    route.action == MapTriggerAction.buildingPc &&
+                        _buildingPcMarkerVisible(normalizedMapName) ||
+                    route.action == MapTriggerAction.buildingNpc &&
+                        _buildingNpcMarkerVisible(normalizedMapName),
           position: zonePosition,
           size: zoneSize,
         ),
@@ -4081,6 +4692,11 @@ class RoomGame extends FlameGame with HasCollisionDetection {
       _levelFourGradesTask3Progress = await state.loadL4T3();
       _levelFourGradesTask4Progress = await state.loadL4T4();
       _levelFourGradesTask5Progress = await state.loadL4T5();
+      for (final puzzleId in _buildingTaskProgress.keys.toList()) {
+        _buildingTaskProgress[puzzleId] = await state.loadBuildingTask(
+          puzzleId,
+        );
+      }
       _flowProgress = await state.loadGameFlowProgress();
     }
     l1T1Score.value = _levelOneProgress.score;
@@ -4134,7 +4750,40 @@ class RoomGame extends FlameGame with HasCollisionDetection {
       introSequenceStarted.value = true;
     }
     super.update(dt);
+    _updateTalkProximity();
     _updateInteractionButtonPosition();
+  }
+
+  /// Computers and people become "near" when the player's feet overlap their
+  /// zone. This is checked every frame rather than through the physics
+  /// collision callbacks, which missed overlaps that furniture collision
+  /// caused and so left the TALK / USE button hidden.
+  void _updateTalkProximity() {
+    final player = _player;
+    if (player == null || !player.isMounted) return;
+    final feet = player.footBounds;
+    for (final zone in _mapComponents.whereType<InteractZone>()) {
+      if (zone.activateOnTouch) continue;
+      final near = zone.toRect().overlaps(feet);
+      if (near == zone.isNearPlayer) continue;
+      zone.isNearPlayer = near;
+      if (near) lockedDoorMessage.value = null;
+      _onInteractionZoneChanged(zone, near);
+    }
+    // When zones overlap (a desk next to a person), use the one whose center
+    // is closest to the player's feet.
+    if (_activeInteractionZones.length > 1) {
+      final feetCenter = Offset(feet.center.dx, feet.center.dy);
+      final closest = _activeInteractionZones.reduce(
+        (a, b) =>
+            (a.toRect().center - feetCenter).distanceSquared <=
+                (b.toRect().center - feetCenter).distanceSquared
+            ? a
+            : b,
+      );
+      _activeInteractionZone = closest;
+      if (nearZone.value != closest.action) nearZone.value = closest.action;
+    }
   }
 
   void _onInteractionZoneChanged(InteractZone zone, bool active) {
@@ -4187,7 +4836,12 @@ class RoomGame extends FlameGame with HasCollisionDetection {
         : normalizedName;
   }
 
-  Future<TiledComponent> loadMap(String mapName) async {
+  /// Loads [mapName]. With [fadingForeground], the town map is returned as a
+  /// [FadingForegroundMap] that turns see-through around the player.
+  Future<TiledComponent> loadMap(
+    String mapName, {
+    bool fadingForeground = false,
+  }) async {
     final normalizedName = _normalizeMapName(mapName);
     try {
       if (normalizedName == _homeMapName ||
@@ -4197,14 +4851,29 @@ class RoomGame extends FlameGame with HasCollisionDetection {
         return await _loadMapWithHiddenObjectLayers(normalizedName);
       }
       if (normalizedName != MapNames.town) {
-        return await TiledComponent.load(
-          '$normalizedName.tmx',
+        final source = await rootBundle.loadString(
+          '$_imageDirectory$normalizedName.tmx',
+        );
+        final map = await TiledMap.fromString(
+          source,
+          (path) => FlameTsxProvider.parse(path, rootBundle, _imageDirectory),
+        );
+        final used = _usedTilesets(map);
+        final renderableMap = await RenderableTiledMap.fromTiledMap(
+          map,
           Vector2.all(_tileSize),
-          atlasMaxY: 8192,
-          prefix: _imageDirectory,
+          atlasMaxX: 2048,
+          atlasMaxY: normalizedName == MapNames.hotel ? 16384 : 8192,
           images: _mapImages,
           layerPaintFactory: _tiledLayerPaint,
+          // Only pack the tilesets the tile layers draw from: maps often
+          // keep unused tilesets around, and packing those can overflow the
+          // texture atlas.
+          tsxPackingFilter: used.contains,
         );
+        return fadingForeground
+            ? FadingForegroundMap(renderableMap)
+            : TiledComponent(renderableMap);
       }
 
       final mapFileName = tiledMapFileName(MapNames.town);
@@ -4230,7 +4899,9 @@ class RoomGame extends FlameGame with HasCollisionDetection {
         images: _mapImages,
         layerPaintFactory: _tiledLayerPaint,
       );
-      return TiledComponent(renderableMap);
+      return fadingForeground
+          ? FadingForegroundMap(renderableMap)
+          : TiledComponent(renderableMap);
     } on Object catch (error, stackTrace) {
       Error.throwWithStackTrace(
         StateError(
@@ -4239,6 +4910,24 @@ class RoomGame extends FlameGame with HasCollisionDetection {
         stackTrace,
       );
     }
+  }
+
+  /// The tilesets that the map's tile layers actually use.
+  static Set<Tileset> _usedTilesets(TiledMap map) {
+    final used = <Tileset>{};
+    void addLayer(Layer layer) {
+      if (layer is Group) {
+        layer.layers.forEach(addLayer);
+      } else if (layer is TileLayer) {
+        for (final gid in layer.data ?? const <int>[]) {
+          final id = gid & 0x1fffffff;
+          if (id != 0) used.add(map.tilesetByTileGId(id));
+        }
+      }
+    }
+
+    map.layers.forEach(addLayer);
+    return used;
   }
 
   Future<TiledComponent> _loadMapWithHiddenObjectLayers(String mapName) async {
@@ -4283,10 +4972,47 @@ class RoomGame extends FlameGame with HasCollisionDetection {
     return normalized;
   }
 
+  /// Doors, spawn points and interaction spots, where townsfolk should not
+  /// stand around.
+  static List<Rect> townsfolkNoLoiterAreas(TiledMap map) => [
+    for (final layer in map.layers.whereType<ObjectGroup>())
+      if (layer.name != 'collision')
+        for (final object in layer.objects)
+          Rect.fromLTWH(
+            object.x * _tileSize / map.tileWidth,
+            (object.gid == null ? object.y : object.y - object.height) *
+                _tileSize /
+                map.tileHeight,
+            math.max(object.width * _tileSize / map.tileWidth, 16),
+            math.max(object.height * _tileSize / map.tileHeight, 16),
+          ),
+  ];
+
+  /// What townsfolk walk around: collision boxes and the feet of the
+  /// characters drawn from the map's NPC layer.
+  static List<Rect> townsfolkObstacles(TiledMap map, List<Rect> collisions) {
+    final xScale = _tileSize / map.tileWidth;
+    final yScale = _tileSize / map.tileHeight;
+    return [
+      ...collisions,
+      for (final layer in map.layers.whereType<ObjectGroup>())
+        if (layer.name == 'NPC')
+          for (final object in layer.objects)
+            if (object.gid != null)
+              Rect.fromLTWH(
+                (object.x + 6) * xScale,
+                (object.y - 12) * yScale,
+                (object.width - 12) * xScale,
+                12 * yScale,
+              ),
+    ];
+  }
+
   Future<void> _installMap(
     String mapName, {
     Offset? spawnPoint,
     String? spawnObjectName,
+    String? spawnDoorName,
     bool waitForMount = false,
     bool markBusVideoSeen = false,
   }) async {
@@ -4304,7 +5030,16 @@ class RoomGame extends FlameGame with HasCollisionDetection {
       _townDoorSpawnPoints = townDoorSpawnPointsFromMap(map);
     }
     final mapDefinition = mapObjectMaps[normalizedName];
-    final nextSpawn = spawnPoint == null
+    final doorSpawn = spawnDoorName == null
+        ? null
+        : townDoorSpawnPointFromMap(
+            map,
+            doorName: spawnDoorName,
+            mapName: tiledMapFileName(normalizedName),
+          );
+    final nextSpawn = doorSpawn != null
+        ? Vector2(doorSpawn.dx, doorSpawn.dy)
+        : spawnPoint == null
         ? playerSpawnFromMap(
             map,
             objectName:
@@ -4318,11 +5053,19 @@ class RoomGame extends FlameGame with HasCollisionDetection {
             spawnPoint.dy * _tileSize / map.tileHeight,
           );
 
+    // Maps arranged like the town: layers named above_* draw over the player
+    // and turn see-through around them.
+    final usesAboveLayers =
+        normalizedName != _legacyLayeredHomeMapName &&
+        normalizedName != _schoolMapName &&
+        map.layers.any(
+          (layer) => layer is! ObjectGroup && isForegroundLayerName(layer.name),
+        );
     final upperMap =
         normalizedName == _legacyLayeredHomeMapName ||
-            normalizedName == MapNames.town ||
+            usesAboveLayers ||
             normalizedName == _schoolMapName
-        ? await loadMap(normalizedName)
+        ? await loadMap(normalizedName, fadingForeground: usesAboveLayers)
         : null;
     if (normalizedName == _legacyLayeredHomeMapName) {
       _setVisibleLayers(lowerMap, _baseLayerNames);
@@ -4331,10 +5074,11 @@ class RoomGame extends FlameGame with HasCollisionDetection {
         ..priority = 2;
       _setVisibleLayers(upperMap, const {'wall.2'});
     }
-    if (normalizedName == MapNames.town) {
+    if (usesAboveLayers) {
       final foregroundLayerNames = map.layers
           .where(
-            (layer) => layer is! ObjectGroup && layer.name.startsWith('above_'),
+            (layer) =>
+                layer is! ObjectGroup && isForegroundLayerName(layer.name),
           )
           .map((layer) => layer.name)
           .toSet();
@@ -4401,6 +5145,38 @@ class RoomGame extends FlameGame with HasCollisionDetection {
     final clinicDoctor = normalizedName == MapNames.clinic
         ? await _clinicDoctorFromMap(map)
         : null;
+    final otherCharacters =
+        _closeCameraMaps.contains(normalizedName) &&
+            normalizedName != MapNames.clinic
+        ? await _npcCharactersFromMap(map)
+        : const <FacingCharacter>[];
+    final crowd = townsfolkEnabled && townsfolkOn(normalizedName).isNotEmpty
+        ? await TownCrowd.load(
+            images: _spriteImages,
+            mapName: normalizedName,
+            mapSize: Size(nextMapSize.x, nextMapSize.y),
+            obstacles: townsfolkObstacles(map, nextCollisionBounds),
+            noLoiter: townsfolkNoLoiterAreas(map),
+            random: _townsfolkRandom,
+          )
+        : null;
+    final townsfolkZones = <InteractZone>[
+      for (final person in crowd?.people ?? const <Townsperson>[])
+        if (person.info.talkable)
+          person.talkZone = InteractZone(
+            action: person.info.objectId,
+            onProximityChanged: _onInteractionZoneChanged,
+            onActivate: interact,
+            lockedDoorMessage: lockedDoorMessage,
+            activateOnTouch: false,
+            taskMarkerVisible: false,
+            position: Vector2(
+              person.feet.dx - Townsperson.talkZoneSize.x / 2,
+              person.feet.dy - Townsperson.talkZoneSize.y / 2,
+            ),
+            size: Townsperson.talkZoneSize.clone(),
+          ),
+    ];
     final newPlayer =
         Player._(
             outfit: outfit,
@@ -4411,16 +5187,27 @@ class RoomGame extends FlameGame with HasCollisionDetection {
           ..position = nextSpawn
           .._snapSpritePositionToPixelGrid()
           ..priority = 1;
+    if (upperMap is FadingForegroundMap) upperMap.focus = newPlayer;
+    if (crowd != null) {
+      crowd
+        ..playerFootBounds = (() => newPlayer.footBounds)
+        ..cameraZoom = (() => camera.viewfinder.zoom);
+    }
 
     final nextComponents = <Component>[
       lowerMap,
       ...nextCollisionBounds.map((bounds) => StaticObstacle(bounds: bounds)),
       ...interactZonesFromMap(map, mapName: normalizedName),
+      ...townsfolkZones,
+      ?crowd,
       newPlayer,
+      ?crowd?.frontPass,
+      ?crowd?.bubblePass,
       ?schoolTeacher,
       ?upperMap,
       ?clinicDoctor,
       ?mia,
+      ...otherCharacters,
     ];
 
     if (_mapComponents.isNotEmpty) {
@@ -4433,16 +5220,20 @@ class RoomGame extends FlameGame with HasCollisionDetection {
     interactionButtonPosition.value = null;
     _mapSize = nextMapSize;
     _player = newPlayer;
+    _townCrowd = crowd;
+    _talkingTownspersonId = null;
     _miaCharacter = mia;
     _schoolTeacherCharacter = schoolTeacher;
     _clinicDoctorCharacter = clinicDoctor;
     _isTownMap = normalizedName == MapNames.town;
     _isSchoolMap = normalizedName == _schoolMapName;
     _isClinicMap = normalizedName == MapNames.clinic;
+    _isCloseCameraMap = _closeCameraMaps.contains(normalizedName);
     _isTaskRoom = isTaskRoom;
     _mapComponents = nextComponents;
     _loadedTiledMap = map;
     _activeMapName = normalizedName;
+    currentMap.value = normalizedName;
     _updateObjectiveHints();
     world.addAll(nextComponents);
     _updateCamera();
@@ -4474,6 +5265,9 @@ class RoomGame extends FlameGame with HasCollisionDetection {
       back: SpriteSheet(image: imagesToLoad[2], srcSize: Vector2.all(32)),
     );
   }
+
+  /// Tile layers drawn over the player: `above_trees`, `above_house`, ...
+  static bool isForegroundLayerName(String name) => name.startsWith('above_');
 
   void _setVisibleLayers(TiledComponent tiledComponent, Set<String> names) {
     for (final layer in tiledComponent.tileMap.map.layers) {
@@ -4519,6 +5313,27 @@ class RoomGame extends FlameGame with HasCollisionDetection {
       return;
     }
 
+    final roomZoom = math.min(
+      _viewportSize.x / (_mapSize.x * _roomCameraFitPadding),
+      _viewportSize.y / (_mapSize.y * _roomCameraFitPadding),
+    );
+    if (_isCloseCameraMap) {
+      if (camera.viewport is! MaxViewport) {
+        camera.viewport = MaxViewport();
+      }
+      final cameraTarget = _PixelSnappedPlayerPositionProvider(
+        player: player,
+        zoom: () => camera.viewfinder.zoom,
+        viewportSize: () => _viewportSize,
+        mapSize: _mapSize,
+      );
+      camera
+        ..viewfinder.zoom = roomZoom * closeCameraZoom
+        ..setBounds(null)
+        ..follow(cameraTarget, snap: true);
+      return;
+    }
+
     camera
       ..stop()
       ..setBounds(null);
@@ -4527,10 +5342,7 @@ class RoomGame extends FlameGame with HasCollisionDetection {
     }
     camera.viewfinder
       ..position = _mapSize / 2
-      ..zoom = math.min(
-        _viewportSize.x / (_mapSize.x * _roomCameraFitPadding),
-        _viewportSize.y / (_mapSize.y * _roomCameraFitPadding),
-      );
+      ..zoom = roomZoom;
   }
 
   @override
@@ -4541,8 +5353,10 @@ class RoomGame extends FlameGame with HasCollisionDetection {
     scoreReady.dispose();
     avatarImages.dispose();
     pauseMenuOpen.dispose();
+    currentMap.dispose();
     mapTransitionReady.dispose();
     objectiveHint.dispose();
+    hudLevel.dispose();
     taskGuideEntries.dispose();
     taskPcMarkerVisible.dispose();
     tutorialPcMarkerVisible.dispose();
@@ -4604,24 +5418,13 @@ class InteractZone extends PositionComponent with CollisionCallbacks {
     required bool taskMarkerVisible,
     required Vector2 position,
     required Vector2 size,
+    bool hasTaskMarker = false,
   }) : super(position: position, size: size) {
     debugMode = false;
-    if (action == MapObjectIds.tutorialPc || action == MapObjectIds.miaPc) {
-      final marker = TextComponent(
-        text: action == MapObjectIds.tutorialPc
-            ? intro_data.tutorialComputerMarker
-            : l1T1ComputerMarker,
-        anchor: Anchor.center,
-        position: Vector2(size.x / 2, -24),
-        scale: taskMarkerVisible ? Vector2.all(1) : Vector2.zero(),
-        textRenderer: TextPaint(
-          style: const TextStyle(
-            color: Color(0xFFFFC933),
-            fontFamily: 'monospace',
-            fontSize: 16,
-            fontWeight: FontWeight.bold,
-          ),
-        ),
+    if (hasTaskMarker) {
+      final marker = TaskMarker(
+        position: Vector2(size.x / 2, -6),
+        visible: taskMarkerVisible,
       );
       _taskMarker = marker;
       add(marker);
@@ -4633,13 +5436,17 @@ class InteractZone extends PositionComponent with CollisionCallbacks {
   final ValueNotifier<String?> lockedDoorMessage;
   final void Function(String) onActivate;
   final bool activateOnTouch;
-  TextComponent? _taskMarker;
+  TaskMarker? _taskMarker;
   bool _touchActivated = false;
 
+  /// Whether the player's feet are inside this zone (talk and use zones).
+  bool isNearPlayer = false;
+
+  /// The "!" above this computer or character, if it has one.
+  TaskMarker? get taskMarker => _taskMarker;
+
   void setTaskMarkerVisible(bool visible) {
-    final marker = _taskMarker;
-    if (marker == null) return;
-    marker.scale = visible ? Vector2.all(1) : Vector2.zero();
+    _taskMarker?.visible = visible;
   }
 
   @override
@@ -4655,6 +5462,7 @@ class InteractZone extends PositionComponent with CollisionCallbacks {
   ) {
     super.onCollisionStart(intersectionPoints, other);
     if (other is Player) {
+      isNearPlayer = true;
       lockedDoorMessage.value = null;
       onProximityChanged(this, true);
       if (!_touchActivated && activateOnTouch) {
@@ -4668,10 +5476,74 @@ class InteractZone extends PositionComponent with CollisionCallbacks {
   void onCollisionEnd(PositionComponent other) {
     super.onCollisionEnd(other);
     if (other is Player) {
+      isNearPlayer = false;
       _touchActivated = false;
       lockedDoorMessage.value = null;
       onProximityChanged(this, false);
     }
+  }
+}
+
+/// The bouncing pixel "!" badge over a computer (or character) that has a
+/// task waiting.
+class TaskMarker extends PositionComponent {
+  TaskMarker({required Vector2 position, this.visible = false})
+    : super(
+        position: position,
+        size: Vector2(_columns * _pixel, _rows * _pixel),
+        anchor: Anchor.bottomCenter,
+        priority: 10,
+      );
+
+  static const _pixel = 2.0;
+  static const _columns = 12;
+  static const _rows = 18;
+  static const _ink = Color(0xFF1A0D33);
+  static const _yellow = Color(0xFFFFDA3E);
+  static const _light = Color(0xFFFFF1B8);
+  static const _shade = Color(0xFFC6A326);
+
+  /// Shown only while a task is waiting here.
+  bool visible;
+  double _time = 0;
+
+  @override
+  void update(double dt) {
+    super.update(dt);
+    _time += dt;
+  }
+
+  void _px(Canvas canvas, double x, double y, double w, double h, Color c) {
+    canvas.drawRect(
+      Rect.fromLTWH(x * _pixel, y * _pixel, w * _pixel, h * _pixel),
+      Paint()
+        ..isAntiAlias = false
+        ..color = c,
+    );
+  }
+
+  @override
+  void render(Canvas canvas) {
+    if (!visible) return;
+    // Bob up and down so it catches the eye.
+    final bob = (math.sin(_time * 4) * 1.5).roundToDouble();
+    canvas.save();
+    canvas.translate(0, bob * _pixel);
+    // Badge: dark outline, yellow face with a light top and a darker bottom.
+    _px(canvas, 1, 0, 10, 1, _ink);
+    _px(canvas, 0, 1, 12, 12, _ink);
+    _px(canvas, 1, 13, 10, 1, _ink);
+    _px(canvas, 1, 1, 10, 12, _yellow);
+    _px(canvas, 1, 1, 10, 2, _light);
+    _px(canvas, 1, 11, 10, 2, _shade);
+    // The "!".
+    _px(canvas, 5, 3, 2, 5, _ink);
+    _px(canvas, 5, 9, 2, 2, _ink);
+    // Pointer under the badge.
+    _px(canvas, 4, 14, 4, 1, _ink);
+    _px(canvas, 5, 14, 2, 1, _shade);
+    _px(canvas, 5, 15, 2, 1, _ink);
+    canvas.restore();
   }
 }
 
@@ -4716,6 +5588,116 @@ class FacingCharacter extends PositionComponent {
         _spriteSheet.getSprite(_facingRow, initialColumn),
       ], stepTime: 1)
       ..playing = false;
+  }
+}
+
+/// The town's foreground layers (trees, roofs and other `above_` layers).
+///
+/// When the player walks behind one of them, the tiles around the player
+/// fade so the character stays visible.
+class FadingForegroundMap extends TiledComponent {
+  FadingForegroundMap(super.tileMap);
+
+  /// The character to keep visible.
+  PositionComponent? focus;
+
+  /// How see-through the foreground is around [focus] when fully faded.
+  static const fadedOpacity = 0.35;
+  static const _radius = 46.0;
+  static const _fadeSeconds = 0.18;
+
+  List<bool>? _covered;
+  int _columns = 0;
+  int _rows = 0;
+  double _cellWidth = 32;
+  double _cellHeight = 32;
+  double _fade = 0;
+
+  /// 0 when the foreground is drawn normally, 1 when fully faded.
+  double get fade => _fade;
+
+  /// Marks every cell that has a tile in a visible foreground layer.
+  void _buildCoverage() {
+    final map = tileMap.map;
+    _columns = map.width;
+    _rows = map.height;
+    _cellWidth = tileMap.destTileSize.x;
+    _cellHeight = tileMap.destTileSize.y;
+    final covered = List<bool>.filled(_columns * _rows, false);
+    for (final layer in map.layers.whereType<TileLayer>()) {
+      if (!layer.visible) continue;
+      final data = layer.data;
+      if (data == null) continue;
+      for (var i = 0; i < data.length && i < covered.length; i++) {
+        if (data[i] != 0) covered[i] = true;
+      }
+    }
+    _covered = covered;
+  }
+
+  /// Whether a foreground tile overlaps the focus character's sprite.
+  bool get isFocusCovered {
+    final target = focus;
+    if (target == null) return false;
+    if (_covered == null) _buildCoverage();
+    final covered = _covered!;
+    // A slightly smaller box than the 32 px sprite, so brushing past the
+    // edge of a tree does not fade it.
+    final left = target.position.x + 7;
+    final top = target.position.y + 3;
+    final right = target.position.x + target.size.x - 7;
+    final bottom = target.position.y + target.size.y - 3;
+    final firstColumn = math.max(0, (left / _cellWidth).floor());
+    final lastColumn = math.min(_columns - 1, (right / _cellWidth).floor());
+    final firstRow = math.max(0, (top / _cellHeight).floor());
+    final lastRow = math.min(_rows - 1, (bottom / _cellHeight).floor());
+    for (var row = firstRow; row <= lastRow; row++) {
+      for (var column = firstColumn; column <= lastColumn; column++) {
+        if (covered[row * _columns + column]) return true;
+      }
+    }
+    return false;
+  }
+
+  @override
+  void update(double dt) {
+    super.update(dt);
+    final target = isFocusCovered ? 1.0 : 0.0;
+    final step = dt / _fadeSeconds;
+    _fade = _fade < target
+        ? math.min(target, _fade + step)
+        : math.max(target, _fade - step);
+  }
+
+  @override
+  void renderTree(Canvas canvas) {
+    final target = focus;
+    if (target == null || _fade <= 0.01) {
+      super.renderTree(canvas);
+      return;
+    }
+    canvas.saveLayer(null, Paint());
+    super.renderTree(canvas);
+    // Cut a soft see-through circle out of the foreground around the player.
+    final center = Offset(
+      target.position.x + target.size.x / 2,
+      target.position.y + target.size.y / 2 - 2,
+    );
+    final strength = (1 - fadedOpacity) * _fade;
+    final solid = Color.fromRGBO(0, 0, 0, strength);
+    canvas.drawCircle(
+      center,
+      _radius,
+      Paint()
+        ..blendMode = BlendMode.dstOut
+        ..shader = ui.Gradient.radial(
+          center,
+          _radius,
+          [solid, solid, const Color(0x00000000)],
+          const [0, 0.6, 1],
+        ),
+    );
+    canvas.restore();
   }
 }
 

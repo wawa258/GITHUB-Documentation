@@ -29,6 +29,7 @@ import '../models/l4_t2_progress.dart';
 import '../models/l4_t3_progress.dart';
 import '../models/l4_t4_progress.dart';
 import '../models/l4_t5_progress.dart';
+import '../models/level_task_progress.dart';
 import 'game_progress_service.dart';
 
 class OfflineGameProgressStore implements GameProgressStore {
@@ -49,6 +50,7 @@ class OfflineGameProgressStore implements GameProgressStore {
   static const _levelFourTask3TableName = 'level_four_task3_progress';
   static const _levelFourTask4TableName = 'level_four_task4_progress';
   static const _levelFourTask5TableName = 'level_four_task5_progress';
+  static const _buildingTaskProgressTableName = 'building_task_progress';
   static const _gameFlowTableName = 'game_flow_progress';
 
   static final OfflineGameProgressStore instance = OfflineGameProgressStore();
@@ -102,7 +104,7 @@ class OfflineGameProgressStore implements GameProgressStore {
     return factory.openDatabase(
       path,
       options: sqflite.OpenDatabaseOptions(
-        version: 27,
+        version: 28,
         onCreate: (database, version) async {
           await database.execute('''
             CREATE TABLE $_tableName (
@@ -122,6 +124,7 @@ class OfflineGameProgressStore implements GameProgressStore {
           await _createLevelFourTask3ProgressTable(database);
           await _createLevelFourTask4ProgressTable(database);
           await _createLevelFourTask5ProgressTable(database);
+          await _createBuildingTaskProgressTable(database);
           await _createGameFlowTable(database);
         },
         onUpgrade: (database, oldVersion, newVersion) async {
@@ -319,6 +322,9 @@ class OfflineGameProgressStore implements GameProgressStore {
               'ALTER TABLE $_levelFourTask5TableName ADD COLUMN '
               'test_completed INTEGER NOT NULL DEFAULT 0',
             );
+          }
+          if (oldVersion < 28) {
+            await _createBuildingTaskProgressTable(database);
           }
         },
       ),
@@ -731,6 +737,23 @@ class OfflineGameProgressStore implements GameProgressStore {
     )
   ''');
 
+  static Future<void> _createBuildingTaskProgressTable(
+    sqflite.DatabaseExecutor database,
+  ) => database.execute('''
+    CREATE TABLE $_buildingTaskProgressTableName (
+      user_id TEXT NOT NULL,
+      puzzle_id TEXT NOT NULL,
+      completed INTEGER NOT NULL,
+      intro_seen INTEGER NOT NULL,
+      test_completed INTEGER NOT NULL,
+      score INTEGER NOT NULL,
+      attempts INTEGER NOT NULL,
+      wrong_clicks INTEGER NOT NULL,
+      updated_at TEXT NOT NULL,
+      PRIMARY KEY (user_id, puzzle_id)
+    )
+  ''');
+
   @override
   Future<GameProgress> load(String userId) async {
     _validateUserId(userId);
@@ -806,6 +829,11 @@ class OfflineGameProgressStore implements GameProgressStore {
       );
       await transaction.delete(
         _levelFourTask5TableName,
+        where: 'user_id = ?',
+        whereArgs: [userId],
+      );
+      await transaction.delete(
+        _buildingTaskProgressTableName,
         where: 'user_id = ?',
         whereArgs: [userId],
       );
@@ -2330,6 +2358,73 @@ class OfflineGameProgressStore implements GameProgressStore {
     }, conflictAlgorithm: sqflite.ConflictAlgorithm.replace);
   }
 
+  Future<LevelTaskProgress> loadBuildingTask(
+    String userId,
+    String puzzleId,
+  ) async {
+    _validateUserId(userId);
+    _validatePuzzleId(puzzleId);
+    final database = await _database;
+    final rows = await database.query(
+      _buildingTaskProgressTableName,
+      where: 'user_id = ? AND puzzle_id = ?',
+      whereArgs: [userId, puzzleId],
+      limit: 1,
+    );
+    if (rows.isEmpty) return LevelTaskProgress.initial;
+
+    final row = rows.first;
+    final completed = row['completed'];
+    final introSeen = row['intro_seen'];
+    final testCompleted = row['test_completed'];
+    final score = row['score'];
+    final attempts = row['attempts'];
+    final wrongClicks = row['wrong_clicks'];
+    if (completed is! int ||
+        introSeen is! int ||
+        testCompleted is! int ||
+        score is! int ||
+        attempts is! int ||
+        wrongClicks is! int ||
+        (completed != 0 && completed != 1) ||
+        (introSeen != 0 && introSeen != 1) ||
+        (testCompleted != 0 && testCompleted != 1) ||
+        score < 0 ||
+        attempts < 0 ||
+        wrongClicks < 0) {
+      throw const FormatException('Stored building task progress is invalid.');
+    }
+    return LevelTaskProgress(
+      completed: completed == 1,
+      introSeen: introSeen == 1,
+      testCompleted: testCompleted == 1,
+      score: score,
+      attempts: attempts,
+      wrongClicks: wrongClicks,
+    );
+  }
+
+  Future<void> saveBuildingTask(
+    String userId,
+    String puzzleId,
+    LevelTaskProgress progress,
+  ) async {
+    _validateUserId(userId);
+    _validatePuzzleId(puzzleId);
+    final database = await _database;
+    await database.insert(_buildingTaskProgressTableName, {
+      'user_id': userId,
+      'puzzle_id': puzzleId,
+      'completed': progress.completed ? 1 : 0,
+      'intro_seen': progress.introSeen ? 1 : 0,
+      'test_completed': progress.testCompleted ? 1 : 0,
+      'score': progress.score,
+      'attempts': progress.attempts,
+      'wrong_clicks': progress.wrongClicks,
+      'updated_at': DateTime.now().toUtc().toIso8601String(),
+    }, conflictAlgorithm: sqflite.ConflictAlgorithm.replace);
+  }
+
   Future<GameFlowProgress> loadGameFlowProgress(String userId) async {
     _validateUserId(userId);
     final database = await _database;
@@ -2449,6 +2544,12 @@ class OfflineGameProgressStore implements GameProgressStore {
   void _validateUserId(String userId) {
     if (userId.trim().isEmpty) {
       throw ArgumentError.value(userId, 'userId', 'Must not be empty.');
+    }
+  }
+
+  void _validatePuzzleId(String puzzleId) {
+    if (puzzleId.trim().isEmpty) {
+      throw ArgumentError.value(puzzleId, 'puzzleId', 'Must not be empty.');
     }
   }
 }

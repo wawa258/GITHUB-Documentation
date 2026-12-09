@@ -1,0 +1,399 @@
+import 'dart:math' as math;
+import 'dart:ui' as ui;
+
+import 'package:flutter/material.dart';
+
+import '../data/map_object_ids.dart';
+import 'hud_widgets.dart';
+
+/// Names shown on the town map for the door objects in `town_new.tmx`.
+///
+/// To label another building, add its door object's name from Tiled here.
+const townMapPlaceNames = <String, String>{
+  MapObjectIds.playerDoor: 'Home',
+  MapObjectIds.door1: "Mia's House",
+  MapObjectIds.door2: 'Store',
+  MapObjectIds.door3: 'Sari-Sari Store',
+  MapObjectIds.clinicDoor: 'Clinic',
+  MapObjectIds.schoolDoor: 'School',
+  MapObjectIds.libraryDoor: 'Library',
+  'water_station_door': 'Water Station',
+  'town_hall': 'Town Hall',
+  'airport_map_road': 'To Airport',
+};
+
+/// A labelled place on the town map, in map pixels.
+class TownMapPlace {
+  const TownMapPlace(this.label, this.position);
+
+  final String label;
+  final Offset position;
+}
+
+/// Everything the town map shows: a picture of the map, where the player
+/// stands and the labelled places, all in map pixels.
+class TownMapSnapshot {
+  const TownMapSnapshot({
+    required this.image,
+    required this.mapSize,
+    required this.player,
+    required this.places,
+  });
+
+  final ui.Image image;
+  final Size mapSize;
+  final Offset player;
+  final List<TownMapPlace> places;
+}
+
+/// Full-screen town map opened from the HUD's MAP button.
+class TownMapPanel extends StatelessWidget {
+  const TownMapPanel({
+    super.key,
+    required this.snapshot,
+    required this.onClose,
+    this.playerName = 'You',
+  });
+
+  final TownMapSnapshot snapshot;
+  final VoidCallback onClose;
+  final String playerName;
+
+  @override
+  Widget build(BuildContext context) {
+    return Stack(
+      children: [
+        Positioned.fill(
+          child: GestureDetector(
+            key: const ValueKey('town-map-scrim'),
+            behavior: HitTestBehavior.opaque,
+            onTap: onClose,
+            child: const ColoredBox(color: HudColors.dim),
+          ),
+        ),
+        Positioned.fill(
+          child: SafeArea(
+            child: Padding(
+              padding: const EdgeInsets.all(12),
+              child: Center(
+                child: LayoutBuilder(
+                  builder: (context, constraints) {
+                    // Header 34 + footer 22 + padding and borders.
+                    const chrome = 34.0 + 22.0 + 28.0;
+                    final aspect =
+                        snapshot.mapSize.width / snapshot.mapSize.height;
+                    var mapHeight = math.max(
+                      120.0,
+                      constraints.maxHeight - chrome,
+                    );
+                    var mapWidth = mapHeight * aspect;
+                    if (mapWidth > constraints.maxWidth - 26) {
+                      mapWidth = constraints.maxWidth - 26;
+                      mapHeight = mapWidth / aspect;
+                    }
+                    return HudPanel(
+                      key: const ValueKey('town-map-panel'),
+                      width: mapWidth + 26,
+                      padding: const EdgeInsets.fromLTRB(12, 8, 12, 8),
+                      child: Column(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          _header(),
+                          SizedBox(
+                            width: mapWidth,
+                            height: mapHeight,
+                            child: _TownMapView(
+                              snapshot: snapshot,
+                              playerName: playerName,
+                            ),
+                          ),
+                          _footer(),
+                        ],
+                      ),
+                    );
+                  },
+                ),
+              ),
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+
+  Widget _header() => SizedBox(
+    height: 34,
+    child: Row(
+      children: [
+        const Icon(Icons.map_outlined, size: 16, color: HudColors.yellowIcon),
+        const SizedBox(width: 8),
+        Text('TOWN MAP', style: hudPixel(8, HudColors.yellow)),
+        const SizedBox(width: 10),
+        Expanded(
+          child: Text(
+            'WILLOWMERE HAMLET',
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: hudPixel(6, HudColors.soft),
+          ),
+        ),
+        Tooltip(
+          message: 'Close map',
+          child: Semantics(
+            button: true,
+            label: 'Close map',
+            child: InkWell(
+              key: const ValueKey('town-map-close'),
+              onTap: onClose,
+              child: const SizedBox(
+                width: 34,
+                height: 34,
+                child: Icon(Icons.close, size: 18, color: HudColors.text),
+              ),
+            ),
+          ),
+        ),
+      ],
+    ),
+  );
+
+  Widget _footer() => SizedBox(
+    height: 22,
+    child: Row(
+      children: [
+        const _YouDot(size: 9),
+        const SizedBox(width: 6),
+        Text('YOU', style: hudPixel(5.5, HudColors.text)),
+        const SizedBox(width: 14),
+        const _PlaceDot(),
+        const SizedBox(width: 6),
+        Text('PLACES', style: hudPixel(5.5, HudColors.text)),
+        const Spacer(),
+        Text('M / ESC TO CLOSE', style: hudPixel(5, HudColors.soft)),
+      ],
+    ),
+  );
+}
+
+class _TownMapView extends StatelessWidget {
+  const _TownMapView({required this.snapshot, required this.playerName});
+
+  final TownMapSnapshot snapshot;
+  final String playerName;
+
+  @override
+  Widget build(BuildContext context) {
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final scale = constraints.maxWidth / snapshot.mapSize.width;
+        Offset toView(Offset mapPoint) => mapPoint * scale;
+        final player = toView(snapshot.player);
+        return DecoratedBox(
+          decoration: BoxDecoration(
+            border: Border.all(color: HudColors.deepBorder, width: 2),
+          ),
+          child: ClipRect(
+            child: Stack(
+              clipBehavior: Clip.hardEdge,
+              children: [
+                Positioned.fill(
+                  child: RawImage(
+                    key: const ValueKey('town-map-image'),
+                    image: snapshot.image,
+                    fit: BoxFit.fill,
+                    filterQuality: FilterQuality.medium,
+                  ),
+                ),
+                // A light night tint so the labels stand out.
+                const Positioned.fill(
+                  child: IgnorePointer(
+                    child: ColoredBox(color: Color(0x2A0D0620)),
+                  ),
+                ),
+                for (final place in snapshot.places)
+                  _placeLabel(place, toView(place.position), constraints),
+                Positioned(
+                  left: player.dx - 40,
+                  top: player.dy - 33,
+                  width: 80,
+                  height: 58,
+                  child: Semantics(
+                    label: '$playerName is here',
+                    child: ExcludeSemantics(
+                      child: _PlayerMarker(name: playerName),
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        );
+      },
+    );
+  }
+
+  Widget _placeLabel(
+    TownMapPlace place,
+    Offset point,
+    BoxConstraints constraints,
+  ) {
+    const width = 96.0;
+    // Keep labels inside the map near the edges.
+    final left = (point.dx - width / 2)
+        .clamp(0.0, math.max(0.0, constraints.maxWidth - width))
+        .toDouble();
+    final top = (point.dy - 21)
+        .clamp(0.0, math.max(0.0, constraints.maxHeight - 26))
+        .toDouble();
+    return Positioned(
+      left: left,
+      top: top,
+      width: width,
+      child: IgnorePointer(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Container(
+              padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 3),
+              decoration: BoxDecoration(
+                color: HudColors.panel,
+                border: Border.all(color: HudColors.panelBorder),
+              ),
+              child: Text(
+                place.label.toUpperCase(),
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: hudPixel(5, HudColors.text),
+              ),
+            ),
+            const SizedBox(height: 3),
+            const _PlaceDot(),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _PlayerMarker extends StatefulWidget {
+  const _PlayerMarker({required this.name});
+
+  final String name;
+
+  @override
+  State<_PlayerMarker> createState() => _PlayerMarkerState();
+}
+
+class _PlayerMarkerState extends State<_PlayerMarker>
+    with SingleTickerProviderStateMixin {
+  late final AnimationController _pulse = AnimationController(
+    vsync: this,
+    duration: const Duration(milliseconds: 1200),
+  );
+
+  @override
+  void initState() {
+    super.initState();
+    final reduceMotion = WidgetsBinding
+        .instance
+        .platformDispatcher
+        .accessibilityFeatures
+        .disableAnimations;
+    if (!reduceMotion) _pulse.repeat();
+  }
+
+  @override
+  void dispose() {
+    _pulse.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Column(
+      key: const ValueKey('town-map-player'),
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Container(
+          // Fixed height, so the dot below lands exactly on the player.
+          height: 14,
+          padding: const EdgeInsets.symmetric(horizontal: 5),
+          decoration: BoxDecoration(
+            color: HudColors.yellow,
+            border: Border.all(color: HudColors.ink),
+            boxShadow: const [
+              BoxShadow(color: HudColors.shadow, offset: Offset(0, 2)),
+            ],
+          ),
+          child: Center(
+            widthFactor: 1,
+            child: Text('YOU', style: hudPixel(5.5, HudColors.ink)),
+          ),
+        ),
+        const SizedBox(height: 4),
+        SizedBox(
+          width: 30,
+          height: 30,
+          child: AnimatedBuilder(
+            animation: _pulse,
+            builder: (context, child) =>
+                CustomPaint(painter: _PulsePainter(_pulse.value), child: child),
+            child: const Center(child: _YouDot(size: 12)),
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+class _PulsePainter extends CustomPainter {
+  const _PulsePainter(this.t);
+
+  final double t;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    canvas.drawCircle(
+      size.center(Offset.zero),
+      6 + 9 * t,
+      Paint()
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 2
+        ..color = HudColors.yellow.withValues(alpha: 0.9 * (1 - t)),
+    );
+  }
+
+  @override
+  bool shouldRepaint(_PulsePainter old) => old.t != t;
+}
+
+class _YouDot extends StatelessWidget {
+  const _YouDot({required this.size});
+
+  final double size;
+
+  @override
+  Widget build(BuildContext context) => Container(
+    width: size,
+    height: size,
+    decoration: BoxDecoration(
+      color: HudColors.yellow,
+      shape: BoxShape.circle,
+      border: Border.all(color: HudColors.ink, width: 2),
+    ),
+  );
+}
+
+class _PlaceDot extends StatelessWidget {
+  const _PlaceDot();
+
+  @override
+  Widget build(BuildContext context) => Container(
+    width: 7,
+    height: 7,
+    decoration: BoxDecoration(
+      color: HudColors.soft,
+      border: Border.all(color: HudColors.ink),
+    ),
+  );
+}

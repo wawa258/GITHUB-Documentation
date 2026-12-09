@@ -107,10 +107,7 @@ class OfflineProgressSyncService {
       return merged;
     } catch (error) {
       await _offlineStore.saveSnapshot(userId, localProgress);
-      throw ProgressSyncPendingException(
-        progress: localProgress,
-        cause: error,
-      );
+      throw ProgressSyncPendingException(progress: localProgress, cause: error);
     }
   }
 }

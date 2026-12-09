@@ -11,10 +11,7 @@ class GameScreen extends StatelessWidget {
   Widget build(BuildContext context) {
     return Scaffold(
       body: Center(
-        child: Text(
-          'Welcome, ${player.name}!',
-          style: px(20, cGold),
-        ),
+        child: Text('Welcome, ${player.name}!', style: px(20, cGold)),
       ),
     );
   }

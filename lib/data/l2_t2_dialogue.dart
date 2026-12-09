@@ -16,7 +16,8 @@ const l2T2IntroDialogue = [
   ),
   DialogueLine(
     speaker: 'Mr. Cruz',
-    text: 'My students have names like Maria Santos, with a space in the middle.',
+    text:
+        'My students have names like Maria Santos, with a space in the middle.',
   ),
   DialogueLine(
     speaker: 'You',

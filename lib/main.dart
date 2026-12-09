@@ -9,6 +9,7 @@ import 'firebase_options.dart';
 import 'login_page.dart';
 import 'room_game.dart';
 import 'screens/game_loading_screen.dart';
+import 'screens/startup_steps.dart';
 import 'sign_up_page.dart';
 import 'ui/press_enter_screen.dart';
 
@@ -31,26 +32,34 @@ class MyApp extends StatefulWidget {
 }
 
 class _MyAppState extends State<MyApp> {
-  late Future<void>? _startup = _roomGameOnly ? null : _initializeFirebase();
+  bool _loaded = false;
   bool _hasEnteredTitleScreen = false;
-  bool _loadingAnimationComplete = false;
 
   Future<void> _initializeFirebase() async {
+    if (Firebase.apps.isNotEmpty) return;
     await Firebase.initializeApp(
       options: DefaultFirebaseOptions.currentPlatform,
     );
   }
 
-  void _retryStartup() {
-    setState(() {
-      _loadingAnimationComplete = false;
-      _startup = _initializeFirebase();
-    });
+  void _onLoaded() {
+    if (_loaded || !mounted) return;
+    setState(() => _loaded = true);
   }
 
-  void _onLoadingAnimationComplete() {
-    if (_loadingAnimationComplete || !mounted) return;
-    setState(() => _loadingAnimationComplete = true);
+  Widget _home() {
+    if (!_loaded) {
+      return GameLoadingScreen(
+        steps: startupSteps(services: _initializeFirebase),
+        onComplete: _onLoaded,
+      );
+    }
+    if (!_hasEnteredTitleScreen) {
+      return PressEnterScreen(
+        onEnter: () => setState(() => _hasEnteredTitleScreen = true),
+      );
+    }
+    return const AuthGate();
   }
 
   @override
@@ -68,34 +77,7 @@ class _MyAppState extends State<MyApp> {
         useMaterial3: true,
       ),
       routes: {SignUpPage.routeName: (_) => const SignUpPage()},
-      home: _roomGameOnly
-          ? const RoomScreen()
-          : FutureBuilder<void>(
-              future: _startup,
-              builder: (context, snapshot) {
-                if (snapshot.hasError) {
-                  return GameLoadingScreen(
-                    key: ValueKey(_startup),
-                    error: snapshot.error,
-                    onRetry: _retryStartup,
-                  );
-                }
-                if (snapshot.connectionState != ConnectionState.done ||
-                    !_loadingAnimationComplete) {
-                  return GameLoadingScreen(
-                    key: ValueKey(_startup),
-                    onComplete: _onLoadingAnimationComplete,
-                  );
-                }
-                if (!_hasEnteredTitleScreen) {
-                  return PressEnterScreen(
-                    onEnter: () =>
-                        setState(() => _hasEnteredTitleScreen = true),
-                  );
-                }
-                return const AuthGate();
-              },
-            ),
+      home: _roomGameOnly ? const RoomScreen() : _home(),
     );
   }
 }

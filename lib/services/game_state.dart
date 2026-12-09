@@ -19,6 +19,7 @@ import '../models/l4_t2_progress.dart';
 import '../models/l4_t3_progress.dart';
 import '../models/l4_t4_progress.dart';
 import '../models/l4_t5_progress.dart';
+import '../models/level_task_progress.dart';
 import '../models/game_flow_progress.dart';
 import 'offline_game_progress_store.dart';
 
@@ -133,6 +134,12 @@ class GameState {
 
   Future<void> saveL4T5(L4T5Progress progress) =>
       _store.saveL4T5(userId, progress);
+
+  Future<LevelTaskProgress> loadBuildingTask(String puzzleId) =>
+      _store.loadBuildingTask(userId, puzzleId);
+
+  Future<void> saveBuildingTask(String puzzleId, LevelTaskProgress progress) =>
+      _store.saveBuildingTask(userId, puzzleId, progress);
 
   Future<GameFlowProgress> loadGameFlowProgress() =>
       _store.loadGameFlowProgress(userId);
