@@ -1,3 +1,6 @@
+import 'dart:async';
+
+import 'package:connectivity_plus/connectivity_plus.dart';
 import 'package:flutter/material.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
@@ -7,6 +10,8 @@ import 'auth_database.dart';
 import 'create_player_screen.dart';
 import 'screens/lobby_screen.dart';
 import 'screens/offline_mode_gate.dart';
+import 'services/cloud_save_sync_service.dart';
+import 'services/offline_game_progress_store.dart';
 import 'services/offline_progress_sync_service.dart';
 import 'ui/animated_codenect_background.dart';
 import 'ui/pixel_wordmark.dart';
@@ -978,8 +983,11 @@ class _NativeAuthPanel extends StatelessWidget {
       ),
       SizedBox(height: compact ? 7 : 11),
       _primaryButton('Press start'),
-      SizedBox(height: compact ? 5 : 8),
-      _OfflineModeButton(onPressed: onOfflineMode, compact: true),
+      // Only for an account that has signed in on this phone before.
+      if (onOfflineMode != null) ...[
+        SizedBox(height: compact ? 5 : 8),
+        _OfflineModeButton(onPressed: onOfflineMode, compact: true),
+      ],
       _footer(
         narrow
             ? Row(
@@ -1389,11 +1397,13 @@ class LegacyLoginCard extends StatelessWidget {
                       if (compactLandscape)
                         _compactLoginActions()
                       else ...[
-                        _OfflineModeButton(
-                          onPressed: onOfflineMode,
-                          compact: compact,
-                        ),
-                        SizedBox(height: compact ? 6 : 12),
+                        if (onOfflineMode != null) ...[
+                          _OfflineModeButton(
+                            onPressed: onOfflineMode,
+                            compact: compact,
+                          ),
+                          SizedBox(height: compact ? 6 : 12),
+                        ],
                         Wrap(
                           alignment: WrapAlignment.spaceBetween,
                           runSpacing: compact ? 2 : 8,
@@ -1491,11 +1501,13 @@ class LegacyLoginCard extends StatelessWidget {
     height: 40,
     child: Row(
       children: [
-        Expanded(
-          flex: 5,
-          child: _OfflineModeButton(onPressed: onOfflineMode, compact: true),
-        ),
-        const SizedBox(width: 8),
+        if (onOfflineMode != null) ...[
+          Expanded(
+            flex: 5,
+            child: _OfflineModeButton(onPressed: onOfflineMode, compact: true),
+          ),
+          const SizedBox(width: 8),
+        ],
         Expanded(
           flex: 5,
           child: Column(
@@ -1951,11 +1963,12 @@ class LegacyAuthScene extends StatelessWidget {
                   bounds: const Rect.fromLTWH(614, 344, 146, 28),
                   onPressed: busy ? null : () => onSwitchMode(true),
                 ),
-                _action(
-                  label: 'Play offline',
-                  bounds: const Rect.fromLTWH(466, 366, 294, 22),
-                  onPressed: busy ? null : onOfflineMode,
-                ),
+                if (onOfflineMode != null)
+                  _action(
+                    label: 'Play offline',
+                    bounds: const Rect.fromLTWH(466, 366, 294, 22),
+                    onPressed: busy ? null : onOfflineMode,
+                  ),
               ],
               if (isSignUp && !isRecoveringPassword && !passwordUpdated)
                 _action(
@@ -2442,28 +2455,58 @@ class LoginPage extends LoginScreen {
 }
 
 class AuthGate extends StatefulWidget {
-  const AuthGate({super.key});
+  const AuthGate({super.key, this.store});
+
+  /// The phone's save database; the shared one unless a test passes another.
+  final OfflineGameProgressStore? store;
 
   @override
   State<AuthGate> createState() => _AuthGateState();
 }
 
+/// Decides between signing in, playing online and playing offline.
+///
+///  - A player who never signed in on this phone must sign up or sign in;
+///    "Play offline" isn't offered.
+///  - Once an account has signed in here (and made a character), it can be
+///    played offline: progress is saved on the phone and synced to Firebase
+///    when the player is online again.
 class _AuthGateState extends State<AuthGate> {
-  bool _offlineMode = false;
-  String? _offlineUserId;
+  OfflineGameProgressStore get _store =>
+      widget.store ?? OfflineGameProgressStore.instance;
 
-  void _enterOfflineMode({String? userId}) {
-    setState(() {
-      _offlineMode = true;
-      _offlineUserId = userId;
-    });
+  RememberedAccount? _offlineAccount;
+  RememberedAccount? _playingOffline;
+
+  @override
+  void initState() {
+    super.initState();
+    _loadRememberedAccount();
+  }
+
+  Future<void> _loadRememberedAccount() async {
+    try {
+      final account = await _store.lastAccount();
+      if (!mounted) return;
+      setState(
+        () => _offlineAccount = PlayerConfig.tryParse(account?.player) == null
+            ? null
+            : account,
+      );
+    } on Object catch (error) {
+      debugPrint('Could not read the remembered account: $error');
+    }
+  }
+
+  void _enterOfflineMode() {
+    final account = _offlineAccount;
+    if (account == null) return;
+    setState(() => _playingOffline = account);
   }
 
   void _returnOnline() {
-    setState(() {
-      _offlineMode = false;
-      _offlineUserId = null;
-    });
+    setState(() => _playingOffline = null);
+    _loadRememberedAccount();
   }
 
   @override
@@ -2477,13 +2520,17 @@ class _AuthGateState extends State<AuthGate> {
       );
     }
 
-    if (_offlineMode) {
+    final offline = _playingOffline;
+    final offlinePlayer = PlayerConfig.tryParse(offline?.player);
+    if (offline != null && offlinePlayer != null) {
       return OfflineModeGate(
-        accountUserId: _offlineUserId,
+        accountUserId: offline.userId,
+        player: offlinePlayer,
         onConnectAccount: _returnOnline,
       );
     }
 
+    final canPlayOffline = _offlineAccount != null;
     return StreamBuilder<User?>(
       stream: AuthDatabase.instance.authStateChanges,
       builder: (context, snapshot) {
@@ -2501,11 +2548,13 @@ class _AuthGateState extends State<AuthGate> {
                       style: inter(16, Colors.white),
                       textAlign: TextAlign.center,
                     ),
-                    const SizedBox(height: 16),
-                    FilledButton.tonal(
-                      onPressed: _enterOfflineMode,
-                      child: const Text('Play offline'),
-                    ),
+                    if (canPlayOffline) ...[
+                      const SizedBox(height: 16),
+                      FilledButton.tonal(
+                        onPressed: _enterOfflineMode,
+                        child: const Text('Play offline'),
+                      ),
+                    ],
                   ],
                 ),
               ),
@@ -2513,12 +2562,14 @@ class _AuthGateState extends State<AuthGate> {
           );
         }
         if (!snapshot.hasData) {
-          return LoginPage(onOfflineMode: _enterOfflineMode);
+          return LoginPage(
+            onOfflineMode: canPlayOffline ? _enterOfflineMode : null,
+          );
         }
         return _PlayerGate(
           key: ValueKey(snapshot.data!.uid),
           user: snapshot.data!,
-          onOfflineMode: () => _enterOfflineMode(userId: snapshot.data!.uid),
+          store: _store,
         );
       },
     );
@@ -2528,48 +2579,116 @@ class _AuthGateState extends State<AuthGate> {
 /// Decides what a signed-in user sees:
 ///  - no saved character  -> CreatePlayerScreen, then the lobby
 ///  - saved character     -> lobby directly
+///
+/// Firebase keeps the account signed in on the phone, so this also runs
+/// without internet. The character then comes from the phone, the game saves
+/// to SQLite, and everything syncs once the connection is back.
 class _PlayerGate extends StatefulWidget {
-  const _PlayerGate({
-    super.key,
-    required this.user,
-    required this.onOfflineMode,
-  });
+  const _PlayerGate({super.key, required this.user, required this.store});
 
   final User user;
-  final VoidCallback onOfflineMode;
+  final OfflineGameProgressStore store;
 
   @override
   State<_PlayerGate> createState() => _PlayerGateState();
 }
 
 class _PlayerGateState extends State<_PlayerGate> {
+  static const _onlineTimeout = Duration(seconds: 12);
+
   late Future<PlayerConfig?> _load = _loadPlayer();
   PlayerConfig? _justCreated;
+  StreamSubscription<List<ConnectivityResult>>? _connectivity;
+  bool _offline = false;
+
+  String get _uid => widget.user.uid;
 
   DocumentReference<Map<String, dynamic>> get _doc =>
-      FirebaseFirestore.instance.collection('users').doc(widget.user.uid);
+      FirebaseFirestore.instance.collection('users').doc(_uid);
+
+  @override
+  void initState() {
+    super.initState();
+    _connectivity = Connectivity().onConnectivityChanged.listen((results) {
+      if (results.any((result) => result != ConnectivityResult.none)) {
+        _syncSave();
+      }
+    }, onError: (Object _) {});
+  }
+
+  @override
+  void dispose() {
+    _connectivity?.cancel();
+    super.dispose();
+  }
 
   Future<PlayerConfig?> _loadPlayer() async {
-    await OfflineProgressSyncService.instance.syncToAccount(widget.user.uid);
-    final snap = await _doc.get();
-    final p = snap.data()?['player'];
-    if (p is! Map) return null;
-    int n(String k) => (p[k] as num?)?.toInt() ?? 0;
-    final name = (p['name'] as String?) ?? '';
-    if (name.isEmpty) return null;
-    return PlayerConfig(
-      name,
-      n('gender'),
-      n('skin'),
-      n('hairLength'),
-      n('hairColor'),
-      n('outfit'),
+    await widget.store.initialize();
+    final cached = PlayerConfig.tryParse(
+      (await widget.store.account(_uid))?.player,
     );
+    try {
+      final player = await _loadPlayerOnline().timeout(_onlineTimeout);
+      await widget.store.rememberAccount(
+        _uid,
+        email: widget.user.email,
+        player: player?.toJson(),
+      );
+      _offline = false;
+      return player;
+    } on Object {
+      // No internet: an account that already made its character keeps
+      // playing from the phone. A brand-new account has to finish signing up
+      // online first.
+      if (cached == null) rethrow;
+      _offline = true;
+      _showMessage(
+        "You're offline. Progress is saved on this phone and syncs when "
+        "you're back online.",
+      );
+      return cached;
+    }
+  }
+
+  Future<PlayerConfig?> _loadPlayerOnline() async {
+    await OfflineProgressSyncService.instance.syncToAccount(_uid);
+    // Bring this phone's save up to date (e.g. progress from another phone).
+    await CloudSaveSyncService.instance.sync(_uid);
+    final snap = await _doc.get(const GetOptions(source: Source.server));
+    return PlayerConfig.tryParse(snap.data()?['player']);
+  }
+
+  Future<void> _syncSave() async {
+    try {
+      await OfflineProgressSyncService.instance.syncToAccount(_uid);
+    } on Object {
+      // Kept on the phone; tried again later.
+    }
+    final outcome = await CloudSaveSyncService.instance.sync(_uid);
+    if (outcome == CloudSyncOutcome.offline) return;
+    if (_offline) {
+      _offline = false;
+      _showMessage('Back online. Your progress is synced.');
+    }
+  }
+
+  void _showMessage(String message) {
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context)
+        ..hideCurrentSnackBar()
+        ..showSnackBar(SnackBar(content: Text(message)));
+    });
   }
 
   Future<void> _savePlayer(PlayerConfig player) async {
     try {
       await _doc.set({'player': player.toJson()}, SetOptions(merge: true));
+      await widget.store.rememberAccount(
+        _uid,
+        email: widget.user.email,
+        player: player.toJson(),
+      );
       if (!mounted) return;
       setState(() => _justCreated = player);
     } catch (error) {
@@ -2581,6 +2700,8 @@ class _PlayerGateState extends State<_PlayerGate> {
   }
 
   Future<void> _signOut() async {
+    // Upload the latest progress before leaving, if possible.
+    await CloudSaveSyncService.instance.sync(_uid);
     try {
       await AuthDatabase.instance.signOut();
     } on FirebaseAuthException catch (error) {
@@ -2591,17 +2712,18 @@ class _PlayerGateState extends State<_PlayerGate> {
     }
   }
 
+  Widget _lobby(PlayerConfig player) => LobbyScreen(
+    player: player,
+    onSignOut: _signOut,
+    userId: _uid,
+    progressStore: SyncedGameProgressStore(userId: _uid),
+    onReturnFromGame: _syncSave,
+  );
+
   @override
   Widget build(BuildContext context) {
     final created = _justCreated;
-    if (created != null) {
-      return LobbyScreen(
-        player: created,
-        onSignOut: _signOut,
-        userId: widget.user.uid,
-        progressStore: SyncedGameProgressStore(userId: widget.user.uid),
-      );
-    }
+    if (created != null) return _lobby(created);
     return FutureBuilder<PlayerConfig?>(
       future: _load,
       builder: (context, snap) {
@@ -2621,7 +2743,8 @@ class _PlayerGateState extends State<_PlayerGate> {
                   mainAxisSize: MainAxisSize.min,
                   children: [
                     Text(
-                      'Unable to load your player: ${snap.error}',
+                      'Connect to the internet to finish setting up your '
+                      'account. After that, you can also play offline.',
                       style: inter(14, Colors.white),
                       textAlign: TextAlign.center,
                     ),
@@ -2629,10 +2752,6 @@ class _PlayerGateState extends State<_PlayerGate> {
                     FilledButton(
                       onPressed: () => setState(() => _load = _loadPlayer()),
                       child: const Text('Try again'),
-                    ),
-                    FilledButton.tonal(
-                      onPressed: widget.onOfflineMode,
-                      child: const Text('Play offline'),
                     ),
                     TextButton(
                       onPressed: _signOut,
@@ -2645,14 +2764,7 @@ class _PlayerGateState extends State<_PlayerGate> {
           );
         }
         final saved = snap.data;
-        if (saved != null) {
-          return LobbyScreen(
-            player: saved,
-            onSignOut: _signOut,
-            userId: widget.user.uid,
-            progressStore: SyncedGameProgressStore(userId: widget.user.uid),
-          );
-        }
+        if (saved != null) return _lobby(saved);
         return CreatePlayerScreen(onBack: _signOut, onStart: _savePlayer);
       },
     );

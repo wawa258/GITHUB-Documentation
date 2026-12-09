@@ -16,6 +16,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import 'app_display_settings.dart';
+import 'create_player_screen.dart' as cp show bodyRow, hairRow, backRow;
+import 'create_player_screen.dart' show PlayerConfig;
 import 'data/l1_t1_dialogue.dart';
 import 'data/l1_t1_puzzle_data.dart';
 import 'data/l1_t2_dialogue.dart';
@@ -167,11 +169,42 @@ class PlayerOutfit {
   final String back;
 }
 
+/// How the player's character looks, as chosen when it was made: which
+/// rows of the sprite sheets to draw.
+class PlayerLook {
+  const PlayerLook({
+    this.skin = 0,
+    this.hairLength = 1,
+    this.hairColor = 1,
+    this.outfit = 1,
+  });
+
+  factory PlayerLook.of(PlayerConfig player) => PlayerLook(
+    skin: player.skin,
+    hairLength: player.hairLength,
+    hairColor: player.hairColor,
+    outfit: player.outfit,
+  );
+
+  final int skin;
+  final int hairLength;
+  final int hairColor;
+  final int outfit;
+
+  int get bodyRow => cp.bodyRow(skin, outfit);
+  int get hairRow => cp.hairRow(hairLength, hairColor);
+  int get backRow => cp.backRow(hairColor);
+
+  /// The hair behind the head only shows with long hair.
+  bool get showBack => hairLength == 2;
+}
+
 class RoomScreen extends StatefulWidget {
   const RoomScreen({
     super.key,
     this.playerName = 'Player',
     this.initialOutfit = PlayerOutfit.male,
+    this.initialLook = const PlayerLook(),
     this.userId = '__guest__',
     this.gameState,
     this.resetProgressOnReturn = false,
@@ -190,6 +223,9 @@ class RoomScreen extends StatefulWidget {
 
   final String playerName;
   final PlayerOutfit initialOutfit;
+
+  /// The skin, hair and outfit chosen for the character.
+  final PlayerLook initialLook;
   final String userId;
   final GameState? gameState;
   final bool resetProgressOnReturn;
@@ -213,14 +249,22 @@ class _RoomScreenState extends State<RoomScreen>
     debugLabel: 'Room movement controls',
   );
   final Set<LogicalKeyboardKey> _pressedKeys = {};
-  final GlobalKey<_VirtualJoystickState> _joystickKey =
-      GlobalKey<_VirtualJoystickState>();
+  final GlobalKey<MovementDpadState> _joystickKey =
+      GlobalKey<MovementDpadState>();
   late final Future<void> _roomDisplayModeFuture;
   async.Timer? _introDelayTimer;
   bool _showBlackCover = true;
   bool _pauseMenuIsOpen = false;
   bool _taskGuideIsOpen = false;
   TownMapSnapshot? _townMap;
+
+  /// The town picture behind the always-on minimap; captured once the town
+  /// is loaded.
+  TownMapSnapshot? _minimap;
+  bool _minimapLoading = false;
+
+  /// The player closed the minimap with its X button.
+  bool _minimapHidden = false;
   bool _townMapOpening = false;
   bool _resumeEngineAfterTownMap = false;
   bool _inputLockedBeforeTownMap = false;
@@ -235,6 +279,7 @@ class _RoomScreenState extends State<RoomScreen>
     _roomDisplayModeFuture = _enterRoomDisplayMode();
     _game = RoomGame(
       initialOutfit: widget.initialOutfit,
+      initialLook: widget.initialLook,
       exitTransition: widget.exitTransition,
       startAtTown: widget.startAtTown,
       gameState: widget.gameState ?? GameState(userId: widget.userId),
@@ -242,6 +287,7 @@ class _RoomScreenState extends State<RoomScreen>
       onDialogueRequested: widget.onDialogueRequested,
     )..inputLocked.value = !widget.startAtTown;
     _game.uiOpen.addListener(_handleGameOverlayChanged);
+    _game.currentMap.addListener(_refreshMinimap);
     _roomFadeController = AnimationController(
       vsync: this,
       duration: const Duration(milliseconds: kFadeInMs),
@@ -267,6 +313,7 @@ class _RoomScreenState extends State<RoomScreen>
     async.unawaited(_restoreDisplayMode());
     _introDelayTimer?.cancel();
     _game.uiOpen.removeListener(_handleGameOverlayChanged);
+    _game.currentMap.removeListener(_refreshMinimap);
     _game.introSequenceStarted.removeListener(_beginRoomFade);
     _roomFadeCurve.dispose();
     _roomFadeController
@@ -359,13 +406,85 @@ class _RoomScreenState extends State<RoomScreen>
     _requestKeyboardFocus();
   }
 
-  void _toggleTownMap() {
-    if (_townMap != null) {
-      _closeTownMap();
-    } else {
-      _openTownMap();
+  Future<void> _refreshMinimap() async {
+    if (_game.currentMap.value != MapNames.town ||
+        _minimap != null ||
+        _minimapLoading) {
+      return;
+    }
+    _minimapLoading = true;
+    try {
+      final snapshot = await _game.captureTownMap();
+      if (mounted && snapshot != null) setState(() => _minimap = snapshot);
+    } finally {
+      _minimapLoading = false;
     }
   }
+
+  Widget _minimapWithHideButton() => Stack(
+    clipBehavior: Clip.none,
+    children: [
+      ValueListenableBuilder<Offset?>(
+        valueListenable: _game.townPlayerPosition,
+        builder: (context, player, _) => TownMinimap(
+          snapshot: _minimap!,
+          player: player ?? _minimap!.player,
+          screenArea: _game.visibleWorldSize,
+          onOpen: _openTownMap,
+        ),
+      ),
+      Positioned(
+        right: 5,
+        top: 5,
+        child: Tooltip(
+          message: 'Hide the map',
+          child: Material(
+            color: HudColors.ink.withValues(alpha: 0.85),
+            child: InkWell(
+              key: const ValueKey('hud-minimap-hide'),
+              onTap: () => setState(() => _minimapHidden = true),
+              child: Container(
+                width: 22,
+                height: 22,
+                decoration: BoxDecoration(
+                  border: Border.all(color: HudColors.panelBorder),
+                ),
+                child: const Icon(Icons.close, size: 13, color: HudColors.text),
+              ),
+            ),
+          ),
+        ),
+      ),
+    ],
+  );
+
+  /// Brings the hidden minimap back.
+  Widget _minimapShowButton() => Tooltip(
+    message: 'Show the map',
+    child: Material(
+      color: Colors.transparent,
+      child: InkWell(
+        key: const ValueKey('hud-minimap-show'),
+        onTap: () => setState(() => _minimapHidden = false),
+        child: HudPanel(
+          width: 40,
+          height: 40,
+          child: Column(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              const Icon(
+                Icons.map_outlined,
+                size: 18,
+                color: HudColors.yellowIcon,
+              ),
+              const SizedBox(height: 2),
+              Text('MAP', style: hudPixel(5.5, HudColors.label)),
+            ],
+          ),
+        ),
+      ),
+    ),
+  );
 
   void _handleGameOverlayChanged() {
     if (_game.uiOpen.value && _townMap != null) _closeTownMap();
@@ -956,9 +1075,16 @@ class _RoomScreenState extends State<RoomScreen>
                   child: SafeArea(
                     child: Padding(
                       padding: const EdgeInsets.fromLTRB(24, 0, 0, 18),
-                      child: _VirtualJoystick(
+                      child: MovementDpad(
                         key: _joystickKey,
-                        onDirectionChanged: _game.setMovementDirection,
+                        onChanged: (direction) =>
+                            _game.setMovementDirection(switch (direction) {
+                              DpadDirection.up => Vector2(0, -1),
+                              DpadDirection.down => Vector2(0, 1),
+                              DpadDirection.left => Vector2(-1, 0),
+                              DpadDirection.right => Vector2(1, 0),
+                              null => Vector2.zero(),
+                            }),
                       ),
                     ),
                   ),
@@ -1112,7 +1238,7 @@ class _RoomScreenState extends State<RoomScreen>
                                             entries: entries,
                                             controlsHint: showKeyboardHint
                                                 ? 'Move with WASD. Press E or tap USE near characters, doors and computers.'
-                                                : 'Move with the joystick. Tap USE when you are near someone, a door or a computer.',
+                                                : 'Move with the D-pad. Tap USE when you are near someone, a door or a computer.',
                                             onClose: () => setState(
                                               () => _taskGuideIsOpen = false,
                                             ),
@@ -1158,44 +1284,47 @@ class _RoomScreenState extends State<RoomScreen>
                                 _game.isDoorTransitionActive ||
                                 (_game.isMapTransitionActive &&
                                     !_game.mapTransitionReady.value),
-                            child: Column(
+                            child: Row(
                               mainAxisSize: MainAxisSize.min,
+                              crossAxisAlignment: CrossAxisAlignment.start,
                               children: [
-                                HudIconButton(
-                                  tooltip: GameHudStrings.menuTooltip,
-                                  label: 'MENU',
-                                  icon: Icons.menu,
-                                  onPressed: _togglePauseMenu,
-                                ),
-                                const SizedBox(height: 12),
-                                HudIconButton(
-                                  tooltip: _taskGuideIsOpen
-                                      ? 'Hide task guide'
-                                      : 'Show task guide',
-                                  label: 'TASKS',
-                                  icon: Icons.assignment_turned_in_outlined,
-                                  iconColor: HudColors.yellowIcon,
-                                  badge: activeTasks,
-                                  active: _taskGuideIsOpen,
-                                  onPressed: () => setState(
-                                    () => _taskGuideIsOpen = !_taskGuideIsOpen,
+                                // Out of the way while the task guide is
+                                // open; back when it closes.
+                                if (_game.currentMap.value == MapNames.town &&
+                                    _minimap != null &&
+                                    !_taskGuideIsOpen)
+                                  Padding(
+                                    padding: const EdgeInsets.only(right: 12),
+                                    child: _minimapHidden
+                                        ? _minimapShowButton()
+                                        : _minimapWithHideButton(),
                                   ),
+                                Column(
+                                  mainAxisSize: MainAxisSize.min,
+                                  children: [
+                                    HudIconButton(
+                                      tooltip: GameHudStrings.menuTooltip,
+                                      label: 'MENU',
+                                      icon: Icons.menu,
+                                      onPressed: _togglePauseMenu,
+                                    ),
+                                    const SizedBox(height: 12),
+                                    HudIconButton(
+                                      tooltip: _taskGuideIsOpen
+                                          ? 'Hide task guide'
+                                          : 'Show task guide',
+                                      label: 'TASKS',
+                                      icon: Icons.assignment_turned_in_outlined,
+                                      iconColor: HudColors.yellowIcon,
+                                      badge: activeTasks,
+                                      active: _taskGuideIsOpen,
+                                      onPressed: () => setState(
+                                        () => _taskGuideIsOpen =
+                                            !_taskGuideIsOpen,
+                                      ),
+                                    ),
+                                  ],
                                 ),
-                                if (_game.currentMap.value ==
-                                    MapNames.town) ...[
-                                  const SizedBox(height: 12),
-                                  HudIconButton(
-                                    key: const ValueKey('hud-map-button'),
-                                    tooltip: _townMap == null
-                                        ? 'Show town map'
-                                        : 'Hide town map',
-                                    label: 'MAP',
-                                    icon: Icons.map_outlined,
-                                    iconColor: HudColors.yellowIcon,
-                                    active: _townMap != null,
-                                    onPressed: _toggleTownMap,
-                                  ),
-                                ],
                               ],
                             ),
                           ),
@@ -1327,73 +1456,6 @@ class _RoomScreenState extends State<RoomScreen>
   }
 }
 
-class _VirtualJoystick extends StatefulWidget {
-  const _VirtualJoystick({super.key, required this.onDirectionChanged});
-
-  final ValueChanged<Vector2> onDirectionChanged;
-
-  @override
-  State<_VirtualJoystick> createState() => _VirtualJoystickState();
-}
-
-class _VirtualJoystickState extends State<_VirtualJoystick> {
-  static const _size = 128.0;
-  static const _knobSize = 51.0;
-  static const _travel = (_size - _knobSize) / 2;
-  Offset _offset = Offset.zero;
-  bool _isDragging = false;
-  bool _blockedUntilRelease = false;
-
-  void clearMovement() {
-    _blockedUntilRelease = _isDragging;
-    if (_offset != Offset.zero) setState(() => _offset = Offset.zero);
-    widget.onDirectionChanged(Vector2.zero());
-  }
-
-  void _updateDirection(Offset localPosition) {
-    if (_blockedUntilRelease) return;
-    _isDragging = true;
-    final delta = localPosition - const Offset(_size / 2, _size / 2);
-    final limitedDelta = delta.distance > _travel
-        ? delta / delta.distance * _travel
-        : delta;
-    setState(() => _offset = limitedDelta);
-
-    final direction = Vector2(
-      limitedDelta.dx / _travel,
-      limitedDelta.dy / _travel,
-    );
-    widget.onDirectionChanged(
-      direction.length < 0.12 ? Vector2.zero() : direction,
-    );
-  }
-
-  void _stopMoving() {
-    _isDragging = false;
-    _blockedUntilRelease = false;
-    setState(() => _offset = Offset.zero);
-    widget.onDirectionChanged(Vector2.zero());
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    return Semantics(
-      label: 'Movement joystick',
-      child: GestureDetector(
-        onPanStart: (details) => _updateDirection(details.localPosition),
-        onPanUpdate: (details) => _updateDirection(details.localPosition),
-        onPanEnd: (_) => _stopMoving(),
-        onPanCancel: _stopMoving,
-        child: HudJoystickFace(
-          size: _size,
-          knobSize: _knobSize,
-          knobOffset: _offset,
-        ),
-      ),
-    );
-  }
-}
-
 class _WASDHint extends StatelessWidget {
   const _WASDHint();
 
@@ -1468,6 +1530,7 @@ class _KeyCap extends StatelessWidget {
 class RoomGame extends FlameGame with HasCollisionDetection {
   RoomGame({
     this.initialOutfit = PlayerOutfit.male,
+    this.initialLook = const PlayerLook(),
     this.onExitTown,
     this.exitTransition,
     this.startAtTown = false,
@@ -1519,6 +1582,9 @@ class RoomGame extends FlameGame with HasCollisionDetection {
   static const townCameraTilesHigh = 10;
   static const _baseLayerNames = {'floor', 'Tile Layer 2', 'design', 'wall'};
   final PlayerOutfit initialOutfit;
+
+  /// The skin, hair and outfit chosen for the character.
+  final PlayerLook initialLook;
   final VoidCallback? onExitTown;
   final MapTransitionConfig? exitTransition;
   final bool startAtTown;
@@ -1557,6 +1623,14 @@ class RoomGame extends FlameGame with HasCollisionDetection {
   List<Rect> _collisionBounds = const [];
   Vector2 _mapSize = Vector2.zero();
   Vector2 _viewportSize = Vector2.zero();
+
+  /// How much of the map is on screen, in map pixels (for the minimap).
+  Size get visibleWorldSize {
+    final zoom = camera.viewfinder.zoom;
+    if (_viewportSize.x <= 0 || zoom <= 0) return Size.zero;
+    return Size(_viewportSize.x / zoom, _viewportSize.y / zoom);
+  }
+
   List<Component> _mapComponents = [];
   MapTransitionConfig? _activeTransition;
   Future<void>? _destinationLoadFuture;
@@ -1759,8 +1833,14 @@ class RoomGame extends FlameGame with HasCollisionDetection {
 
   String get activeMapName => _activeMapName;
 
-  /// The map the player is on; the HUD shows the MAP button in the town.
+  /// The map the player is on; the HUD shows the minimap in the town.
   final ValueNotifier<String> currentMap = ValueNotifier<String>('');
+
+  /// Where the player stands in the town (center, in map pixels), for the
+  /// HUD's minimap.
+  final ValueNotifier<Offset?> townPlayerPosition = ValueNotifier<Offset?>(
+    null,
+  );
 
   ui.Image? _townMapImage;
 
@@ -3999,11 +4079,7 @@ class RoomGame extends FlameGame with HasCollisionDetection {
   Future<void> setOutfit(PlayerOutfit outfit) async {
     final sheets = await _loadOutfit(outfit);
     player.setOutfit(outfit, sheets);
-    avatarImages.value = [
-      sheets.back.image,
-      sheets.body.image,
-      sheets.hair.image,
-    ];
+    avatarImages.value = [_avatarImage(sheets)];
   }
 
   static List<Rect> collisionBoundsFromMap(
@@ -4752,6 +4828,20 @@ class RoomGame extends FlameGame with HasCollisionDetection {
     super.update(dt);
     _updateTalkProximity();
     _updateInteractionButtonPosition();
+    _updateTownPlayerPosition();
+  }
+
+  void _updateTownPlayerPosition() {
+    final player = _player;
+    if (!_isTownMap || player == null) return;
+    final center = Offset(
+      player.position.x + player.size.x / 2,
+      player.position.y + player.size.y / 2,
+    );
+    final previous = townPlayerPosition.value;
+    if (previous == null || (previous - center).distanceSquared > 0.25) {
+      townPlayerPosition.value = center;
+    }
   }
 
   /// Computers and people become "near" when the player's feet overlap their
@@ -5125,11 +5215,7 @@ class RoomGame extends FlameGame with HasCollisionDetection {
 
     final outfit = _player?.outfit ?? initialOutfit;
     final sheets = await _loadOutfit(outfit);
-    avatarImages.value = [
-      sheets.back.image,
-      sheets.body.image,
-      sheets.hair.image,
-    ];
+    avatarImages.value = [_avatarImage(sheets)];
     final mia = isTaskRoom
         ? FacingCharacter(
             position: miaPositionFromMap(map, mapName: '$normalizedName.tmx'),
@@ -5263,7 +5349,30 @@ class RoomGame extends FlameGame with HasCollisionDetection {
       body: SpriteSheet(image: imagesToLoad[0], srcSize: Vector2.all(32)),
       hair: SpriteSheet(image: imagesToLoad[1], srcSize: Vector2.all(32)),
       back: SpriteSheet(image: imagesToLoad[2], srcSize: Vector2.all(32)),
+      look: initialLook,
     );
+  }
+
+  /// The character facing down, all three columns, with the chosen look:
+  /// what the HUD portrait shows.
+  static ui.Image _avatarImage(PlayerSpriteSheets sheets) {
+    final recorder = ui.PictureRecorder();
+    final canvas = Canvas(recorder);
+    final paint = Paint()..filterQuality = FilterQuality.none;
+    final look = sheets.look;
+    for (final (sheet, row) in [
+      if (look.showBack) (sheets.back, look.backRow),
+      (sheets.body, look.bodyRow),
+      (sheets.hair, look.hairRow),
+    ]) {
+      canvas.drawImageRect(
+        sheet.image,
+        Rect.fromLTWH(0, row * 32, 96, 32),
+        const Rect.fromLTWH(0, 0, 96, 32),
+        paint,
+      );
+    }
+    return recorder.endRecording().toImageSync(96, 32);
   }
 
   /// Tile layers drawn over the player: `above_trees`, `above_house`, ...
@@ -5354,6 +5463,7 @@ class RoomGame extends FlameGame with HasCollisionDetection {
     avatarImages.dispose();
     pauseMenuOpen.dispose();
     currentMap.dispose();
+    townPlayerPosition.dispose();
     mapTransitionReady.dispose();
     objectiveHint.dispose();
     hudLevel.dispose();
@@ -5710,26 +5820,27 @@ class Player extends PositionComponent with CollisionCallbacks {
   }) : super(size: Vector2.all(_tileSize)) {
     debugMode = false;
     _backSprite = SpriteAnimationComponent(
-      animation: _animation(_sheets.back, 0, walking: false),
+      animation: _animation(_sheets.back, _sheets.look.backRow, walking: false),
       size: Vector2.all(_tileSize),
       paint: _pixelArtSpritePaint(),
       priority: 0,
       playing: false,
     );
     _bodySprite = SpriteAnimationComponent(
-      animation: _animation(_sheets.body, 0, walking: false),
+      animation: _animation(_sheets.body, _sheets.look.bodyRow, walking: false),
       size: Vector2.all(_tileSize),
       paint: _pixelArtSpritePaint(),
       priority: 1,
       playing: false,
     );
     _hairSprite = SpriteAnimationComponent(
-      animation: _animation(_sheets.hair, 0, walking: false),
+      animation: _animation(_sheets.hair, _sheets.look.hairRow, walking: false),
       size: Vector2.all(_tileSize),
       paint: _pixelArtSpritePaint(),
       priority: 2,
       playing: false,
     );
+    _showBackLayer();
     addAll([
       _backSprite,
       _bodySprite,
@@ -5894,16 +6005,40 @@ class Player extends PositionComponent with CollisionCallbacks {
       _facingRow = 3;
     }
     _walking = _direction.length2 > 0;
+    final look = _sheets.look;
     _backSprite
-      ..animation = _animation(_sheets.back, _facingRow, walking: _walking)
+      ..animation = _animation(
+        _sheets.back,
+        look.backRow + _facingRow,
+        walking: _walking,
+      )
       ..playing = _walking;
     _bodySprite
-      ..animation = _animation(_sheets.body, _facingRow, walking: _walking)
+      ..animation = _animation(
+        _sheets.body,
+        look.bodyRow + _facingRow,
+        walking: _walking,
+      )
       ..playing = _walking;
     _hairSprite
-      ..animation = _animation(_sheets.hair, _facingRow, walking: _walking)
+      ..animation = _animation(
+        _sheets.hair,
+        look.hairRow + _facingRow,
+        walking: _walking,
+      )
       ..playing = _walking;
+    _showBackLayer();
   }
+
+  /// The hair behind the head is only drawn for long hair.
+  void _showBackLayer() {
+    _backSprite.paint.color = _sheets.look.showBack
+        ? const Color(0xFFFFFFFF)
+        : const Color(0x00FFFFFF);
+  }
+
+  /// Which rows the player is drawn from (for tests).
+  PlayerLook get look => _sheets.look;
 
   static SpriteAnimation _animation(
     SpriteSheet sheet,
@@ -5946,9 +6081,13 @@ class PlayerSpriteSheets {
     required this.body,
     required this.hair,
     required this.back,
+    this.look = const PlayerLook(),
   });
 
   final SpriteSheet body;
   final SpriteSheet hair;
   final SpriteSheet back;
+
+  /// Which rows of the sheets to draw.
+  final PlayerLook look;
 }

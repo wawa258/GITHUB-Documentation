@@ -9,15 +9,23 @@ import '../services/offline_progress_sync_service.dart';
 import 'game_loading_screen.dart';
 import 'lobby_screen.dart';
 
+/// Offline play for an account that has signed in on this device before.
+///
+/// Progress is saved on the phone (SQLite) under the account's id and synced
+/// to Firebase the next time the player signs in online.
 class OfflineModeGate extends StatefulWidget {
   const OfflineModeGate({
     super.key,
     required this.onConnectAccount,
-    this.accountUserId,
+    required this.accountUserId,
+    required this.player,
   });
 
   final VoidCallback onConnectAccount;
-  final String? accountUserId;
+  final String accountUserId;
+
+  /// The account's character, as cached on this device.
+  final PlayerConfig player;
 
   @override
   State<OfflineModeGate> createState() => _OfflineModeGateState();
@@ -57,7 +65,7 @@ class _OfflineModeGateState extends State<OfflineModeGate> {
 
   Future<void> _trySyncAccountProgress() async {
     final userId = widget.accountUserId;
-    if (userId == null || _isSyncing || !mounted) return;
+    if (_isSyncing || !mounted) return;
     _isSyncing = true;
     try {
       final localProgress = await _progressStore.load(userId);
@@ -120,12 +128,11 @@ class _OfflineModeGateState extends State<OfflineModeGate> {
 
         return LobbyScreen(
           key: ValueKey(_progressRevision),
-          player: const PlayerConfig('Offline Player', 0, 0, 1, 1, 1),
+          player: widget.player,
           onSignOut: widget.onConnectAccount,
           onLinkAccount: widget.onConnectAccount,
-          userId: widget.accountUserId ?? OfflineGameProgressStore.guestUserId,
+          userId: widget.accountUserId,
           progressStore: _progressStore,
-          resetProgressOnReturn: widget.accountUserId == null,
         );
       },
     );

@@ -1,5 +1,6 @@
 import 'package:codenect_project/data/l1_t1_dialogue.dart';
 import 'package:codenect_project/data/l1_t1_puzzle_data.dart';
+import 'package:codenect_project/data/wrong_answer_reasons.dart';
 import 'package:codenect_project/models/l1_t1_progress.dart';
 import 'package:codenect_project/models/l1_t2_progress.dart';
 import 'package:codenect_project/models/l1_t3_progress.dart';
@@ -184,6 +185,11 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(find.text('WRONG ANSWER'), findsOneWidget);
+      // Each wrong blank says why it is wrong.
+      expect(find.textContaining('Blank 1: #include MAX_TASKS 100'), findsOne);
+      expect(find.textContaining('brings another file'), findsOne);
+      expect(find.textContaining('almost the right name'), findsOne);
+      expect(find.textContaining('whole numbers'), findsOne);
       expect(progress.score, 0);
       expect(progress.attempts, 1);
       await tester.tap(find.text('Try Again'));
@@ -356,6 +362,7 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.text('WRONG ANSWER'), findsOneWidget);
+    expect(find.text(wrongChoiceReasons['L1-T3']!['B']!), findsOneWidget);
     expect(progress.completed, isFalse);
     expect(progress.score, 0);
     expect(progress.attempts, 1);
@@ -492,7 +499,8 @@ void main() {
       await tester.tap(find.byKey(const ValueKey('bug-line-4')));
       await tester.pumpAndSettle();
       expect(progress.wrongClicks, 1);
-      expect(find.text('Wrong line. -1 point.'), findsOneWidget);
+      expect(find.textContaining('Wrong line. -1 point.'), findsOneWidget);
+      expect(find.textContaining("Line 4 isn't the bug."), findsOneWidget);
       expect(find.text('FIX REWARD: 999 XP'), findsOneWidget);
 
       await tester.tap(find.byKey(const ValueKey('bug-line-5')));
@@ -506,6 +514,7 @@ void main() {
       await tester.tap(find.text('Submit fix'));
       await tester.pumpAndSettle();
       expect(find.text('WRONG ANSWER'), findsOneWidget);
+      expect(find.text(wrongChoiceReasons['L1-T4']!['B']!), findsOneWidget);
       expect(progress.wrongClicks, 2);
 
       await tester.tap(find.text('Try Again'));

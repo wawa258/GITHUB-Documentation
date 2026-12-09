@@ -17,7 +17,6 @@ abstract final class HudColors {
   static const text = Color(0xFFF4EFFF);
   static const label = Color(0xFFD9CBFC);
   static const soft = Color(0xFFC6ADFF);
-  static const joystickRing = Color(0xFF8F6BFF);
   static const shadow = Color(0x99050311);
   static const dim = Color(0x9E0D0620);
 
@@ -275,146 +274,6 @@ class _UseButtonPainter extends CustomPainter {
   bool shouldRepaint(covariant _UseButtonPainter oldDelegate) => false;
 }
 
-/// Visual of the movement joystick: ring, dashed guide, arrows and the yellow
-/// knob moved by [knobOffset].
-class HudJoystickFace extends StatelessWidget {
-  const HudJoystickFace({
-    super.key,
-    required this.size,
-    required this.knobSize,
-    required this.knobOffset,
-  });
-
-  final double size;
-  final double knobSize;
-  final Offset knobOffset;
-
-  @override
-  Widget build(BuildContext context) {
-    return SizedBox.square(
-      dimension: size,
-      child: CustomPaint(
-        painter: const _JoystickBasePainter(),
-        child: Center(
-          child: Transform.translate(
-            offset: knobOffset,
-            child: SizedBox.square(
-              dimension: knobSize + 4,
-              child: const CustomPaint(painter: _JoystickKnobPainter()),
-            ),
-          ),
-        ),
-      ),
-    );
-  }
-}
-
-class _JoystickBasePainter extends CustomPainter {
-  const _JoystickBasePainter();
-
-  @override
-  void paint(Canvas canvas, Size size) {
-    final center = size.center(Offset.zero);
-    final radius = size.width / 2 - 1;
-    canvas.drawCircle(
-      center + const Offset(0, 3),
-      radius,
-      Paint()..color = HudColors.shadow,
-    );
-    canvas.drawCircle(
-      center,
-      radius,
-      Paint()..color = HudColors.ink.withValues(alpha: 0.9),
-    );
-    canvas.drawCircle(
-      center,
-      radius,
-      Paint()
-        ..color = HudColors.joystickRing
-        ..style = PaintingStyle.stroke
-        ..strokeWidth = 2,
-    );
-    _drawDashedCircle(
-      canvas,
-      center,
-      radius * 0.74,
-      Paint()
-        ..color = HudColors.deepBorder
-        ..style = PaintingStyle.stroke
-        ..strokeWidth = 1,
-      dashCount: 40,
-    );
-    final arrow = Paint()..color = HudColors.joystickRing;
-    final reach = radius * 0.8;
-    final half = radius * 0.11;
-    for (var i = 0; i < 4; i++) {
-      final angle = i * math.pi / 2;
-      final direction = Offset(math.cos(angle), math.sin(angle));
-      final normal = Offset(-direction.dy, direction.dx);
-      final tip = center + direction * (reach + half);
-      final base = center + direction * (reach - half * 0.4);
-      canvas.drawPath(
-        Path()
-          ..moveTo(tip.dx, tip.dy)
-          ..lineTo(base.dx + normal.dx * half, base.dy + normal.dy * half)
-          ..lineTo(base.dx - normal.dx * half, base.dy - normal.dy * half)
-          ..close(),
-        arrow,
-      );
-    }
-  }
-
-  @override
-  bool shouldRepaint(covariant _JoystickBasePainter oldDelegate) => false;
-}
-
-class _JoystickKnobPainter extends CustomPainter {
-  const _JoystickKnobPainter();
-
-  @override
-  void paint(Canvas canvas, Size size) {
-    final radius = (size.width - 4) / 2;
-    final center = Offset(size.width / 2, radius + 1.5);
-    canvas.drawCircle(
-      center + const Offset(0, 4),
-      radius + 1.5,
-      Paint()..color = const Color(0x8005030D),
-    );
-    canvas.drawCircle(center, radius, Paint()..color = HudColors.yellow);
-    canvas.drawCircle(
-      center,
-      radius,
-      Paint()
-        ..color = HudColors.ink
-        ..style = PaintingStyle.stroke
-        ..strokeWidth = 3,
-    );
-    canvas.drawOval(
-      Rect.fromCenter(
-        center: center + Offset(-radius * 0.12, -radius * 0.57),
-        width: radius * 0.86,
-        height: radius * 0.35,
-      ),
-      Paint()..color = Colors.white.withValues(alpha: 0.55),
-    );
-    // Pixel "+" grip in the middle of the knob.
-    final grip = Paint()..color = HudColors.yellowShade.withValues(alpha: 0.7);
-    final arm = radius * 0.36;
-    final thick = radius * 0.13;
-    canvas.drawRect(
-      Rect.fromCenter(center: center, width: arm * 2, height: thick),
-      grip,
-    );
-    canvas.drawRect(
-      Rect.fromCenter(center: center, width: thick, height: arm * 2),
-      grip,
-    );
-  }
-
-  @override
-  bool shouldRepaint(covariant _JoystickKnobPainter oldDelegate) => false;
-}
-
 void _drawDashedCircle(
   Canvas canvas,
   Offset center,
@@ -427,4 +286,198 @@ void _drawDashedCircle(
   for (var i = 0; i < dashCount; i++) {
     canvas.drawArc(rect, i * step, step * 0.55, false, paint);
   }
+}
+
+/// Which arm of the D-pad is held.
+enum DpadDirection { up, down, left, right }
+
+/// The see-through movement D-pad: four arms in a plus shape with arrows.
+/// The held arm lights up.
+class HudDpadFace extends StatelessWidget {
+  const HudDpadFace({super.key, required this.size, this.pressed});
+
+  final double size;
+  final DpadDirection? pressed;
+
+  @override
+  Widget build(BuildContext context) => SizedBox.square(
+    dimension: size,
+    child: CustomPaint(painter: _DpadPainter(pressed)),
+  );
+}
+
+class _DpadPainter extends CustomPainter {
+  const _DpadPainter(this.pressed);
+
+  final DpadDirection? pressed;
+
+  // Mostly transparent, so the game shows through.
+  static const _fill = Color(0x2EFFFFFF);
+  static const _fillPressed = Color(0x8CFFDA3E);
+  static const _edge = Color(0x80F4EFFF);
+  static const _arrow = Color(0xB3F4EFFF);
+  static const _arrowPressed = Color(0xE620103D);
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final s = size.shortestSide;
+    final arm = s / 3;
+    final center = Offset(s / 2, s / 2);
+    final radius = Radius.circular(arm * 0.18);
+
+    Rect armRect(DpadDirection d) => switch (d) {
+      DpadDirection.up => Rect.fromLTWH(arm, 0, arm, arm + 1),
+      DpadDirection.down => Rect.fromLTWH(arm, arm * 2 - 1, arm, arm + 1),
+      DpadDirection.left => Rect.fromLTWH(0, arm, arm + 1, arm),
+      DpadDirection.right => Rect.fromLTWH(arm * 2 - 1, arm, arm + 1, arm),
+    };
+
+    // The plus shape, filled and outlined as one piece.
+    final outline = Path.combine(
+      PathOperation.union,
+      Path()..addRRect(
+        RRect.fromRectAndRadius(Rect.fromLTWH(arm, 0, arm, s), radius),
+      ),
+      Path()..addRRect(
+        RRect.fromRectAndRadius(Rect.fromLTWH(0, arm, s, arm), radius),
+      ),
+    );
+    canvas
+      ..drawPath(outline, Paint()..color = _fill)
+      ..drawPath(
+        outline,
+        Paint()
+          ..color = _edge
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = 2,
+      );
+
+    for (final d in DpadDirection.values) {
+      final rect = armRect(d);
+      final held = d == pressed;
+      if (held) {
+        canvas.drawRRect(
+          RRect.fromRectAndRadius(rect.deflate(3), radius),
+          Paint()..color = _fillPressed,
+        );
+      }
+      // Arrow pointing away from the center.
+      final c = rect.center;
+      final h = arm * 0.2;
+      final arrow = switch (d) {
+        DpadDirection.up => [
+          c.translate(0, -h),
+          c.translate(-h, h * 0.6),
+          c.translate(h, h * 0.6),
+        ],
+        DpadDirection.down => [
+          c.translate(0, h),
+          c.translate(-h, -h * 0.6),
+          c.translate(h, -h * 0.6),
+        ],
+        DpadDirection.left => [
+          c.translate(-h, 0),
+          c.translate(h * 0.6, -h),
+          c.translate(h * 0.6, h),
+        ],
+        DpadDirection.right => [
+          c.translate(h, 0),
+          c.translate(-h * 0.6, -h),
+          c.translate(-h * 0.6, h),
+        ],
+      };
+      canvas.drawPath(
+        Path()..addPolygon(arrow, true),
+        Paint()..color = held ? _arrowPressed : _arrow,
+      );
+    }
+
+    // Center dot.
+    canvas.drawCircle(center, arm * 0.16, Paint()..color = _edge);
+  }
+
+  @override
+  bool shouldRepaint(_DpadPainter old) => old.pressed != pressed;
+}
+
+/// The on-screen D-pad for walking. Touching an arm walks that way; the
+/// finger can slide between arms without lifting. [onChanged] gets the held
+/// direction, or null when nothing is held.
+class MovementDpad extends StatefulWidget {
+  const MovementDpad({super.key, required this.onChanged});
+
+  static const size = 132.0;
+
+  final ValueChanged<DpadDirection?> onChanged;
+
+  @override
+  State<MovementDpad> createState() => MovementDpadState();
+}
+
+class MovementDpadState extends State<MovementDpad> {
+  static const _deadZone = MovementDpad.size * 0.12;
+
+  DpadDirection? _pressed;
+  int? _pointer;
+  bool _blockedUntilRelease = false;
+
+  /// The arm being held, if any.
+  DpadDirection? get pressed => _pressed;
+
+  /// Stops walking, e.g. when a popup opens. A finger still on the pad has
+  /// to lift before it walks again.
+  void clearMovement() {
+    _blockedUntilRelease = _pointer != null;
+    _set(null, always: true);
+  }
+
+  void _set(DpadDirection? direction, {bool always = false}) {
+    if (direction == _pressed && !always) return;
+    if (direction != _pressed) setState(() => _pressed = direction);
+    widget.onChanged(direction);
+  }
+
+  DpadDirection? _directionAt(Offset position) {
+    const half = MovementDpad.size / 2;
+    final delta = position - const Offset(half, half);
+    if (delta.distance < _deadZone) return null;
+    if (delta.dx.abs() > delta.dy.abs()) {
+      return delta.dx > 0 ? DpadDirection.right : DpadDirection.left;
+    }
+    return delta.dy > 0 ? DpadDirection.down : DpadDirection.up;
+  }
+
+  void _down(PointerDownEvent event) {
+    if (_pointer != null) return;
+    _pointer = event.pointer;
+    _move(event.localPosition);
+  }
+
+  void _move(Offset position) {
+    if (_blockedUntilRelease) return;
+    _set(_directionAt(position));
+  }
+
+  void _up(PointerEvent event) {
+    if (event.pointer != _pointer) return;
+    _pointer = null;
+    _blockedUntilRelease = false;
+    _set(null, always: true);
+  }
+
+  @override
+  Widget build(BuildContext context) => Semantics(
+    label: 'Movement D-pad',
+    child: Listener(
+      key: const ValueKey('movement-dpad'),
+      behavior: HitTestBehavior.opaque,
+      onPointerDown: _down,
+      onPointerMove: (event) {
+        if (event.pointer == _pointer) _move(event.localPosition);
+      },
+      onPointerUp: _up,
+      onPointerCancel: _up,
+      child: HudDpadFace(size: MovementDpad.size, pressed: _pressed),
+    ),
+  );
 }

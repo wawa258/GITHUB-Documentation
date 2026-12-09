@@ -22,6 +22,7 @@ class LobbyScreen extends StatefulWidget {
     this.progressStore,
     this.onLinkAccount,
     this.resetProgressOnReturn = false,
+    this.onReturnFromGame,
   });
 
   final PlayerConfig player;
@@ -30,6 +31,10 @@ class LobbyScreen extends StatefulWidget {
   final GameProgressStore? progressStore;
   final VoidCallback? onLinkAccount;
   final bool resetProgressOnReturn;
+
+  /// Called when the player leaves the game and is back in the lobby, e.g. to
+  /// sync the save.
+  final VoidCallback? onReturnFromGame;
 
   @override
   State<LobbyScreen> createState() => _LobbyScreenState();
@@ -190,11 +195,13 @@ class _LobbyScreenState extends State<LobbyScreen> {
           initialOutfit: widget.player.male
               ? PlayerOutfit.male
               : PlayerOutfit.female,
+          initialLook: PlayerLook.of(widget.player),
           userId: widget.userId,
           resetProgressOnReturn: widget.resetProgressOnReturn,
         ),
       ),
     );
+    widget.onReturnFromGame?.call();
     if (reset == true && mounted) await _loadProgress();
   }
 

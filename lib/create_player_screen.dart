@@ -84,16 +84,43 @@ class PlayerConfig {
   final String name;
   final int gender;
   final int skin, hairLength, hairColor, outfit;
+
+  /// The player's real full name, asked when the character is made.
+  final String fullName;
+
+  /// The player's class section; optional, so it may be empty.
+  final String section;
+
   const PlayerConfig(
     this.name,
     this.gender,
     this.skin,
     this.hairLength,
     this.hairColor,
-    this.outfit,
-  );
+    this.outfit, {
+    this.fullName = '',
+    this.section = '',
+  });
 
   bool get male => gender == 0;
+
+  /// Reads a character saved by [toJson]; null when there is none.
+  static PlayerConfig? tryParse(Object? data) {
+    if (data is! Map) return null;
+    int n(String key) => (data[key] as num?)?.toInt() ?? 0;
+    final name = data['name'];
+    if (name is! String || name.isEmpty) return null;
+    return PlayerConfig(
+      name,
+      n('gender'),
+      n('skin'),
+      n('hairLength'),
+      n('hairColor'),
+      n('outfit'),
+      fullName: (data['fullName'] as String?) ?? '',
+      section: (data['section'] as String?) ?? '',
+    );
+  }
 
   Map<String, dynamic> toJson() => {
     'name': name,
@@ -102,6 +129,8 @@ class PlayerConfig {
     'hairLength': hairLength,
     'hairColor': hairColor,
     'outfit': outfit,
+    'fullName': fullName,
+    'section': section,
   };
 }
 
@@ -221,7 +250,10 @@ class _CreatePlayerScreenState extends State<CreatePlayerScreen> {
   bool male = true;
   int skin = 0, len = 1, hair = 1, outfit = 1, dir = 0, col = kIdleCol;
   final _name = TextEditingController();
+  final _fullName = TextEditingController();
+  final _section = TextEditingController();
   String? _error;
+  String? _fullNameError;
   Timer? _walk;
   int _walkStep = 0;
 
@@ -262,18 +294,32 @@ class _CreatePlayerScreenState extends State<CreatePlayerScreen> {
   void dispose() {
     _walk?.cancel();
     _name.dispose();
+    _fullName.dispose();
+    _section.dispose();
     super.dispose();
   }
 
   SheetSet get _sheets => male ? _male! : _female!;
 
   void _start() {
-    if (_name.text.trim().isEmpty) {
-      setState(() => _error = 'Pick a name first!');
-      return;
-    }
+    final name = _name.text.trim();
+    final fullName = _fullName.text.trim().replaceAll(RegExp(r'\s+'), ' ');
+    setState(() {
+      _error = name.isEmpty ? 'Pick a name first!' : null;
+      _fullNameError = fullName.isEmpty ? 'Enter your full name.' : null;
+    });
+    if (_error != null || _fullNameError != null) return;
     widget.onStart(
-      PlayerConfig(_name.text.trim(), male ? 0 : 1, skin, len, hair, outfit),
+      PlayerConfig(
+        name,
+        male ? 0 : 1,
+        skin,
+        len,
+        hair,
+        outfit,
+        fullName: fullName,
+        section: _section.text.trim(),
+      ),
     );
   }
 
@@ -361,64 +407,100 @@ class _CreatePlayerScreenState extends State<CreatePlayerScreen> {
         // ---------- right: form ----------
         Positioned(
           left: 590,
-          top: 100,
+          top: 56,
           child: Text('CREATE YOUR PLAYER', style: px(24, cGold)),
         ),
         Positioned(
           right: 64,
-          top: 112,
+          top: 68,
           child: Text('STEP 1 / 2', style: px(11, cLav)),
         ),
 
         Positioned(
           left: 590,
-          top: 154,
+          top: 104,
           child: Text('CHARACTER NAME', style: inter(12, cGold)),
         ),
         Positioned(
           left: 590,
-          top: 178,
+          top: 128,
           width: 626,
           height: 52,
-          child: TextField(
+          child: _textField(
+            key: const ValueKey('create-player-name'),
             controller: _name,
-            style: inter(16, Colors.white, w: FontWeight.w500, ls: 0),
-            onChanged: (_) => setState(() => _error = null),
-            decoration: InputDecoration(
-              hintText: 'Enter your name',
-              hintStyle: inter(16, cLavDim, w: FontWeight.w500, ls: 0),
-              filled: true,
-              fillColor: cPanel,
-              contentPadding: const EdgeInsets.symmetric(horizontal: 16),
-              enabledBorder: const OutlineInputBorder(
-                borderRadius: BorderRadius.zero,
-                borderSide: BorderSide(color: cLine, width: 3),
-              ),
-              focusedBorder: const OutlineInputBorder(
-                borderRadius: BorderRadius.zero,
-                borderSide: BorderSide(color: cGold, width: 3),
-              ),
-            ),
+            hint: 'Enter your name',
+            onChanged: () => _error = null,
           ),
         ),
         if (_error != null)
           Positioned(
             left: 590,
-            top: 232,
+            top: 182,
             child: Text(
               _error!,
               style: inter(12, const Color(0xFFFF7A7A), ls: 0),
             ),
           ),
 
+        // full name (required) + section (optional)
         Positioned(
           left: 590,
-          top: 251,
+          top: 200,
+          child: Text('FULL NAME', style: inter(12, cGold)),
+        ),
+        Positioned(
+          left: 590,
+          top: 224,
+          width: 305,
+          height: 52,
+          child: _textField(
+            key: const ValueKey('create-player-full-name'),
+            controller: _fullName,
+            hint: 'First and last name',
+            onChanged: () => _fullNameError = null,
+          ),
+        ),
+        if (_fullNameError != null)
+          Positioned(
+            left: 590,
+            top: 278,
+            child: Text(
+              _fullNameError!,
+              style: inter(12, const Color(0xFFFF7A7A), ls: 0),
+            ),
+          ),
+        Positioned(
+          left: 911,
+          top: 200,
+          child: Row(
+            children: [
+              Text('SECTION', style: inter(12, cGold)),
+              const SizedBox(width: 8),
+              Text('(OPTIONAL)', style: inter(12, cLav)),
+            ],
+          ),
+        ),
+        Positioned(
+          left: 911,
+          top: 224,
+          width: 305,
+          height: 52,
+          child: _textField(
+            key: const ValueKey('create-player-section'),
+            controller: _section,
+            hint: 'e.g. Grade 10 - Rizal',
+          ),
+        ),
+
+        Positioned(
+          left: 590,
+          top: 296,
           child: Text('CHARACTER TYPE', style: inter(12, cGold)),
         ),
         Positioned(
           left: 590,
-          top: 275,
+          top: 320,
           width: 305,
           height: 52,
           child: _OptButton(
@@ -430,7 +512,7 @@ class _CreatePlayerScreenState extends State<CreatePlayerScreen> {
         ),
         Positioned(
           left: 911,
-          top: 275,
+          top: 320,
           width: 305,
           height: 52,
           child: _OptButton(
@@ -444,12 +526,12 @@ class _CreatePlayerScreenState extends State<CreatePlayerScreen> {
         // skin + hair length
         Positioned(
           left: 590,
-          top: 348,
+          top: 390,
           child: Text('SKIN TONE', style: inter(12, cGold)),
         ),
         Positioned(
           left: 790,
-          top: 348,
+          top: 390,
           width: 97,
           height: 18,
           child: Container(
@@ -459,7 +541,7 @@ class _CreatePlayerScreenState extends State<CreatePlayerScreen> {
         ),
         Positioned(
           left: 590,
-          top: 372,
+          top: 414,
           width: 297,
           height: 56,
           child: _swatchRow(
@@ -471,12 +553,12 @@ class _CreatePlayerScreenState extends State<CreatePlayerScreen> {
 
         Positioned(
           left: 919,
-          top: 348,
+          top: 390,
           child: Text('HAIR LENGTH', style: inter(12, cGold)),
         ),
         Positioned(
           left: 1116,
-          top: 348,
+          top: 390,
           width: 100,
           height: 18,
           child: Container(
@@ -486,7 +568,7 @@ class _CreatePlayerScreenState extends State<CreatePlayerScreen> {
         ),
         Positioned(
           left: 919,
-          top: 372,
+          top: 414,
           width: 297,
           height: 56,
           child: _lengthRow(),
@@ -495,12 +577,12 @@ class _CreatePlayerScreenState extends State<CreatePlayerScreen> {
         // hair color + outfit
         Positioned(
           left: 590,
-          top: 445,
+          top: 484,
           child: Text('HAIR COLOR', style: inter(12, cGold)),
         ),
         Positioned(
           left: 790,
-          top: 445,
+          top: 484,
           width: 97,
           height: 18,
           child: Container(
@@ -510,7 +592,7 @@ class _CreatePlayerScreenState extends State<CreatePlayerScreen> {
         ),
         Positioned(
           left: 590,
-          top: 469,
+          top: 508,
           width: 297,
           height: 56,
           child: _swatchRow(
@@ -522,12 +604,12 @@ class _CreatePlayerScreenState extends State<CreatePlayerScreen> {
 
         Positioned(
           left: 919,
-          top: 445,
+          top: 484,
           child: Text('OUTFIT COLOR', style: inter(12, cGold)),
         ),
         Positioned(
           left: 1116,
-          top: 445,
+          top: 484,
           width: 100,
           height: 18,
           child: Container(
@@ -537,7 +619,7 @@ class _CreatePlayerScreenState extends State<CreatePlayerScreen> {
         ),
         Positioned(
           left: 919,
-          top: 469,
+          top: 508,
           width: 297,
           height: 56,
           child: _swatchRow(
@@ -550,14 +632,14 @@ class _CreatePlayerScreenState extends State<CreatePlayerScreen> {
         // buttons
         Positioned(
           left: 590,
-          top: 555,
+          top: 590,
           width: 150,
           height: 64,
           child: _OptButton('BACK', selected: false, size: 14, onTap: _back),
         ),
         Positioned(
           left: 760,
-          top: 555,
+          top: 590,
           width: 456,
           height: 64,
           child: _OptButton(
@@ -571,6 +653,33 @@ class _CreatePlayerScreenState extends State<CreatePlayerScreen> {
       ],
     );
   }
+
+  Widget _textField({
+    required Key key,
+    required TextEditingController controller,
+    required String hint,
+    VoidCallback? onChanged,
+  }) => TextField(
+    key: key,
+    controller: controller,
+    style: inter(16, Colors.white, w: FontWeight.w500, ls: 0),
+    onChanged: (_) => setState(() => onChanged?.call()),
+    decoration: InputDecoration(
+      hintText: hint,
+      hintStyle: inter(16, cLavDim, w: FontWeight.w500, ls: 0),
+      filled: true,
+      fillColor: cPanel,
+      contentPadding: const EdgeInsets.symmetric(horizontal: 16),
+      enabledBorder: const OutlineInputBorder(
+        borderRadius: BorderRadius.zero,
+        borderSide: BorderSide(color: cLine, width: 3),
+      ),
+      focusedBorder: const OutlineInputBorder(
+        borderRadius: BorderRadius.zero,
+        borderSide: BorderSide(color: cGold, width: 3),
+      ),
+    ),
+  );
 
   Widget _previewPanel() {
     final name = _name.text.trim().isEmpty

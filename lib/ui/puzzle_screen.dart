@@ -6,7 +6,10 @@ import 'package:flutter_svg/flutter_svg.dart';
 import 'package:google_fonts/google_fonts.dart';
 
 import '../data/l1_t1_puzzle_data.dart';
+import '../data/helper_bot_data.dart';
+import '../data/wrong_answer_reasons.dart';
 import '../models/puzzle_progress.dart';
+import 'helper_bot_panel.dart';
 import 'task_ui_style.dart';
 
 const _taskBackground = 'assets/images/task_ui/task_background.svg';
@@ -219,7 +222,13 @@ class _PuzzleScreenState<P extends PuzzleProgress<P>>
     );
   }
 
+  /// Why the current answer is wrong, for the wrong-answer popup.
+  String get _wrongReason => _usesChoices
+      ? wrongChoiceReason(data, _selectedChoice)
+      : wrongBlanksReason(data, _answers, _wrongBlanks);
+
   Future<void> _showWrongDialog() async {
+    final reason = _wrongReason;
     final retry = await showDialog<bool>(
       context: context,
       barrierDismissible: false,
@@ -228,6 +237,7 @@ class _PuzzleScreenState<P extends PuzzleProgress<P>>
         accent: TaskUiColors.red,
         title: 'WRONG ANSWER',
         detail: '-${data.wrongAnswerPenalty}',
+        body: reason,
         action: 'Try Again',
         onPressed: () => Navigator.pop(context, true),
       ),
@@ -270,7 +280,9 @@ class _PuzzleScreenState<P extends PuzzleProgress<P>>
       _checking = true;
       _lastWrongLine = lineNumber;
       _wrongClicks = nextWrongClicks;
-      _bugFeedback = 'Wrong line. -${data.wrongAnswerPenalty} point.';
+      _bugFeedback =
+          'Wrong line. -${data.wrongAnswerPenalty} point. '
+          '${wrongLineReason(data, lineNumber)}';
       _saveError = null;
     });
     try {
@@ -625,8 +637,52 @@ class _PuzzleScreenState<P extends PuzzleProgress<P>>
           ),
         ),
         if (_completed) ...[_rewardBadge(), SizedBox(width: 12 * _ls)],
+        if (!_completed) ...[_helperBotButton(), SizedBox(width: 12 * _ls)],
         Text('CODENECT', style: _pixel(_font(10), TaskUiColors.lavender)),
       ],
+    );
+  }
+
+  /// Opens the Helper Bot, which explains this task's answer options.
+  Widget _helperBotButton() {
+    final size = math.max(28.0, 35 * _ls);
+    return Tooltip(
+      message: 'Helper Bot: explains the answer options',
+      child: Material(
+        color: TaskUiColors.box,
+        child: InkWell(
+          key: const ValueKey('puzzle-helper-bot'),
+          onTap: () => showHelperBot(
+            context,
+            sections: helperSectionsFor(data, bugFound: _bugFound),
+          ),
+          child: Container(
+            height: size,
+            padding: EdgeInsets.symmetric(horizontal: 8 * _ls),
+            decoration: BoxDecoration(
+              border: Border.all(color: TaskUiColors.yellowBorder),
+            ),
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                SizedBox.square(
+                  dimension: size * 0.58,
+                  child: const CustomPaint(painter: HelperBotFacePainter()),
+                ),
+                SizedBox(width: 7 * _ls),
+                Text(
+                  'HELPER',
+                  style: _mono(
+                    _font(9.5, min: 8),
+                    TaskUiColors.yellow,
+                    weight: FontWeight.w700,
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
     );
   }
 
@@ -1514,7 +1570,8 @@ class _PuzzleScreenState<P extends PuzzleProgress<P>>
               ? const SizedBox.shrink()
               : Text(
                   feedback,
-                  maxLines: 1,
+                  // Room for the reason a picked line isn't the bug.
+                  maxLines: 3,
                   overflow: TextOverflow.ellipsis,
                   style: _mono(
                     _font(8.5, min: 7.5),

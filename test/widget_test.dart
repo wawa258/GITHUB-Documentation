@@ -258,6 +258,15 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
+  testWidgets('a new player is not offered offline mode', (tester) async {
+    setViewport(tester, const Size(844, 390));
+    await tester.pumpWidget(const MaterialApp(home: LoginPage()));
+
+    expect(find.text('PLAY OFFLINE'), findsNothing);
+    expect(find.text('Play offline'), findsNothing);
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets('login offers an offline mode entry', (tester) async {
     setViewport(tester, const Size(844, 390));
     var enteredOfflineMode = false;

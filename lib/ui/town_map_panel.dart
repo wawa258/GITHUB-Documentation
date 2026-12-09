@@ -397,3 +397,228 @@ class _PlaceDot extends StatelessWidget {
     ),
   );
 }
+
+/// The small town map always shown on the HUD. It follows the player and
+/// opens the full [TownMapPanel] when tapped.
+class TownMinimap extends StatelessWidget {
+  const TownMinimap({
+    super.key,
+    required this.snapshot,
+    required this.player,
+    required this.onOpen,
+    this.screenArea,
+  });
+
+  /// The minimap always shows more than the screen, so it helps even when
+  /// the game camera is zoomed in: at least this many times the screen's
+  /// height, and [widerThanScreen] times its width. (Phone screens are very
+  /// wide, so a bigger width factor would make the map too small to read.)
+  static const tallerThanScreen = 3.0;
+  static const widerThanScreen = 2.0;
+
+  /// Size of the minimap on tablets and computers.
+  static const size = Size(176, 128);
+
+  /// How much of the town it shows there, in map pixels: about 18 x 13
+  /// tiles, more than the game screen shows (about 15 x 10).
+  static const view = Size(576, 420);
+
+  /// On phones the minimap is bigger, so its wider view stays readable.
+  static const phoneSize = Size(236, 168);
+  static const phoneView = Size(576, 420);
+
+  /// Screens whose shorter side is below this are phones.
+  static const phoneShortestSide = 500.0;
+
+  static bool isPhone(BuildContext context) =>
+      MediaQuery.sizeOf(context).shortestSide < phoneShortestSide;
+
+  final TownMapSnapshot snapshot;
+
+  /// Where the player stands now, in map pixels.
+  final Offset player;
+  final VoidCallback onOpen;
+
+  /// How much of the map the game screen shows, in map pixels.
+  final Size? screenArea;
+
+  /// How tall an area the minimap shows for a box of [box] size.
+  static double shownHeightFor({
+    required Size box,
+    required Size base,
+    Size? screenArea,
+  }) {
+    var height = base.height;
+    final screen = screenArea;
+    if (screen != null && !screen.isEmpty) {
+      height = math.max(height, screen.height * tallerThanScreen);
+      height = math.max(
+        height,
+        screen.width * widerThanScreen * box.height / box.width,
+      );
+    }
+    return height;
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final phone = isPhone(context);
+    final size = phone ? phoneSize : TownMinimap.size;
+    final view = phone ? phoneView : TownMinimap.view;
+    return Semantics(
+      button: true,
+      label: 'Town map. Tap to open the full map.',
+      child: Tooltip(
+        message: 'Open the town map',
+        child: Material(
+          color: Colors.transparent,
+          child: InkWell(
+            key: const ValueKey('hud-minimap'),
+            onTap: onOpen,
+            child: HudPanel(
+              width: size.width,
+              height: size.height,
+              padding: const EdgeInsets.all(3),
+              child: Stack(
+                children: [
+                  Positioned.fill(
+                    child: ClipRRect(
+                      borderRadius: BorderRadius.circular(2),
+                      child: CustomPaint(
+                        painter: _MinimapPainter(
+                          snapshot: snapshot,
+                          player: player,
+                          shownHeight: shownHeightFor(
+                            box: size,
+                            base: view,
+                            screenArea: screenArea,
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+                  Positioned(
+                    left: 4,
+                    top: 4,
+                    child: _MinimapTag(
+                      child: Text('MAP', style: hudPixel(7, HudColors.yellow)),
+                    ),
+                  ),
+                  const Positioned(
+                    right: 4,
+                    bottom: 4,
+                    child: _MinimapTag(
+                      child: Icon(
+                        Icons.open_in_full,
+                        size: 11,
+                        color: HudColors.text,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _MinimapTag extends StatelessWidget {
+  const _MinimapTag({required this.child});
+
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) => DecoratedBox(
+    decoration: BoxDecoration(
+      color: HudColors.ink.withValues(alpha: 0.82),
+      border: Border.all(color: HudColors.panelBorder),
+      borderRadius: BorderRadius.circular(2),
+    ),
+    child: Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 3),
+      child: child,
+    ),
+  );
+}
+
+class _MinimapPainter extends CustomPainter {
+  _MinimapPainter({
+    required this.snapshot,
+    required this.player,
+    required this.shownHeight,
+  });
+
+  final TownMapSnapshot snapshot;
+  final Offset player;
+
+  /// How tall an area of the town to show, in map pixels.
+  final double shownHeight;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final mapSize = snapshot.mapSize;
+    // Keep the shown area the minimap's shape, centered on the player, and
+    // inside the town.
+    final viewWidth = math.min(
+      mapSize.width,
+      shownHeight * size.width / size.height,
+    );
+    final viewHeight = math.min(
+      mapSize.height,
+      viewWidth * size.height / size.width,
+    );
+    final left = (player.dx - viewWidth / 2)
+        .clamp(0.0, math.max(0.0, mapSize.width - viewWidth))
+        .toDouble();
+    final top = (player.dy - viewHeight / 2)
+        .clamp(0.0, math.max(0.0, mapSize.height - viewHeight))
+        .toDouble();
+    final view = Rect.fromLTWH(left, top, viewWidth, viewHeight);
+    final scale = size.width / view.width;
+
+    canvas.drawRect(Offset.zero & size, Paint()..color = HudColors.ink);
+    final image = snapshot.image;
+    final toImage = image.width / mapSize.width;
+    canvas.drawImageRect(
+      image,
+      Rect.fromLTWH(
+        view.left * toImage,
+        view.top * toImage,
+        view.width * toImage,
+        view.height * toImage,
+      ),
+      Rect.fromLTWH(0, 0, view.width * scale, view.height * scale),
+      Paint()..filterQuality = FilterQuality.medium,
+    );
+
+    Offset toMinimap(Offset point) =>
+        Offset((point.dx - view.left) * scale, (point.dy - view.top) * scale);
+
+    // Places, as small markers.
+    final outline = Paint()..color = HudColors.ink;
+    final placeFill = Paint()..color = HudColors.soft;
+    for (final place in snapshot.places) {
+      final p = toMinimap(place.position);
+      if (!(Offset.zero & size).inflate(4).contains(p)) continue;
+      canvas
+        ..drawRect(Rect.fromCenter(center: p, width: 7, height: 7), outline)
+        ..drawRect(Rect.fromCenter(center: p, width: 4, height: 4), placeFill);
+    }
+
+    // The player.
+    final me = toMinimap(player);
+    canvas
+      ..drawCircle(me, 6, outline)
+      ..drawCircle(me, 4.5, Paint()..color = HudColors.yellow)
+      ..drawCircle(me, 1.8, outline);
+  }
+
+  @override
+  bool shouldRepaint(_MinimapPainter old) =>
+      old.player != player ||
+      old.snapshot != snapshot ||
+      old.shownHeight != shownHeight;
+}

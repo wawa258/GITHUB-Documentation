@@ -52,6 +52,7 @@ class OfflineGameProgressStore implements GameProgressStore {
   static const _levelFourTask5TableName = 'level_four_task5_progress';
   static const _buildingTaskProgressTableName = 'building_task_progress';
   static const _gameFlowTableName = 'game_flow_progress';
+  static const _accountTableName = 'account_cache';
 
   static final OfflineGameProgressStore instance = OfflineGameProgressStore();
 
@@ -104,7 +105,7 @@ class OfflineGameProgressStore implements GameProgressStore {
     return factory.openDatabase(
       path,
       options: sqflite.OpenDatabaseOptions(
-        version: 28,
+        version: 29,
         onCreate: (database, version) async {
           await database.execute('''
             CREATE TABLE $_tableName (
@@ -126,6 +127,7 @@ class OfflineGameProgressStore implements GameProgressStore {
           await _createLevelFourTask5ProgressTable(database);
           await _createBuildingTaskProgressTable(database);
           await _createGameFlowTable(database);
+          await _createAccountTable(database);
         },
         onUpgrade: (database, oldVersion, newVersion) async {
           if (oldVersion < 2) {
@@ -325,6 +327,9 @@ class OfflineGameProgressStore implements GameProgressStore {
           }
           if (oldVersion < 28) {
             await _createBuildingTaskProgressTable(database);
+          }
+          if (oldVersion < 29) {
+            await _createAccountTable(database);
           }
         },
       ),
@@ -734,6 +739,19 @@ class OfflineGameProgressStore implements GameProgressStore {
       tutorial_skipped INTEGER NOT NULL DEFAULT 0,
       last_map_name TEXT,
       updated_at TEXT NOT NULL
+    )
+  ''');
+
+  /// Accounts that signed in on this device: their character, so the game
+  /// can start offline, and the save that was last synced with the cloud.
+  static Future<void> _createAccountTable(sqflite.DatabaseExecutor database) =>
+      database.execute('''
+    CREATE TABLE $_accountTableName (
+      user_id TEXT PRIMARY KEY NOT NULL,
+      email TEXT,
+      player_json TEXT,
+      synced_hash TEXT,
+      signed_in_at TEXT NOT NULL
     )
   ''');
 
@@ -2492,6 +2510,169 @@ class OfflineGameProgressStore implements GameProgressStore {
     }, conflictAlgorithm: sqflite.ConflictAlgorithm.replace);
   }
 
+  // ------------------------------------------------------------ accounts
+
+  /// Remembers that [userId] signed in on this device. Offline play is only
+  /// offered to accounts remembered here.
+  Future<void> rememberAccount(
+    String userId, {
+    String? email,
+    Map<String, Object?>? player,
+  }) async {
+    _validateUserId(userId);
+    final database = await _database;
+    final existing = await database.query(
+      _accountTableName,
+      where: 'user_id = ?',
+      whereArgs: [userId],
+    );
+    final values = <String, Object?>{
+      'user_id': userId,
+      'signed_in_at': DateTime.now().toUtc().toIso8601String(),
+      'email': ?email,
+      if (player != null) 'player_json': jsonEncode(player),
+    };
+    if (existing.isEmpty) {
+      await database.insert(_accountTableName, values);
+    } else {
+      await database.update(
+        _accountTableName,
+        values,
+        where: 'user_id = ?',
+        whereArgs: [userId],
+      );
+    }
+  }
+
+  /// The account that signed in most recently on this device, if any.
+  Future<RememberedAccount?> lastAccount() async {
+    final database = await _database;
+    final rows = await database.query(
+      _accountTableName,
+      orderBy: 'signed_in_at DESC',
+      limit: 1,
+    );
+    return rows.isEmpty ? null : RememberedAccount._fromRow(rows.single);
+  }
+
+  Future<RememberedAccount?> account(String userId) async {
+    _validateUserId(userId);
+    final database = await _database;
+    final rows = await database.query(
+      _accountTableName,
+      where: 'user_id = ?',
+      whereArgs: [userId],
+    );
+    return rows.isEmpty ? null : RememberedAccount._fromRow(rows.single);
+  }
+
+  /// The fingerprint of the save last synced with the cloud for [userId].
+  Future<String?> syncedSaveHash(String userId) async =>
+      (await account(userId))?.syncedHash;
+
+  Future<void> setSyncedSaveHash(String userId, String hash) async {
+    _validateUserId(userId);
+    final database = await _database;
+    final updated = await database.update(
+      _accountTableName,
+      {'synced_hash': hash},
+      where: 'user_id = ?',
+      whereArgs: [userId],
+    );
+    if (updated == 0) {
+      await database.insert(_accountTableName, {
+        'user_id': userId,
+        'synced_hash': hash,
+        'signed_in_at': DateTime.now().toUtc().toIso8601String(),
+      });
+    }
+  }
+
+  // --------------------------------------------------------- cloud saves
+
+  /// Tables holding a player's progress: every table with a `user_id`
+  /// column except the account table.
+  Future<List<String>> _progressTables(sqflite.DatabaseExecutor db) async {
+    final tables = await db.query(
+      'sqlite_master',
+      columns: ['name'],
+      where: "type = 'table' AND name NOT LIKE 'sqlite_%' AND name != ?",
+      whereArgs: [_accountTableName],
+    );
+    final names = <String>[];
+    for (final row in tables) {
+      final name = row['name']! as String;
+      if (name == 'android_metadata') continue;
+      final columns = await db.rawQuery('PRAGMA table_info("$name")');
+      if (columns.any((column) => column['name'] == 'user_id')) {
+        names.add(name);
+      }
+    }
+    names.sort();
+    return names;
+  }
+
+  /// Everything saved for [userId], table by table, without the user id, so
+  /// it can be uploaded and restored on another device.
+  Future<Map<String, List<Map<String, Object?>>>> exportSave(
+    String userId,
+  ) async {
+    _validateUserId(userId);
+    final database = await _database;
+    final save = <String, List<Map<String, Object?>>>{};
+    for (final table in await _progressTables(database)) {
+      final rows = await database.query(
+        table,
+        where: 'user_id = ?',
+        whereArgs: [userId],
+      );
+      if (rows.isEmpty) continue;
+      save[table] = [
+        for (final row in rows)
+          Map.fromEntries(
+            row.entries.where((entry) => entry.key != 'user_id').toList()
+              ..sort((a, b) => a.key.compareTo(b.key)),
+          ),
+      ]..sort((a, b) => jsonEncode(a).compareTo(jsonEncode(b)));
+    }
+    return save;
+  }
+
+  /// Replaces everything saved for [userId] with [save] (from
+  /// [exportSave]). Tables or columns this version doesn't know are skipped.
+  Future<void> importSave(
+    String userId,
+    Map<String, List<Map<String, Object?>>> save,
+  ) async {
+    _validateUserId(userId);
+    final database = await _database;
+    await database.transaction((transaction) async {
+      final tables = await _progressTables(transaction);
+      for (final table in tables) {
+        await transaction.delete(
+          table,
+          where: 'user_id = ?',
+          whereArgs: [userId],
+        );
+        final rows = save[table];
+        if (rows == null) continue;
+        final columns = {
+          for (final column in await transaction.rawQuery(
+            'PRAGMA table_info("$table")',
+          ))
+            column['name']! as String,
+        };
+        for (final row in rows) {
+          await transaction.insert(table, {
+            for (final entry in row.entries)
+              if (columns.contains(entry.key)) entry.key: entry.value,
+            'user_id': userId,
+          });
+        }
+      }
+    });
+  }
+
   Future<void> close() async {
     final opening = _openingDatabase;
     _openingDatabase = null;
@@ -2552,4 +2733,33 @@ class OfflineGameProgressStore implements GameProgressStore {
       throw ArgumentError.value(puzzleId, 'puzzleId', 'Must not be empty.');
     }
   }
+}
+
+/// An account that signed in on this device.
+class RememberedAccount {
+  const RememberedAccount({
+    required this.userId,
+    this.email,
+    this.player,
+    this.syncedHash,
+  });
+
+  factory RememberedAccount._fromRow(Map<String, Object?> row) {
+    final playerJson = row['player_json'] as String?;
+    final player = playerJson == null ? null : jsonDecode(playerJson);
+    return RememberedAccount(
+      userId: row['user_id']! as String,
+      email: row['email'] as String?,
+      player: player is Map<String, dynamic> ? player : null,
+      syncedHash: row['synced_hash'] as String?,
+    );
+  }
+
+  final String userId;
+  final String? email;
+
+  /// The character, as saved by `PlayerConfig.toJson`.
+  final Map<String, dynamic>? player;
+
+  final String? syncedHash;
 }
