@@ -104,7 +104,7 @@
 </data>
  </layer>
  <objectgroup id="10" name="player">
-  <object id="80" name="spawn_point" x="478.667" y="600.167">
+  <object id="80" name="spawn_point" x="475.334" y="596.167">
    <point/>
   </object>
   <object id="86" name="Ms. Santos" gid="3315" x="541.667" y="268" width="32" height="32"/>

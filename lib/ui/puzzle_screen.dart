@@ -11,6 +11,8 @@ import '../data/wrong_answer_reasons.dart';
 import '../models/puzzle_progress.dart';
 import 'helper_bot_panel.dart';
 import 'task_ui_style.dart';
+import '../services/game_audio.dart';
+import '../data/points_rules.dart';
 
 const _taskBackground = 'assets/images/task_ui/task_background.svg';
 const _predictBackground = 'assets/images/task_ui/task_background_predict.svg';
@@ -193,6 +195,7 @@ class _PuzzleScreenState<P extends PuzzleProgress<P>>
       _checked = false;
       _wrongBlanks = {};
     });
+    GameAudio.instance.play(Sfx.drop);
   }
 
   void _clear(int index) {
@@ -203,6 +206,7 @@ class _PuzzleScreenState<P extends PuzzleProgress<P>>
       return;
     }
     if (_answers[index] == null) return;
+    GameAudio.instance.play(Sfx.pick);
     setState(() {
       _answers[index] = null;
       _checked = false;
@@ -236,7 +240,7 @@ class _PuzzleScreenState<P extends PuzzleProgress<P>>
         icon: Icons.close,
         accent: TaskUiColors.red,
         title: 'WRONG ANSWER',
-        detail: '-${data.wrongAnswerPenalty}',
+        detail: '-${PointsRules.wrongAnswerPenalty} PTS',
         body: reason,
         action: 'Try Again',
         onPressed: () => Navigator.pop(context, true),
@@ -255,6 +259,7 @@ class _PuzzleScreenState<P extends PuzzleProgress<P>>
   }
 
   void _selectChoice(String choice) {
+    GameAudio.instance.play(Sfx.click);
     if (_checking || _completed || (_isFindBugMode && !_bugFound)) return;
     setState(() {
       _selectedChoice = choice;
@@ -266,6 +271,7 @@ class _PuzzleScreenState<P extends PuzzleProgress<P>>
   Future<void> _selectBugLine(int lineNumber) async {
     if (_checking || _completed || _bugFound) return;
     if (lineNumber == data.bugLine) {
+      GameAudio.instance.play(Sfx.correct);
       setState(() {
         _bugFound = true;
         _lastWrongLine = null;
@@ -276,12 +282,13 @@ class _PuzzleScreenState<P extends PuzzleProgress<P>>
 
     final previousWrongClicks = _wrongClicks;
     final nextWrongClicks = previousWrongClicks + 1;
+    GameAudio.instance.play(Sfx.wrong);
     setState(() {
       _checking = true;
       _lastWrongLine = lineNumber;
       _wrongClicks = nextWrongClicks;
       _bugFeedback =
-          'Wrong line. -${data.wrongAnswerPenalty} point. '
+          'Wrong line. -${PointsRules.wrongAnswerPenalty} points. '
           '${wrongLineReason(data, lineNumber)}';
       _saveError = null;
     });
@@ -336,6 +343,7 @@ class _PuzzleScreenState<P extends PuzzleProgress<P>>
         ? data.isCorrectChoice(_selectedChoice)
         : data.isCorrect(_answers);
     if (isCorrect) {
+      GameAudio.instance.play(Sfx.taskDone);
       try {
         await _saveProgress(
           score:
@@ -371,12 +379,13 @@ class _PuzzleScreenState<P extends PuzzleProgress<P>>
     final nextScore = _isFindBugMode
         ? _score
         : math.max(0, _score - data.wrongAnswerPenalty).toInt();
+    // One wrong answer = one more try (-10 points). Wrong line clicks are
+    // counted separately, so a wrong fix is not counted twice.
     final nextAttempts = _attempts + 1;
-    final nextWrongClicks = _isFindBugMode ? _wrongClicks + 1 : _wrongClicks;
+    GameAudio.instance.play(Sfx.wrong);
     setState(() {
       _wrongBlanks = wrong;
       _wrongChoice = _usesChoices;
-      _wrongClicks = nextWrongClicks;
       _lockedBlanks = {
         for (var index = 0; index < _answers.length; index++)
           if (!wrong.contains(index)) index,
@@ -388,12 +397,11 @@ class _PuzzleScreenState<P extends PuzzleProgress<P>>
         score: nextScore,
         attempts: nextAttempts,
         completed: false,
-        wrongClicks: nextWrongClicks,
+        wrongClicks: _wrongClicks,
       );
     } catch (_) {
       if (mounted) {
         setState(() {
-          _wrongClicks = nextWrongClicks - (_isFindBugMode ? 1 : 0);
           _checking = false;
           _checked = false;
           _wrongBlanks = {};
@@ -687,9 +695,7 @@ class _PuzzleScreenState<P extends PuzzleProgress<P>>
   }
 
   Widget _rewardBadge() {
-    final reward = _isFindBugMode
-        ? math.max(0, data.reward - _wrongClicks).toInt()
-        : data.reward;
+    const reward = PointsRules.expPerTask;
     return Container(
       padding: EdgeInsets.symmetric(horizontal: 10 * _ls, vertical: 5 * _ls),
       decoration: BoxDecoration(
@@ -1561,7 +1567,6 @@ class _PuzzleScreenState<P extends PuzzleProgress<P>>
   }
 
   Widget _bugStatusRow() {
-    final potentialReward = math.max(0, data.reward - _wrongClicks);
     final feedback = _bugFeedback;
     return Row(
       children: [
@@ -1582,7 +1587,7 @@ class _PuzzleScreenState<P extends PuzzleProgress<P>>
         ),
         SizedBox(width: 8 * _ls),
         Text(
-          'FIX REWARD: $potentialReward XP',
+          'WRONG LINE: -${PointsRules.wrongAnswerPenalty} PTS',
           style: _mono(_font(8, min: 7.5), TaskUiColors.lavender),
         ),
       ],

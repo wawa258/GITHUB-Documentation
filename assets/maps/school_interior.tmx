@@ -103,13 +103,6 @@
 0,0,0,0,0,0,0,0,0,0,0,0,0,0,59,60,0,0,0,0,0,0,0,0,0,0,0,0,0,0
 </data>
  </layer>
- <objectgroup id="10" name="player">
-  <object id="76" name="Mr. Cruz" gid="3294" x="415.667" y="190" width="32" height="32"/>
-  <object id="80" name="spawn_point" x="480" y="580.167">
-   <point/>
-  </object>
-  <object id="85" name="Ms. Santos" gid="3315" x="546" y="269.5" width="32" height="32"/>
- </objectgroup>
  <layer id="6" name="shadow" width="30" height="20">
   <data encoding="csv">
 0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,
@@ -266,5 +259,12 @@
  </objectgroup>
  <objectgroup id="12" name="PC" visible="0">
   <object id="77" name="Mr. Cruz PC" x="385" y="128.667" width="31.6667" height="47.3333"/>
+ </objectgroup>
+ <objectgroup id="10" name="player">
+  <object id="76" name="Mr. Cruz" gid="3294" x="415.667" y="190" width="32" height="32"/>
+  <object id="80" name="spawn_point" x="480" y="580.167">
+   <point/>
+  </object>
+  <object id="85" name="Ms. Santos" gid="3315" x="546" y="269.5" width="32" height="32"/>
  </objectgroup>
 </map>

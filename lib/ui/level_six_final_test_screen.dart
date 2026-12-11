@@ -325,7 +325,7 @@ void viewBills() {
       onSubmit: _submitInput,
       hasRun: _hasRun,
       finished: _hasExited,
-      checklist: _hasExited || _computed ? checklist : null,
+      checklist: checklist,
     );
   }
 }

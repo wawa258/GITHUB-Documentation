@@ -3,6 +3,8 @@ import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
 
+import '../services/game_audio.dart';
+
 /// Colors from the gameplay HUD designs in
 /// `assets/images/new ui for gameplay HUD/`.
 abstract final class HudColors {
@@ -137,7 +139,10 @@ class HudIconButton extends StatelessWidget {
           Material(
             color: Colors.transparent,
             child: InkWell(
-              onTap: onPressed,
+              onTap: () {
+                GameAudio.instance.play(Sfx.click);
+                onPressed();
+              },
               child: HudPanel(
                 width: 56,
                 height: 58,
@@ -196,7 +201,12 @@ class HudUseButton extends StatelessWidget {
       label: label,
       child: GestureDetector(
         behavior: HitTestBehavior.opaque,
-        onTap: onPressed,
+        onTap: onPressed == null
+            ? null
+            : () {
+                GameAudio.instance.play(Sfx.click);
+                onPressed!();
+              },
         child: AnimatedOpacity(
           opacity: enabled ? 1 : 0.45,
           duration: const Duration(milliseconds: 150),

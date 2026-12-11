@@ -63,39 +63,44 @@ void main() {
     },
   );
 
-  test('SQLite persists building task progress per user and clears it', () async {
-    final store = OfflineGameProgressStore(
-      databaseFactory: databaseFactoryFfi,
-      databasePath: inMemoryDatabasePath,
-    );
-    addTearDown(store.close);
-    const progress = LevelTaskProgress(
-      completed: true,
-      introSeen: true,
-      score: 850,
-      attempts: 2,
-      wrongClicks: 1,
-    );
+  test(
+    'SQLite persists building task progress per user and clears it',
+    () async {
+      final store = OfflineGameProgressStore(
+        databaseFactory: databaseFactoryFfi,
+        databasePath: inMemoryDatabasePath,
+      );
+      addTearDown(store.close);
+      const progress = LevelTaskProgress(
+        completed: true,
+        introSeen: true,
+        score: 850,
+        attempts: 2,
+        wrongClicks: 1,
+      );
 
-    await store.saveBuildingTask('building-player', 'L5-T1', progress);
+      await store.saveBuildingTask('building-player', 'L5-T1', progress);
 
-    final restored = await store.loadBuildingTask('building-player', 'L5-T1');
-    expect(restored.completed, progress.completed);
-    expect(restored.introSeen, progress.introSeen);
-    expect(restored.score, progress.score);
-    expect(restored.attempts, progress.attempts);
-    expect(restored.wrongClicks, progress.wrongClicks);
-    expect(
-      (await store.loadBuildingTask('another-building-player', 'L5-T1'))
-          .completed,
-      isFalse,
-    );
-    await store.clear('building-player');
-    expect(
-      (await store.loadBuildingTask('building-player', 'L5-T1')).completed,
-      isFalse,
-    );
-  });
+      final restored = await store.loadBuildingTask('building-player', 'L5-T1');
+      expect(restored.completed, progress.completed);
+      expect(restored.introSeen, progress.introSeen);
+      expect(restored.score, progress.score);
+      expect(restored.attempts, progress.attempts);
+      expect(restored.wrongClicks, progress.wrongClicks);
+      expect(
+        (await store.loadBuildingTask(
+          'another-building-player',
+          'L5-T1',
+        )).completed,
+        isFalse,
+      );
+      await store.clear('building-player');
+      expect(
+        (await store.loadBuildingTask('building-player', 'L5-T1')).completed,
+        isFalse,
+      );
+    },
+  );
 
   test(
     'SQLite persists L1-T1 state separately and clears it with user data',

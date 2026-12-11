@@ -269,7 +269,6 @@ void returnBook() {
 
   @override
   Widget build(BuildContext context) {
-    final canContinue = _testPassed;
     final checklist = FinalTestChecklist(
       description: _hasExited
           ? _testPassed
@@ -317,7 +316,7 @@ void returnBook() {
       onSubmit: _submitInput,
       hasRun: _hasRun,
       finished: _hasExited,
-      checklist: canContinue || _hasExited ? checklist : null,
+      checklist: checklist,
     );
   }
 }

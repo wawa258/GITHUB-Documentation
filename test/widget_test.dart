@@ -630,8 +630,8 @@ void main() {
     await pumpBackgroundFrame(tester);
     expect(tester.takeException(), isNull);
     expect(find.byType(LobbySectionPage), findsOneWidget);
-    expect(find.text('ENTER MISSION'), findsOneWidget);
-    await tester.tap(find.bySemanticsLabel('Enter mission'));
+    expect(find.text('ENTER THE TOWN'), findsOneWidget);
+    await tester.tap(find.bySemanticsLabel('Enter the town'));
     await tester.pump();
     await tester.pump(const Duration(seconds: 1));
 
@@ -665,7 +665,8 @@ void main() {
 
     await tester.tap(find.bySemanticsLabel('Current mission'));
     await pumpBackgroundFrame(tester);
-    expect(find.text('Daily quest 1'), findsOneWidget);
+    await pumpBackgroundFrame(tester);
+    expect(find.byKey(const ValueKey('adventure-level-1')), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
 
@@ -705,7 +706,7 @@ void main() {
     }
   });
 
-  testWidgets('quest rewards are saved once to the signed-in user', (
+  testWidgets('lobby shows the real game level for the signed-in user', (
     tester,
   ) async {
     setViewport(tester, const Size(1280, 720));
@@ -723,22 +724,7 @@ void main() {
     await pumpBackgroundFrame(tester);
 
     expect(progressStore.loadedUserId, 'account-123');
-    await tester.tap(find.bySemanticsLabel('Current mission'));
-    await pumpBackgroundFrame(tester);
-    await tester.tap(find.text('Daily quest 1'));
-    await pumpBackgroundFrame(tester);
-
-    expect(progressStore.savedUserId, 'account-123');
-    expect(progressStore.progress.experience, 25);
-    expect(progressStore.progress.points, 10);
-    expect(progressStore.progress.completedQuestIds, contains(0));
-
-    await tester.tap(find.text('Daily quest 1'));
-    await pumpBackgroundFrame(tester);
-
-    expect(progressStore.progress.experience, 25);
-    expect(progressStore.progress.points, 10);
-    expect(progressStore.saveCount, 1);
+    expect(find.textContaining("Level 1 · Mia's House"), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
 }

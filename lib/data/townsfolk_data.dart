@@ -19,6 +19,8 @@ enum TownArea {
   store,
   hotel,
   waterStation,
+  busTerminal,
+  airportTerminal,
 }
 
 /// The map each area is on.
@@ -34,6 +36,8 @@ const townAreaMaps = <TownArea, String>{
   TownArea.store: MapNames.store,
   TownArea.hotel: MapNames.hotel,
   TownArea.waterStation: MapNames.waterStation,
+  TownArea.busTerminal: MapNames.busStation,
+  TownArea.airportTerminal: MapNames.airportTerminal,
 };
 
 /// Everyone who lives on [mapName].
@@ -164,6 +168,20 @@ const townWalkAreas = <TownArea, List<Rect>>{
     Rect.fromLTRB(32, 320, 478, 478),
   ],
   TownArea.waterStation: [Rect.fromLTRB(32, 222, 478, 478)],
+  // The waiting hall; the ticket office behind the counter stays quiet.
+  TownArea.busTerminal: [
+    Rect.fromLTRB(64, 125, 448, 480),
+    Rect.fromLTRB(448, 224, 706, 480),
+  ],
+  // Waiting hall, the walkway to the gates and the check-in hall. Captain
+  // Lim's office stays quiet.
+  TownArea.airportTerminal: [
+    Rect.fromLTRB(258, 125, 704, 348),
+    Rect.fromLTRB(700, 256, 740, 320),
+    Rect.fromLTRB(736, 96, 926, 604),
+    Rect.fromLTRB(700, 512, 740, 576),
+    Rect.fromLTRB(32, 478, 704, 604),
+  ],
 };
 
 /// Chairs and stools drawn without collision boxes, which people should
@@ -679,7 +697,7 @@ const townsfolk = <TownspersonInfo>[
       [
         DialogueLine(
           speaker: 'Officer Lim',
-          text: 'The terminal is closed for now. Please come back later.',
+          text: 'The terminal is open. Captain Lim is waiting inside.',
         ),
       ],
       [
@@ -1022,6 +1040,129 @@ const townsfolk = <TownspersonInfo>[
       ],
     ],
   ),
+  // ------------------------------------------------ bus terminal
+  TownspersonInfo(
+    id: 'mang_berto',
+    name: 'Mang Berto',
+    role: TownRole.resident,
+    area: TownArea.busTerminal,
+    home: Offset(330, 300),
+    speed: 30,
+    wanderRadius: 10,
+    talks: [
+      [
+        DialogueLine(
+          speaker: 'Mang Berto',
+          text:
+              'I ride to the province every Friday. Forty seats, always full!',
+        ),
+      ],
+      [
+        DialogueLine(
+          speaker: 'Mang Berto',
+          text:
+              'Mang Rodel keeps the seat list on his computer. Maybe you can '
+              'help him with it.',
+        ),
+      ],
+    ],
+  ),
+  TownspersonInfo(
+    id: 'ate_lyn',
+    name: 'Ate Lyn',
+    role: TownRole.student,
+    area: TownArea.busTerminal,
+    home: Offset(600, 420),
+    speed: 38,
+    talks: [
+      [
+        DialogueLine(
+          speaker: 'Ate Lyn',
+          text: 'I am going home to visit my lola. I got a window seat!',
+        ),
+      ],
+      [
+        DialogueLine(
+          speaker: 'Ate Lyn',
+          text:
+              'Row 1, seat 3. Or is it row 0? Programmers count from zero, '
+              'right?',
+        ),
+      ],
+    ],
+  ),
+  // -------------------------------------------- airport terminal
+  TownspersonInfo(
+    id: 'kuya_dennis',
+    name: 'Kuya Dennis',
+    role: TownRole.resident,
+    area: TownArea.airportTerminal,
+    home: Offset(480, 300),
+    speed: 34,
+    talks: [
+      [
+        DialogueLine(
+          speaker: 'Kuya Dennis',
+          text: 'My flight to Cebu leaves soon. I hope my seat is not taken!',
+        ),
+      ],
+      [
+        DialogueLine(
+          speaker: 'Kuya Dennis',
+          text:
+              'Captain Lim is in the office on the left. He knows everything '
+              'about this airport.',
+        ),
+      ],
+    ],
+  ),
+  TownspersonInfo(
+    id: 'sir_ramil',
+    name: 'Sir Ramil',
+    role: TownRole.staff,
+    area: TownArea.airportTerminal,
+    home: Offset(830, 420),
+    speed: 40,
+    wanderRadius: 12,
+    talks: [
+      [
+        DialogueLine(
+          speaker: 'Sir Ramil',
+          text: 'The gates are up this walkway. Please follow the arrows.',
+        ),
+      ],
+      [
+        DialogueLine(
+          speaker: 'Sir Ramil',
+          text: 'Every ticket and seat is saved in a file. No file, no flight!',
+        ),
+      ],
+    ],
+  ),
+  TownspersonInfo(
+    id: 'ate_carmi',
+    name: 'Ate Carmi',
+    role: TownRole.staff,
+    area: TownArea.airportTerminal,
+    home: Offset(560, 540),
+    speed: 36,
+    talks: [
+      [
+        DialogueLine(
+          speaker: 'Ate Carmi',
+          text: 'Welcome to the terminal! Check-in is at the counters.',
+        ),
+      ],
+      [
+        DialogueLine(
+          speaker: 'Ate Carmi',
+          text:
+              'I am a flight attendant. I check that every seat number is '
+              'right before we fly.',
+        ),
+      ],
+    ],
+  ),
 ];
 
 /// Small talk two townsfolk share in speech bubbles. Lines alternate,
@@ -1060,7 +1201,7 @@ const townChats = <TownArea, List<List<String>>>{
     ['What time is your flight?', 'Three o\'clock.'],
     ['First time flying?', "Yes! I'm a bit nervous."],
     ['Need help with your bags?', 'Yes, thank you!'],
-    ['Is the terminal open?', 'Not yet, sorry.'],
+    ['Is the terminal open?', 'Yes, go on in!'],
   ],
   TownArea.clinic: [
     ['How are you feeling?', 'Much better, thanks.'],
@@ -1081,6 +1222,14 @@ const townChats = <TownArea, List<List<String>>>{
   TownArea.waterStation: [
     ['Long line today, huh?', "It's the due date."],
     ['How much is your bill?', 'Less than last month!'],
+  ],
+  TownArea.busTerminal: [
+    ['Where are you going?', 'Back to the province!'],
+    ['Is the bus late again?', 'Only ten minutes.'],
+  ],
+  TownArea.airportTerminal: [
+    ['Which gate is our flight?', 'Gate 2, I think.'],
+    ['Did you check in?', 'Yes, seat 12A!'],
   ],
 };
 
@@ -1118,4 +1267,10 @@ const townSoloLines = <TownArea, List<String>>{
     'Hmm, my receipt.',
     'Almost my turn!',
   ],
+  TownArea.busTerminal: [
+    'Where is my ticket?',
+    'Hmm, bus 7...',
+    'Almost time!',
+  ],
+  TownArea.airportTerminal: ['Gate 2...', 'Hmm, my passport.', 'So exciting!'],
 };

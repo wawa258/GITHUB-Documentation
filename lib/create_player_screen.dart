@@ -369,12 +369,13 @@ class _CreatePlayerScreenState extends State<CreatePlayerScreen> {
                   ),
                 ),
                 const CustomPaint(painter: _GridPainter()),
-                if (_sheetLoadError case final error?)
+                if (_sheetLoadError != null)
                   Center(
                     child: Padding(
                       padding: const EdgeInsets.all(32),
                       child: Text(
-                        'Unable to load player sprites.\n$error',
+                        'Could not load the characters. Please restart the '
+                        'game.',
                         textAlign: TextAlign.center,
                         style: inter(14, Colors.white),
                       ),

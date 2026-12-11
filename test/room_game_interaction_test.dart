@@ -83,23 +83,35 @@ void main() {
     expect(game.canExit, isTrue);
   });
 
-  test('the HUD exposes and persists the existing L1-T1 score', () async {
-    final store = OfflineGameProgressStore(
-      databaseFactory: databaseFactoryFfi,
-      databasePath: inMemoryDatabasePath,
-    );
-    addTearDown(store.close);
-    final state = GameState(userId: 'hud-score-test', store: store);
-    final game = RoomGame(gameState: state);
+  test(
+    'the HUD star shows the player\'s points, not one task\'s score',
+    () async {
+      final store = OfflineGameProgressStore(
+        databaseFactory: databaseFactoryFfi,
+        databasePath: inMemoryDatabasePath,
+      );
+      addTearDown(store.close);
+      final state = GameState(userId: 'hud-score-test', store: store);
+      final game = RoomGame(gameState: state);
 
-    await game.saveLevelOneProgress(
-      const L1T1Progress(score: 1000, attempts: 1),
-    );
-    await game.persistProgress();
+      // A task's own saved score is not points.
+      await game.saveLevelOneProgress(
+        const L1T1Progress(completed: true, score: 1000, attempts: 3),
+      );
+      await game.persistProgress();
+      await game.refreshPoints();
+      expect(game.totalPoints.value, 0);
+      expect((await state.loadL1T1()).score, 1000);
 
-    expect(game.l1T1Score.value, 1000);
-    expect((await state.loadL1T1()).score, 1000);
-  });
+      // Level 1 done with 2 wrong answers: 100 - 2 x 10. Tutorial: 100.
+      await state.saveL1T5(const L1T5Progress(completed: true, attempts: 1));
+      await state.saveGameFlowProgress(
+        const GameFlowProgress(tutorialCompleted: true),
+      );
+      await game.refreshPoints();
+      expect(game.totalPoints.value, 180);
+    },
+  );
 
   test(
     'a completed tutorial exit starts one bus transition and locks input',
@@ -269,7 +281,7 @@ void main() {
   );
 
   test('clinic door enters Clinic_map and its exit returns to town', () async {
-    final game = RoomGame(startAtTown: true);
+    final game = RoomGame(startAtTown: true, enforceLevelOrder: false);
     game.overlays.addEntry(
       'doorTransition',
       (context, game) => const SizedBox(),
@@ -594,7 +606,7 @@ void main() {
   test(
     'library door enters Library_map and its exit returns to town',
     () async {
-      final game = RoomGame(startAtTown: true);
+      final game = RoomGame(startAtTown: true, enforceLevelOrder: false);
       game.overlays.addEntry(
         'doorTransition',
         (context, game) => const SizedBox(),
@@ -772,8 +784,10 @@ void main() {
         MapNames.store: 2,
         MapNames.hotel: 2,
         MapNames.waterStation: 2,
+        MapNames.busStation: 2,
+        MapNames.airportTerminal: 3,
       };
-      expect(townsfolk, hasLength(37));
+      expect(townsfolk, hasLength(42));
       for (final MapEntry(key: mapName, value: count) in expected.entries) {
         final loaded = await game.loadMap(mapName);
         final map = loaded.tileMap.map;
@@ -867,7 +881,7 @@ void main() {
     test(
       'town, store, water station, airport and hotel doors connect',
       () async {
-        final game = RoomGame(startAtTown: true);
+        final game = RoomGame(startAtTown: true, enforceLevelOrder: false);
         game.overlays.addEntry(
           'doorTransition',
           (context, game) => const SizedBox(),
@@ -883,6 +897,8 @@ void main() {
           (MapNames.waterStation, MapObjectIds.interiorExit),
           (MapNames.airport, MapObjectIds.airportTownRoad),
           (MapNames.hotel, MapObjectIds.interiorExit),
+          (MapNames.busStation, MapObjectIds.interiorExit),
+          (MapNames.airportTerminal, MapObjectIds.interiorExit),
         ]) {
           final loaded = await game.loadMap(mapName);
           final map = loaded.tileMap.map;
@@ -924,6 +940,7 @@ void main() {
           MapObjectIds.door3,
           MapObjectIds.waterStationDoor,
           MapObjectIds.airportRoad,
+          MapObjectIds.busStationDoor,
         ]) {
           expect(
             mapTriggerRegistry
@@ -963,6 +980,60 @@ void main() {
       },
     );
 
+    test('the bus station and the terminal lead back to their doors', () async {
+      final game = RoomGame(startAtTown: true);
+      final town = await game.loadMap(MapNames.town);
+      final busDoor = RoomGame.townDoorSpawnPointsFromMap(
+        town.tileMap.map,
+      )[MapObjectIds.busStationDoor]!;
+      // Just below the door at the back of the waiting area.
+      expect(busDoor.dx, closeTo(456 + (110.5 - 32) / 2, 1));
+      expect(busDoor.dy, greaterThan(182));
+      final airport = await game.loadMap(MapNames.airport);
+      final terminalDoor = RoomGame.townDoorSpawnPointFromMap(
+        airport.tileMap.map,
+        doorName: MapObjectIds.airportTerminalDoor,
+        mapName: 'Airport_map.tmx',
+      );
+      expect(terminalDoor.dy, greaterThan(476));
+      for (final (mapName, back, door) in [
+        (MapNames.busStation, MapNames.town, MapObjectIds.busStationDoor),
+        (
+          MapNames.airportTerminal,
+          MapNames.airport,
+          MapObjectIds.airportTerminalDoor,
+        ),
+      ]) {
+        final exit = mapTriggerRegistry.singleWhere(
+          (route) =>
+              route.mapName == mapName &&
+              route.objectId == MapObjectIds.interiorExit,
+        );
+        expect(exit.targetMap, back);
+        expect(exit.targetDoorId, door);
+        final entry = mapTriggerRegistry.singleWhere(
+          (route) => route.mapName == back && route.objectId == door,
+        );
+        expect(entry.action, MapTriggerAction.townDoor);
+        expect(entry.targetMap, mapName);
+      }
+    });
+
+    test('indoors the camera stays close to the player', () {
+      // A phone held sideways, in the 16 x 20 tile library.
+      final zoom = RoomGame.closeCameraZoomFor(
+        viewportSize: Vector2(844, 390),
+        mapSize: Vector2(16 * 32, 20 * 32),
+      );
+      final tilesHigh = 390 / zoom / 32;
+      expect(tilesHigh, closeTo(RoomGame.closeCameraTilesHigh, 0.01));
+      // Closer than the old "whole room, a bit closer" view.
+      final oldZoom =
+          math.min(844 / (512 * 1.1), 390 / (640 * 1.1)) *
+          RoomGame.closeCameraZoom;
+      expect(zoom, greaterThan(oldZoom * 1.5));
+    });
+
     test('every computer has a "!" marker', () async {
       final game = RoomGame(startAtTown: true);
       for (final (mapName, pcId) in [
@@ -971,6 +1042,8 @@ void main() {
         (MapNames.waterStation, MapObjectIds.waterStationPc),
         (MapNames.hotel, MapObjectIds.hotelPc),
         (MapNames.clinic, MapObjectIds.clinicComputer),
+        (MapNames.busStation, MapObjectIds.busStationPc),
+        (MapNames.airportTerminal, MapObjectIds.airportTerminalPc),
       ]) {
         final loaded = await game.loadMap(mapName);
         final zones = game.interactZonesFromMap(
@@ -1001,6 +1074,16 @@ void main() {
         ),
         (MapNames.store, MapObjectIds.storeNpc, MapObjectIds.storePc),
         (MapNames.hotel, MapObjectIds.hotelNpc, MapObjectIds.hotelPc),
+        (
+          MapNames.busStation,
+          MapObjectIds.busStationNpc,
+          MapObjectIds.busStationPc,
+        ),
+        (
+          MapNames.airportTerminal,
+          MapObjectIds.airportTerminalNpc,
+          MapObjectIds.airportTerminalPc,
+        ),
       ]) {
         final loaded = await game.loadMap(mapName);
         final actions = game
@@ -1170,9 +1253,67 @@ void main() {
   });
 
   test(
-    'school door enters the school map and its exit returns to town',
+    'foreground is drawn under the player standing in front of it',
     () async {
       final game = RoomGame(startAtTown: true);
+      await game.onLoad();
+
+      final foreground = game.world.children
+          .whereType<FadingForegroundMap>()
+          .single;
+      expect(game.world.children, contains(foreground.behindPass));
+      final player = foreground.focus!;
+      final map = foreground.tileMap.map;
+      final tile = foreground.tileMap.destTileSize;
+      final filled = List<bool>.filled(map.width * map.height, false);
+      for (final layer in map.layers.whereType<TileLayer>()) {
+        if (!layer.visible) continue;
+        for (var i = 0; i < layer.data!.length; i++) {
+          if (layer.data![i] != 0) filled[i] = true;
+        }
+      }
+      // Some foreground tile the player can stand in front of (its solid part
+      // ends with it, or nothing solid is under it).
+      Rect cellAt(int i) => Rect.fromLTWH(
+        (i % map.width) * tile.x,
+        (i ~/ map.width) * tile.y,
+        tile.x,
+        tile.y,
+      );
+      var found = -1;
+      for (var i = 0; i < filled.length && found < 0; i++) {
+        if (!filled[i] || i < 2 * map.width) continue;
+        player.position = Vector2(cellAt(i).left, cellAt(i).top + 2);
+        if (!foreground.isFocusCovered &&
+            foreground.cellsBehindFocus.contains(cellAt(i))) {
+          found = i;
+        }
+      }
+      expect(found, isNot(-1));
+      final column = found % map.width;
+      final row = found ~/ map.width;
+
+      // Feet just below it: the player is in front of the tile.
+      player.position = Vector2(column * tile.x, row * tile.y + 2);
+      expect(foreground.isFocusCovered, isFalse);
+      expect(
+        foreground.cellsBehindFocus,
+        contains(Rect.fromLTWH(column * tile.x, row * tile.y, tile.x, tile.y)),
+      );
+      foreground.update(1);
+      expect(foreground.fade, 0);
+
+      // Behind it (feet above it) the tile covers the player again.
+      player.position = Vector2(column * tile.x, (row - 1) * tile.y + 8);
+      expect(foreground.isFocusCovered, isTrue);
+      expect(foreground.cellsBehindFocus, isNot(contains(cellAt(found))));
+    },
+  );
+
+  test(
+    'school door enters the school map and its exit returns to town',
+    () async {
+      final game = RoomGame(startAtTown: true, enforceLevelOrder: false);
       game.overlays.addEntry(
         'doorTransition',
         (context, game) => const SizedBox(),
@@ -1257,29 +1398,26 @@ void main() {
             .singleWhere((layer) => layer.name == 'floor')
             .visible,
       );
+      // The school map puts its "player" layer on top, so every tile layer
+      // (shadow and foreground included) draws under the player.
       final foregroundMap = schoolMapLayers.singleWhere(
-        (component) => component.tileMap.map.layers
-            .singleWhere((layer) => layer.name == 'shadow')
-            .visible,
+        (component) => component != backgroundMap,
       );
       expect(schoolGame.player.priority, 1);
+      for (final name in ['player', 'shadow', 'foreground', 'book']) {
+        expect(
+          backgroundMap.tileMap.map.layers
+              .singleWhere((layer) => layer.name == name)
+              .visible,
+          isTrue,
+          reason: name,
+        );
+      }
       expect(
-        backgroundMap.tileMap.map.layers
-            .singleWhere((layer) => layer.name == 'player')
-            .visible,
-        isTrue,
-      );
-      expect(
-        backgroundMap.tileMap.map.layers
-            .singleWhere((layer) => layer.name == 'shadow')
-            .visible,
-        isFalse,
-      );
-      expect(
-        foregroundMap.tileMap.map.layers
-            .singleWhere((layer) => layer.name == 'floor')
-            .visible,
-        isFalse,
+        foregroundMap.tileMap.map.layers.whereType<TileLayer>().where(
+          (layer) => layer.visible,
+        ),
+        isEmpty,
       );
       schoolGame.onGameResize(Vector2(1366, 650));
       expect(schoolGame.camera.viewfinder.zoom, 2.5);
@@ -1342,7 +1480,7 @@ void main() {
           lastMapName: MapNames.schoolInterior,
         ),
       );
-      final game = RoomGame(gameState: state);
+      final game = RoomGame(gameState: state, enforceLevelOrder: false);
       game.overlays.addEntry(
         'miaDialogue',
         (context, game) => const SizedBox(),
@@ -1585,7 +1723,10 @@ void main() {
       game.interact(MapObjectIds.schoolTeacherLevel4Character);
       expect(game.objectiveHint.value, l4FinalTestHint);
 
-      final returningGame = RoomGame(gameState: state);
+      final returningGame = RoomGame(
+        gameState: state,
+        enforceLevelOrder: false,
+      );
       returningGame.overlays.addEntry(
         'miaDialogue',
         (context, game) => const SizedBox(),

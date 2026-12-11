@@ -10,11 +10,19 @@ import 'auth_database.dart';
 import 'create_player_screen.dart';
 import 'screens/lobby_screen.dart';
 import 'screens/offline_mode_gate.dart';
+import 'models/student_models.dart';
+import 'screens/account_pages.dart';
+import 'screens/admin_website_notice.dart';
+import 'services/account_service.dart';
 import 'services/cloud_save_sync_service.dart';
+import 'services/game_state.dart';
 import 'services/offline_game_progress_store.dart';
 import 'services/offline_progress_sync_service.dart';
+import 'services/player_stats_service.dart';
+import 'services/progress_cloud_service.dart';
 import 'ui/animated_codenect_background.dart';
 import 'ui/pixel_wordmark.dart';
+import 'services/connection_status.dart';
 
 const String signUpRouteName = '/sign-up';
 
@@ -156,9 +164,10 @@ class _LoginScreenState extends State<LoginScreen> {
       _showMessage(authErrorMessage(error));
     } catch (error) {
       _showMessage(
-        _isSignUp
-            ? 'Unable to create your account: $error'
-            : 'Unable to sign in: $error',
+        friendlyError(
+          error,
+          action: _isSignUp ? 'create your account' : 'sign in',
+        ),
       );
     } finally {
       if (mounted) setState(() => _busy = false);
@@ -211,7 +220,7 @@ class _LoginScreenState extends State<LoginScreen> {
     } on FirebaseAuthException catch (error) {
       _showMessage(authErrorMessage(error));
     } catch (error) {
-      _showMessage('Unable to send password reset email: $error');
+      _showMessage(friendlyError(error, action: 'send the password email'));
     } finally {
       if (mounted) setState(() => _busy = false);
     }
@@ -243,7 +252,9 @@ class _LoginScreenState extends State<LoginScreen> {
     } catch (error) {
       if (mounted) {
         setState(() => _resetCodeExpired = true);
-        _showMessage('Unable to verify the password reset link: $error');
+        _showMessage(
+          friendlyError(error, action: 'check the password reset link'),
+        );
       }
     } finally {
       if (mounted) setState(() => _busy = false);
@@ -274,7 +285,7 @@ class _LoginScreenState extends State<LoginScreen> {
       }
       _showMessage(authErrorMessage(error));
     } catch (error) {
-      _showMessage('Unable to update your password: $error');
+      _showMessage(friendlyError(error, action: 'update your password'));
     } finally {
       if (mounted) setState(() => _busy = false);
     }
@@ -311,7 +322,9 @@ class _LoginScreenState extends State<LoginScreen> {
     if (!mounted) return;
     ScaffoldMessenger.of(context)
       ..hideCurrentSnackBar()
-      ..showSnackBar(SnackBar(content: Text(message)));
+      ..showSnackBar(
+        SnackBar(content: Text(message), duration: const Duration(seconds: 3)),
+      );
   }
 
   @override
@@ -390,7 +403,9 @@ String authErrorMessage(FirebaseAuthException error) {
     case 'popup-closed-by-user':
       return 'The sign-in window was closed before completing sign-in.';
     default:
-      return error.message ?? 'Authentication failed. Please try again.';
+      // Firebase's own wording can be technical; keep it in the debug log.
+      debugPrint('Sign-in failed (${error.code}): ${error.message}');
+      return 'Could not sign in. Please try again.';
   }
 }
 
@@ -405,7 +420,7 @@ String socialAuthErrorMessage(Object error, {required String providerName}) {
     );
   }
   if (error is FirebaseAuthException) return authErrorMessage(error);
-  return 'Unable to sign in with $providerName: $error';
+  return friendlyError(error, action: 'sign in with $providerName');
 }
 
 class AuthPageFrame extends StatelessWidget {
@@ -2544,7 +2559,10 @@ class _AuthGateState extends State<AuthGate> {
                   mainAxisSize: MainAxisSize.min,
                   children: [
                     Text(
-                      'Unable to check your sign-in status: ${snapshot.error}',
+                      friendlyError(
+                        snapshot.error!,
+                        action: 'check your sign-in status',
+                      ),
                       style: inter(16, Colors.white),
                       textAlign: TextAlign.center,
                     ),
@@ -2583,6 +2601,10 @@ class _AuthGateState extends State<AuthGate> {
 /// Firebase keeps the account signed in on the phone, so this also runs
 /// without internet. The character then comes from the phone, the game saves
 /// to SQLite, and everything syncs once the connection is back.
+/// How long after a save on the phone the progress goes to Firestore (saves
+/// close together are sent once).
+const liveSyncDelay = Duration(seconds: 4);
+
 class _PlayerGate extends StatefulWidget {
   const _PlayerGate({super.key, required this.user, required this.store});
 
@@ -2611,14 +2633,40 @@ class _PlayerGateState extends State<_PlayerGate> {
     super.initState();
     _connectivity = Connectivity().onConnectivityChanged.listen((results) {
       if (results.any((result) => result != ConnectivityResult.none)) {
-        _syncSave();
+        _syncSave().then((_) => _syncProgress());
       }
     }, onError: (Object _) {});
+    // While the student plays, every save on the phone is also sent to
+    // Firestore a few seconds later, so the admin website stays current.
+    _saves = GameState.progressSaved
+        .where((userId) => userId == _uid)
+        .listen((_) => _scheduleLiveSync());
+  }
+
+  StreamSubscription<String>? _saves;
+  Timer? _liveSync;
+  bool _liveSyncRunning = false;
+
+  void _scheduleLiveSync() {
+    if (_offline) return;
+    _liveSync?.cancel();
+    _liveSync = Timer(liveSyncDelay, () async {
+      if (!mounted || _liveSyncRunning) return;
+      _liveSyncRunning = true;
+      try {
+        await _syncSave();
+        await _syncProgress(checkRank: false);
+      } finally {
+        _liveSyncRunning = false;
+      }
+    });
   }
 
   @override
   void dispose() {
     _connectivity?.cancel();
+    _saves?.cancel();
+    _liveSync?.cancel();
     super.dispose();
   }
 
@@ -2635,27 +2683,115 @@ class _PlayerGateState extends State<_PlayerGate> {
         player: player?.toJson(),
       );
       _offline = false;
+      if (player != null || _isAdmin) {
+        await AccountService.instance.logActivity(
+          _uid,
+          type: ActivityType.signIn,
+          title: 'Signed in',
+          detail: 'Your account was opened on this device.',
+        );
+        _stats = await _loadStats();
+      }
       return player;
+    } on _AccountRemoved {
+      // This phone stops opening the account offline too.
+      await widget.store.forgetOfflinePlayer(_uid);
+      rethrow;
     } on Object {
       // No internet: an account that already made its character keeps
       // playing from the phone. A brand-new account has to finish signing up
       // online first.
       if (cached == null) rethrow;
       _offline = true;
-      _showMessage(
-        "You're offline. Progress is saved on this phone and syncs when "
-        "you're back online.",
+      _stats = await _loadStats();
+      // Said once per launch; after that the offline icon shows it.
+      // Checked first: the message only shows when really offline.
+      unawaited(
+        ConnectionStatus.instance.announceOffline().then((show) {
+          if (!show) return;
+          _showMessage(
+            "You're offline. Progress is saved on this phone and syncs when "
+            "you're back online.",
+          );
+        }),
       );
       return cached;
     }
   }
 
   Future<PlayerConfig?> _loadPlayerOnline() async {
+    // Removed players may not sign in; the admin uses the website.
+    final status = await _cloud.status(_uid);
+    if (status == AccountStatus.removed) throw const _AccountRemoved();
+    _isAdmin = status == AccountStatus.admin;
+    ConnectionStatus.instance.reportOnline();
+    if (_isAdmin) return null;
+    final snap = await _doc.get(const GetOptions(source: Source.server));
+    final data = snap.data();
     await OfflineProgressSyncService.instance.syncToAccount(_uid);
     // Bring this phone's save up to date (e.g. progress from another phone).
     await CloudSaveSyncService.instance.sync(_uid);
-    final snap = await _doc.get(const GetOptions(source: Source.server));
-    return PlayerConfig.tryParse(snap.data()?['player']);
+    final player = PlayerConfig.tryParse(data?['player']);
+    _player = player;
+    if (player != null) unawaited(_syncProgress());
+    return player;
+  }
+
+  bool _isAdmin = false;
+  PlayerConfig? _player;
+  final ProgressCloud _cloud = FirestoreProgressCloud();
+
+  /// Copies the phone's progress (SQLite) to Firebase in a readable form,
+  /// so the admin sees it, and updates the player's rank.
+  ///
+  /// [checkRank] reads the ranks to announce a new place; the live sync
+  /// during play skips it (it reads up to 200 documents).
+  Future<void> _syncProgress({bool checkRank = true}) async {
+    final player = _justCreated ?? _player;
+    if (player == null) return;
+    try {
+      final stats = await PlayerStatsService(store: widget.store).load(_uid);
+      await _cloud.uploadProgress(
+        _uid,
+        player: player,
+        stats: stats,
+        email: widget.user.email,
+      );
+      // Ranks show the character name only, never the real name.
+      await _cloud.uploadLeaderboardEntry(
+        LeaderboardEntry(
+          userId: _uid,
+          characterName: player.name,
+          section: player.section,
+          points: stats.points,
+          level: stats.level,
+          tasksDone: stats.tasksDone,
+          wrongAnswers: stats.wrongAnswers,
+          pointsReachedAt: await pointsReachedAt(
+            widget.store,
+            _uid,
+            stats.points,
+          ),
+        ),
+      );
+      if (!checkRank) return;
+      final ranks = await _cloud.leaderboard();
+      final rank = LeaderboardEntry.rankOf(_uid, ranks);
+      final climbed = rankEvent(_lastRank, rank, ranks.length);
+      if (climbed != null) {
+        await AccountService.instance.logActivity(
+          _uid,
+          type: climbed.type,
+          title: climbed.title,
+          detail: climbed.detail,
+        );
+        _showMessage(climbed.title);
+      }
+      _lastRank = rank;
+    } on Object catch (error) {
+      // Kept on the phone; sent the next time the player is online.
+      debugPrint('Could not sync progress: $error');
+    }
   }
 
   Future<void> _syncSave() async {
@@ -2665,11 +2801,62 @@ class _PlayerGateState extends State<_PlayerGate> {
       // Kept on the phone; tried again later.
     }
     final outcome = await CloudSaveSyncService.instance.sync(_uid);
-    if (outcome == CloudSyncOutcome.offline) return;
+    if (outcome == CloudSyncOutcome.offline) {
+      ConnectionStatus.instance.reportOffline();
+      return;
+    }
+    ConnectionStatus.instance.reportOnline();
     if (_offline) {
       _offline = false;
       _showMessage('Back online. Your progress is synced.');
+      await AccountService.instance.logActivity(
+        _uid,
+        type: ActivityType.progressSynced,
+        title: 'Progress synced',
+        detail: 'What you played offline is now saved to your account.',
+      );
     }
+  }
+
+  /// Progress when the player last entered the game, to see what changed.
+  PlayerStats? _stats;
+  int? _lastRank;
+
+  Future<PlayerStats?> _loadStats() async {
+    try {
+      return await PlayerStatsService(store: widget.store).load(_uid);
+    } on Object {
+      return null;
+    }
+  }
+
+  /// After a game session: notify about tasks, points (the score log, also
+  /// kept in Firestore), finished and unlocked levels; then sync.
+  Future<void> _afterGame() async {
+    final before = _stats;
+    final now = await _loadStats();
+    if (before != null && now != null) {
+      final events = progressEvents(before, now);
+      for (final event in events) {
+        await AccountService.instance.logActivity(
+          _uid,
+          type: event.type,
+          title: event.title,
+          detail: event.detail,
+        );
+      }
+      final big = events
+          .where(
+            (e) =>
+                e.type == ActivityType.levelUnlocked ||
+                e.type == ActivityType.levelComplete,
+          )
+          .lastOrNull;
+      if (big != null) _showMessage(big.title);
+    }
+    if (now != null) _stats = now;
+    await _syncSave();
+    await _syncProgress();
   }
 
   void _showMessage(String message) {
@@ -2682,19 +2869,35 @@ class _PlayerGateState extends State<_PlayerGate> {
   }
 
   Future<void> _savePlayer(PlayerConfig player) async {
+    // Every new account (email, Google or Facebook) agrees to the privacy
+    // and security rules before starting.
+    final agreed = await showPrivacySecurityDialog(context, askToAgree: true);
+    if (!agreed || !mounted) return;
     try {
-      await _doc.set({'player': player.toJson()}, SetOptions(merge: true));
+      await _doc.set({
+        'player': player.toJson(),
+        'privacyAcceptedAt': FieldValue.serverTimestamp(),
+      }, SetOptions(merge: true));
       await widget.store.rememberAccount(
         _uid,
         email: widget.user.email,
         player: player.toJson(),
       );
+      await AccountService.instance.logActivity(
+        _uid,
+        type: ActivityType.accountCreated,
+        title: 'Welcome to Codenect, ${player.name}!',
+        detail: 'Your character is ready. Start your adventure in the town.',
+      );
+      _stats = await _loadStats();
       if (!mounted) return;
       setState(() => _justCreated = player);
     } catch (error) {
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('Unable to save your character: $error')),
+        SnackBar(
+          content: Text(friendlyError(error, action: 'save your character')),
+        ),
       );
     }
   }
@@ -2702,14 +2905,44 @@ class _PlayerGateState extends State<_PlayerGate> {
   Future<void> _signOut() async {
     // Upload the latest progress before leaving, if possible.
     await CloudSaveSyncService.instance.sync(_uid);
+    await AccountService.instance.logActivity(
+      _uid,
+      type: ActivityType.signOut,
+      title: 'Logged out',
+    );
+    // After logging out, this phone stops opening the account offline: the
+    // next player has to sign in.
+    try {
+      await widget.store.forgetOfflinePlayer(_uid);
+    } on Object catch (error) {
+      debugPrint('Could not forget the offline player: $error');
+    }
     try {
       await AuthDatabase.instance.signOut();
     } on FirebaseAuthException catch (error) {
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text(error.message ?? 'Unable to sign out.')),
+        SnackBar(content: Text(friendlyError(error, action: 'log out'))),
       );
     }
+  }
+
+  LobbyAccount get _account {
+    final user = widget.user;
+    final usesPassword = user.providerData.any(
+      (p) => p.providerId == 'password',
+    );
+    return LobbyAccount(
+      userId: _uid,
+      email: user.email,
+      emailVerified: !usesPassword || user.emailVerified,
+      usesPassword: usesPassword,
+      service: AccountService.instance,
+      onProfileSaved: (player) {
+        if (mounted) setState(() => _justCreated = player);
+        unawaited(_syncProgress());
+      },
+    );
   }
 
   Widget _lobby(PlayerConfig player) => LobbyScreen(
@@ -2717,7 +2950,8 @@ class _PlayerGateState extends State<_PlayerGate> {
     onSignOut: _signOut,
     userId: _uid,
     progressStore: SyncedGameProgressStore(userId: _uid),
-    onReturnFromGame: _syncSave,
+    onReturnFromGame: _afterGame,
+    account: _account,
   );
 
   @override
@@ -2731,6 +2965,35 @@ class _PlayerGateState extends State<_PlayerGate> {
           return const Scaffold(
             backgroundColor: C.ink,
             body: Center(child: CircularProgressIndicator(color: C.gold)),
+          );
+        }
+        if (snap.error is _AccountRemoved) {
+          return Scaffold(
+            backgroundColor: C.ink,
+            body: Center(
+              child: Padding(
+                padding: const EdgeInsets.all(24),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    const Icon(Icons.block, color: C.gold, size: 40),
+                    const SizedBox(height: 12),
+                    Text(
+                      'This account was removed by the Codenect admin. '
+                      'If you think this is a mistake, contact your admin.',
+                      key: const ValueKey('account-removed'),
+                      style: inter(14, Colors.white),
+                      textAlign: TextAlign.center,
+                    ),
+                    const SizedBox(height: 16),
+                    FilledButton(
+                      onPressed: () => AuthDatabase.instance.signOut(),
+                      child: const Text('OK'),
+                    ),
+                  ],
+                ),
+              ),
+            ),
           );
         }
         if (snap.hasError) {
@@ -2763,10 +3026,18 @@ class _PlayerGateState extends State<_PlayerGate> {
             ),
           );
         }
+        // Teachers and admins work on the website, not in the phone game.
+        // The admin works on the website, not in the phone game.
+        if (_isAdmin) return AdminWebsiteNotice(onSignOut: _signOut);
         final saved = snap.data;
         if (saved != null) return _lobby(saved);
         return CreatePlayerScreen(onBack: _signOut, onStart: _savePlayer);
       },
     );
   }
+}
+
+/// Thrown when the admin removed the account that is signing in.
+class _AccountRemoved implements Exception {
+  const _AccountRemoved();
 }

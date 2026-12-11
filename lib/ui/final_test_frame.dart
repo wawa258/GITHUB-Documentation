@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_svg/flutter_svg.dart';
 
+import '../services/game_audio.dart';
 import 'task_ui_style.dart';
 
 const _background = 'assets/images/task_ui/test_system_background.svg';
@@ -169,7 +170,10 @@ class FinalTestFrame extends StatelessWidget {
           color: TaskUiColors.box,
           child: InkWell(
             key: const ValueKey('final-test-back'),
-            onTap: onBack,
+            onTap: () {
+              GameAudio.instance.play(Sfx.back);
+              onBack();
+            },
             child: Container(
               width: 35,
               height: 35,
@@ -212,7 +216,10 @@ class FinalTestFrame extends StatelessWidget {
         width: 140,
         height: 36,
         child: ElevatedButton(
-          onPressed: onRun,
+          onPressed: () {
+            GameAudio.instance.play(Sfx.confirm);
+            onRun();
+          },
           style: ElevatedButton.styleFrom(
             backgroundColor: TaskUiColors.yellow,
             foregroundColor: TaskUiColors.onYellow,
@@ -251,7 +258,17 @@ class FinalTestFrame extends StatelessWidget {
       children: [
         Expanded(child: _programPanel()),
         const SizedBox(height: 9),
-        SizedBox(height: 39, child: _inputRow()),
+        SizedBox(
+          height: 39,
+          child: _FinalTestInputRow(
+            inputKey: inputKey,
+            enterKey: enterKey,
+            inputController: inputController,
+            inputEnabled: inputEnabled,
+            inputHint: inputHint,
+            onSubmit: onSubmit,
+          ),
+        ),
       ],
     );
     if (checklist == null) return program;
@@ -293,7 +310,10 @@ class FinalTestFrame extends StatelessWidget {
   Widget _tab(String tab) {
     final active = tab == activeTab;
     return InkWell(
-      onTap: () => onTabSelected(tab),
+      onTap: () {
+        GameAudio.instance.play(Sfx.click);
+        onTabSelected(tab);
+      },
       child: Container(
         constraints: const BoxConstraints(minWidth: 82),
         height: 36,
@@ -380,85 +400,6 @@ class FinalTestFrame extends StatelessWidget {
     );
   }
 
-  Widget _inputRow() => Row(
-    crossAxisAlignment: CrossAxisAlignment.stretch,
-    children: [
-      Expanded(
-        child: Container(
-          padding: const EdgeInsets.symmetric(horizontal: 12),
-          decoration: BoxDecoration(
-            color: TaskUiColors.editor,
-            border: Border.all(color: TaskUiColors.border),
-          ),
-          child: Row(
-            children: [
-              Text(
-                '>',
-                style: taskMono(
-                  12.5,
-                  TaskUiColors.yellow,
-                  weight: FontWeight.w700,
-                ),
-              ),
-              const SizedBox(width: 12),
-              Expanded(
-                child: TextField(
-                  key: inputKey,
-                  controller: inputController,
-                  enabled: inputEnabled,
-                  // Only the Enter button sends input. The keyboard's
-                  // done/return key and closing the keyboard just hide it
-                  // and keep the typed text in the box.
-                  textInputAction: TextInputAction.done,
-                  onEditingComplete: () =>
-                      FocusManager.instance.primaryFocus?.unfocus(),
-                  cursorColor: TaskUiColors.yellow,
-                  style: taskMono(12.5, TaskUiColors.text),
-                  decoration: InputDecoration(
-                    border: InputBorder.none,
-                    isDense: true,
-                    hintText: inputHint,
-                    hintStyle: taskMono(12.5, TaskUiColors.lavender),
-                  ),
-                ),
-              ),
-            ],
-          ),
-        ),
-      ),
-      const SizedBox(width: 9),
-      SizedBox(
-        key: enterKey,
-        width: 91,
-        child: OutlinedButton(
-          onPressed: inputEnabled ? () => onSubmit(inputController.text) : null,
-          style: OutlinedButton.styleFrom(
-            backgroundColor: TaskUiColors.box,
-            foregroundColor: TaskUiColors.yellow,
-            disabledForegroundColor: TaskUiColors.yellow.withValues(alpha: 0.4),
-            side: BorderSide(
-              color: inputEnabled
-                  ? TaskUiColors.yellowBorder
-                  : TaskUiColors.yellowBorder.withValues(alpha: 0.4),
-            ),
-            padding: EdgeInsets.zero,
-            shape: const RoundedRectangleBorder(),
-          ),
-          child: Text(
-            'Enter',
-            style: taskMono(
-              12,
-              inputEnabled
-                  ? TaskUiColors.yellow
-                  : TaskUiColors.yellow.withValues(alpha: 0.4),
-              weight: FontWeight.w700,
-            ),
-          ),
-        ),
-      ),
-    ],
-  );
-
   Widget _checklist(FinalTestChecklist checklist) => Container(
     padding: const EdgeInsets.all(12),
     decoration: BoxDecoration(
@@ -538,7 +479,10 @@ class FinalTestFrame extends StatelessWidget {
             key: checklist.continueKey,
             height: 34,
             child: ElevatedButton(
-              onPressed: checklist.onContinue,
+              onPressed: () {
+                GameAudio.instance.play(Sfx.confirm);
+                checklist.onContinue();
+              },
               style: ElevatedButton.styleFrom(
                 backgroundColor: TaskUiColors.yellow,
                 foregroundColor: TaskUiColors.onYellow,
@@ -591,5 +535,149 @@ class FinalTestFrame extends StatelessWidget {
         ),
       ],
     ),
+  );
+}
+
+/// The typing row of a final test. The box takes the cursor (and the phone
+/// shows its keyboard) as soon as typing is possible, and keeps it after
+/// each Enter while the program still waits for input.
+class _FinalTestInputRow extends StatefulWidget {
+  const _FinalTestInputRow({
+    required this.inputKey,
+    required this.enterKey,
+    required this.inputController,
+    required this.inputEnabled,
+    required this.inputHint,
+    required this.onSubmit,
+  });
+
+  final Key inputKey;
+  final Key enterKey;
+  final TextEditingController inputController;
+  final bool inputEnabled;
+  final String inputHint;
+  final ValueChanged<String> onSubmit;
+
+  @override
+  State<_FinalTestInputRow> createState() => _FinalTestInputRowState();
+}
+
+class _FinalTestInputRowState extends State<_FinalTestInputRow> {
+  final FocusNode _focus = FocusNode(debugLabel: 'final-test-input');
+
+  Key get inputKey => widget.inputKey;
+  Key get enterKey => widget.enterKey;
+  TextEditingController get inputController => widget.inputController;
+  bool get inputEnabled => widget.inputEnabled;
+  String get inputHint => widget.inputHint;
+
+  @override
+  void initState() {
+    super.initState();
+    if (inputEnabled) _focusSoon();
+  }
+
+  @override
+  void didUpdateWidget(covariant _FinalTestInputRow oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (!oldWidget.inputEnabled && inputEnabled) _focusSoon();
+  }
+
+  void _focusSoon() {
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted && widget.inputEnabled) _focus.requestFocus();
+    });
+  }
+
+  void _submit() {
+    widget.onSubmit(inputController.text);
+    _focusSoon();
+  }
+
+  @override
+  void dispose() {
+    _focus.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => Row(
+    crossAxisAlignment: CrossAxisAlignment.stretch,
+    children: [
+      Expanded(
+        child: Container(
+          padding: const EdgeInsets.symmetric(horizontal: 12),
+          decoration: BoxDecoration(
+            color: TaskUiColors.editor,
+            border: Border.all(color: TaskUiColors.border),
+          ),
+          child: Row(
+            children: [
+              Text(
+                '>',
+                style: taskMono(
+                  12.5,
+                  TaskUiColors.yellow,
+                  weight: FontWeight.w700,
+                ),
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: TextField(
+                  key: inputKey,
+                  controller: inputController,
+                  focusNode: _focus,
+                  enabled: inputEnabled,
+                  // Only the Enter button sends input. The keyboard's
+                  // done/return key and closing the keyboard just hide it
+                  // and keep the typed text in the box.
+                  textInputAction: TextInputAction.done,
+                  onEditingComplete: () =>
+                      FocusManager.instance.primaryFocus?.unfocus(),
+                  cursorColor: TaskUiColors.yellow,
+                  style: taskMono(12.5, TaskUiColors.text),
+                  decoration: InputDecoration(
+                    border: InputBorder.none,
+                    isDense: true,
+                    hintText: inputHint,
+                    hintStyle: taskMono(12.5, TaskUiColors.lavender),
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+      const SizedBox(width: 9),
+      SizedBox(
+        key: enterKey,
+        width: 91,
+        child: OutlinedButton(
+          onPressed: inputEnabled ? _submit : null,
+          style: OutlinedButton.styleFrom(
+            backgroundColor: TaskUiColors.box,
+            foregroundColor: TaskUiColors.yellow,
+            disabledForegroundColor: TaskUiColors.yellow.withValues(alpha: 0.4),
+            side: BorderSide(
+              color: inputEnabled
+                  ? TaskUiColors.yellowBorder
+                  : TaskUiColors.yellowBorder.withValues(alpha: 0.4),
+            ),
+            padding: EdgeInsets.zero,
+            shape: const RoundedRectangleBorder(),
+          ),
+          child: Text(
+            'Enter',
+            style: taskMono(
+              12,
+              inputEnabled
+                  ? TaskUiColors.yellow
+                  : TaskUiColors.yellow.withValues(alpha: 0.4),
+              weight: FontWeight.w700,
+            ),
+          ),
+        ),
+      ),
+    ],
   );
 }

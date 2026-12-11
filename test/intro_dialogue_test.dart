@@ -117,6 +117,33 @@ void main() {
     expect(find.text('AB'), findsNWidgets(2));
   });
 
+  test('the opening speaks to the player by name, never PLAYER_01', () {
+    final pages = introPagesFor('Ana');
+    expect(pages.join(' '), isNot(contains('PLAYER_01')));
+    expect(pages[2], startsWith('Ana, you are a young programmer'));
+    expect(introPagesFor('  ')[2], startsWith('You are a young programmer'));
+    expect(introPagesFor('Ana'), orderedEquals(pages));
+  });
+
+  testWidgets('a rebuild with the same lines keeps the current page', (
+    tester,
+  ) async {
+    Widget dialogue() => MaterialApp(
+      home: IntroDialogue(pages: introPagesFor('Ana'), onFinished: _noOp),
+    );
+    await tester.pumpWidget(dialogue());
+    await tester.pump(const Duration(milliseconds: kBoxFadeMs + 20));
+    await tester.tapAt(const Offset(400, 300));
+    await tester.pump();
+    await tester.tapAt(const Offset(400, 300));
+    await tester.pump();
+    expect(find.textContaining('2/'), findsOneWidget);
+
+    await tester.pumpWidget(dialogue());
+    await tester.pump();
+    expect(find.textContaining('2/'), findsOneWidget);
+  });
+
   testWidgets('dialogue fits a small landscape viewport without overflow', (
     tester,
   ) async {

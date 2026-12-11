@@ -1,3 +1,4 @@
+import 'package:codenect_project/data/points_rules.dart';
 import 'package:codenect_project/data/l1_t1_dialogue.dart';
 import 'package:codenect_project/data/l1_t1_puzzle_data.dart';
 import 'package:codenect_project/data/wrong_answer_reasons.dart';
@@ -499,9 +500,9 @@ void main() {
       await tester.tap(find.byKey(const ValueKey('bug-line-4')));
       await tester.pumpAndSettle();
       expect(progress.wrongClicks, 1);
-      expect(find.textContaining('Wrong line. -1 point.'), findsOneWidget);
+      expect(find.textContaining('Wrong line. -10 points.'), findsOneWidget);
       expect(find.textContaining("Line 4 isn't the bug."), findsOneWidget);
-      expect(find.text('FIX REWARD: 999 XP'), findsOneWidget);
+      expect(find.text('WRONG LINE: -10 PTS'), findsOneWidget);
 
       await tester.tap(find.byKey(const ValueKey('bug-line-5')));
       await tester.pumpAndSettle();
@@ -515,7 +516,9 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.text('WRONG ANSWER'), findsOneWidget);
       expect(find.text(wrongChoiceReasons['L1-T4']!['B']!), findsOneWidget);
-      expect(progress.wrongClicks, 2);
+      // The wrong fix is one wrong answer (a try), not a second wrong click.
+      expect(progress.wrongClicks, 1);
+      expect(progress.attempts, 1);
 
       await tester.tap(find.text('Try Again'));
       await tester.pumpAndSettle();
@@ -526,8 +529,18 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(progress.completed, isTrue);
-      expect(progress.score, 998);
-      expect(progress.wrongClicks, 2);
+      expect(progress.score, 999);
+      expect(progress.wrongClicks, 1);
+      expect(progress.attempts, 2);
+      // One wrong line + one wrong fix = 2 wrong answers = -20 points.
+      expect(
+        PointsRules.wrongAnswers(
+          attempts: progress.attempts,
+          completed: progress.completed,
+          wrongClicks: progress.wrongClicks,
+        ),
+        2,
+      );
       expect(find.text('CORRECT ANSWER · WHY IT WORKS'), findsOneWidget);
       expect(tester.takeException(), isNull);
     },

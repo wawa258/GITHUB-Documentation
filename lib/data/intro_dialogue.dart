@@ -1,11 +1,20 @@
-const List<String> introPages = [
-  'Welcome to CodeNect.',
-  'CodeNect is a game where you learn to code by building real programs in C.',
-  'You are PLAYER_01, a young programmer with a computer and a lot to learn.',
-  'Every challenge is a puzzle. Place the right code, predict the output, or find the bug.',
-  'Your journey starts here, in your room. Sit at your computer and finish the C lessons.',
-  'When you are ready, the door will open and your first project awaits.',
-];
+/// The opening narration, spoken to the player by the name they chose.
+List<String> introPagesFor(String playerName) {
+  final name = playerName.trim();
+  final you = name.isEmpty ? 'You are' : '$name, you are';
+  return [
+    'Welcome to CodeNect.',
+    'CodeNect is a game where you learn to code by building real programs in C.',
+    '$you a young programmer about to move to a new town, '
+        'where people need help that only code can give.',
+    'Every challenge is a puzzle. Place the right code, predict the output, or find the bug.',
+    'Your journey starts here, in your room. Sit at your computer and finish the C lessons.',
+    'When you are ready, the door will open and the bus to town will be waiting.',
+  ];
+}
+
+/// The narration with no name, as shown before a player is known.
+final List<String> introPages = introPagesFor('');
 
 enum IntroDialogueChoiceAction {
   takeTutorial,

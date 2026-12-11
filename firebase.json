@@ -1,1 +1,70 @@
-{"flutter":{"platforms":{"android":{"default":{"projectId":"codenect-mobile","appId":"1:555702336258:android:e21c1d1c86c81cbb3d601b","fileOutput":"android/app/google-services.json"}},"dart":{"lib/firebase_options.dart":{"projectId":"codenect-mobile","configurations":{"android":"1:555702336258:android:e21c1d1c86c81cbb3d601b","ios":"1:555702336258:ios:b9ad00f6aaefb2543d601b","macos":"1:555702336258:ios:b9ad00f6aaefb2543d601b","web":"1:555702336258:web:7b2ad88af1f2f8ba3d601b","windows":"1:555702336258:web:da8688404a4938bf3d601b"}}}}}}
+{
+  "flutter": {
+    "platforms": {
+      "android": {
+        "default": {
+          "projectId": "codenect-mobile",
+          "appId": "1:555702336258:android:e21c1d1c86c81cbb3d601b",
+          "fileOutput": "android/app/google-services.json"
+        }
+      },
+      "dart": {
+        "lib/firebase_options.dart": {
+          "projectId": "codenect-mobile",
+          "configurations": {
+            "android": "1:555702336258:android:e21c1d1c86c81cbb3d601b",
+            "ios": "1:555702336258:ios:b9ad00f6aaefb2543d601b",
+            "macos": "1:555702336258:ios:b9ad00f6aaefb2543d601b",
+            "web": "1:555702336258:web:7b2ad88af1f2f8ba3d601b",
+            "windows": "1:555702336258:web:da8688404a4938bf3d601b"
+          }
+        }
+      }
+    }
+  },
+  "firestore": {
+    "rules": "firestore.rules",
+    "indexes": "firestore.indexes.json"
+  },
+  "hosting": {
+    "public": "build/admin_web",
+    "ignore": [
+      "firebase.json",
+      "**/.*",
+      "**/node_modules/**"
+    ],
+    "rewrites": [
+      {
+        "source": "**",
+        "destination": "/index.html"
+      }
+    ],
+    "headers": [
+      {
+        "source": "**",
+        "headers": [
+          {
+            "key": "X-Content-Type-Options",
+            "value": "nosniff"
+          },
+          {
+            "key": "X-Frame-Options",
+            "value": "DENY"
+          },
+          {
+            "key": "Referrer-Policy",
+            "value": "strict-origin-when-cross-origin"
+          },
+          {
+            "key": "Permissions-Policy",
+            "value": "camera=(), microphone=(), geolocation=(), payment=()"
+          },
+          {
+            "key": "Content-Security-Policy",
+            "value": "default-src 'self'; script-src 'self' 'wasm-unsafe-eval' https://www.gstatic.com https://www.google.com/recaptcha/ 'sha256-k9B74s4HHrP7qsWLxbghlSaym+z4iZhIgo+kxF4g9d4=' 'sha256-7tDkSCDe5DW5/kf4TTDKmkk5h7vbSL8Y4ucIvVt6Xo4=' 'sha256-Yas0AkFQAXhK0Q8PeWzg6qUPAv14Vg0dO2JOrWYhgGE=' 'sha256-NxTQLoaIzltrNckVRJsmfpxE/TUIO8RMnsZx2d+BIwM='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data: https://fonts.gstatic.com; connect-src 'self' https://*.googleapis.com https://www.gstatic.com https://fonts.gstatic.com https://*.firebaseio.com; worker-src 'self' blob:; frame-src https://codenect-mobile.firebaseapp.com https://www.google.com/recaptcha/ https://recaptcha.google.com/recaptcha/; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'"
+          }
+        ]
+      }
+    ]
+  }
+}

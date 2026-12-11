@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import '../data/game_hud_strings.dart';
+import '../services/game_audio.dart';
 
 class GamePauseMenu extends StatefulWidget {
   const GamePauseMenu({
@@ -168,6 +169,7 @@ Future<void> showGameSettingsDialog(BuildContext context) => showDialog<void>(
   builder: (context) => _PauseDialog(
     title: GameHudStrings.settingsTitle,
     message: GameHudStrings.settingsPlaceholder,
+    content: const GameAudioSettings(),
     actions: [
       _PauseAction(
         label: GameHudStrings.back,
@@ -183,11 +185,15 @@ class _PauseDialog extends StatelessWidget {
     required this.title,
     required this.message,
     required this.actions,
+    this.content,
   });
 
   final String title;
   final String message;
   final List<Widget> actions;
+
+  /// Shown above the message (e.g. the music and sound switches).
+  final Widget? content;
 
   @override
   Widget build(BuildContext context) {
@@ -218,6 +224,10 @@ class _PauseDialog extends StatelessWidget {
                   ),
                 ),
                 const SizedBox(height: 16),
+                if (content case final content?) ...[
+                  content,
+                  const SizedBox(height: 14),
+                ],
                 Text(
                   message,
                   textAlign: TextAlign.center,
@@ -259,7 +269,12 @@ class _PauseAction extends StatelessWidget {
     return SizedBox(
       width: double.infinity,
       child: OutlinedButton(
-        onPressed: onPressed,
+        onPressed: onPressed == null
+            ? null
+            : () {
+                GameAudio.instance.play(Sfx.click);
+                onPressed!();
+              },
         style: OutlinedButton.styleFrom(
           minimumSize: const Size(48, 52),
           backgroundColor: primary
@@ -279,6 +294,70 @@ class _PauseAction extends StatelessWidget {
         ),
         child: Text(label, textAlign: TextAlign.center),
       ),
+    );
+  }
+}
+
+/// Music and sound effects on/off, saved on the device.
+class GameAudioSettings extends StatelessWidget {
+  const GameAudioSettings({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    final audio = GameAudio.instance;
+    Widget row(
+      String label,
+      IconData icon,
+      ValueNotifier<bool> value,
+      Future<void> Function(bool) onChanged,
+      Key key,
+    ) => ValueListenableBuilder<bool>(
+      valueListenable: value,
+      builder: (context, on, _) => Row(
+        children: [
+          Icon(icon, color: const Color(0xFFFFC933), size: 22),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Text(
+              label,
+              style: const TextStyle(
+                color: Colors.white,
+                fontFamily: 'monospace',
+                fontWeight: FontWeight.w800,
+                fontSize: 15,
+              ),
+            ),
+          ),
+          Switch(
+            key: key,
+            value: on,
+            activeThumbColor: const Color(0xFFFFC933),
+            onChanged: (next) {
+              onChanged(next);
+              if (next) audio.play(Sfx.confirm);
+            },
+          ),
+        ],
+      ),
+    );
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        row(
+          'MUSIC',
+          Icons.music_note,
+          audio.musicOn,
+          audio.setMusicOn,
+          const ValueKey('settings-music'),
+        ),
+        row(
+          'SOUND EFFECTS',
+          Icons.volume_up,
+          audio.soundOn,
+          audio.setSoundOn,
+          const ValueKey('settings-sound'),
+        ),
+      ],
     );
   }
 }

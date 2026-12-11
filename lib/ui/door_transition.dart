@@ -80,10 +80,11 @@ class _DoorTransitionState extends State<DoorTransition>
                   style: TextStyle(color: L1PuzzleTheme.text, fontSize: 18),
                 ),
                 const SizedBox(height: 10),
-                Text(
-                  '$error',
+                const Text(
+                  'Please try again. If it keeps happening, report it from '
+                  'your profile.',
                   textAlign: TextAlign.center,
-                  style: const TextStyle(color: L1PuzzleTheme.muted),
+                  style: TextStyle(color: L1PuzzleTheme.muted),
                 ),
                 const SizedBox(height: 16),
                 FilledButton(

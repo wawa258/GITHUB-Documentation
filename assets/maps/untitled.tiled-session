@@ -1,5 +1,5 @@
 {
-    "activeFile": "",
+    "activeFile": "Airport_inside_map.tmx",
     "expandedProjectPaths": [
         ".",
         "tilesets"
@@ -18,11 +18,14 @@
             "scaleInEditor": 0.33
         },
         "Airport_inside_map.tmx": {
-            "scale": 1.5,
-            "selectedLayer": 1,
+            "expandedObjectLayers": [
+                8
+            ],
+            "scale": 1,
+            "selectedLayer": 9,
             "viewCenter": {
-                "x": 383.33333333333337,
-                "y": 479.33333333333326
+                "x": 472,
+                "y": 310
             }
         },
         "Airport_map.tmx": {
@@ -30,10 +33,10 @@
                 13
             ],
             "scale": 0.75,
-            "selectedLayer": 12,
+            "selectedLayer": 20,
             "viewCenter": {
-                "x": 560,
-                "y": 399.3333333333333
+                "x": 559.9999999999999,
+                "y": 398.6666666666667
             }
         },
         "C:/Users/gonza/Desktop/CODENECT PROJECT/OfficeComputer_Carpet_pipo_style.tsx": {
@@ -95,7 +98,7 @@
             "selectedLayer": 0,
             "viewCenter": {
                 "x": 800.17471063551,
-                "y": 267.3072723302031
+                "y": 518.890587464512
             }
         },
         "C:/Users/gonza/Desktop/tilesets/base_chip.tsx": {
@@ -161,11 +164,11 @@
             "expandedObjectLayers": [
                 10
             ],
-            "scale": 1.5,
+            "scale": 1,
             "selectedLayer": 11,
             "viewCenter": {
-                "x": 256,
-                "y": 256.3333333333333
+                "x": 377,
+                "y": 213
             }
         },
         "Female 06-2.tsx": {
@@ -186,16 +189,16 @@
         },
         "Library_map.tmx": {
             "expandedObjectLayers": [
-                13,
                 11,
+                14,
                 12,
-                14
+                13
             ],
-            "scale": 2,
+            "scale": 1,
             "selectedLayer": 16,
             "viewCenter": {
-                "x": 256,
-                "y": 320.25
+                "x": 298,
+                "y": 364
             }
         },
         "LightShadow_pipo.tsx": {
@@ -204,6 +207,14 @@
         },
         "Male 01-2.tsx": {
             "scaleInDock": 1
+        },
+        "Male 02-3.tsx": {
+            "scaleInDock": 1,
+            "scaleInEditor": 1
+        },
+        "Male 03-1.tsx": {
+            "scaleInDock": 1,
+            "scaleInEditor": 1
         },
         "Male 04-2.tsx": {
             "dynamicWrapping": false,
@@ -214,7 +225,13 @@
             "scaleInDock": 1,
             "scaleInEditor": 1
         },
+        "Male 17-1.tsx": {
+            "dynamicWrapping": false,
+            "scaleInDock": 1,
+            "scaleInEditor": 1
+        },
         "OfficeComputer_Carpet_pipo_style.tsx": {
+            "dynamicWrapping": false,
             "scaleInDock": 1,
             "scaleInEditor": 1
         },
@@ -232,8 +249,8 @@
             "scale": 1,
             "selectedLayer": 13,
             "viewCenter": {
-                "x": 244,
-                "y": 298
+                "x": 256,
+                "y": 255
             }
         },
         "Teacher fmale 02.tsx": {
@@ -339,7 +356,7 @@
         },
         "airport_terminal_map_preview.tsx": {
             "scaleInDock": 1,
-            "scaleInEditor": 1
+            "scaleInEditor": 0.5
         },
         "airport_tileset.tsx": {
             "scaleInDock": 1,
@@ -347,6 +364,19 @@
         },
         "base_chip.tsx": {
             "scaleInDock": 1
+        },
+        "bus_station_sample_map.tmx": {
+            "expandedObjectLayers": [
+                7,
+                6,
+                5
+            ],
+            "scale": 1.1615234374999999,
+            "selectedLayer": 2,
+            "viewCenter": {
+                "x": 352.1237598789306,
+                "y": 262.58617790482595
+            }
         },
         "clinic_base_chip.tsx": {
             "scaleInDock": 1
@@ -361,9 +391,9 @@
         },
         "hotel_map.tmx": {
             "expandedObjectLayers": [
+                10,
                 7,
                 9,
-                10,
                 8
             ],
             "scale": 1.5,
@@ -399,28 +429,28 @@
         },
         "room.tmx": {
             "expandedObjectLayers": [
-                6,
+                7,
                 4,
-                7
+                6
             ],
             "scale": 2,
             "selectedLayer": 6,
             "viewCenter": {
-                "x": 139.5,
-                "y": 214.5
+                "x": 160,
+                "y": 159.75
             }
         },
         "room_1_task_1.tmx": {
             "expandedObjectLayers": [
                 3,
-                6,
-                7
+                7,
+                6
             ],
             "scale": 2,
             "selectedLayer": 7,
             "viewCenter": {
-                "x": 160,
-                "y": 203
+                "x": 168.5,
+                "y": 158.5
             }
         },
         "room_1_task_1.tmx#Female 06-2": {
@@ -440,23 +470,23 @@
         },
         "school_interior.tmx": {
             "expandedObjectLayers": [
-                9,
                 10,
+                9,
                 8
             ],
             "scale": 1.5,
-            "selectedLayer": 4,
+            "selectedLayer": 10,
             "viewCenter": {
-                "x": 480,
-                "y": 320.33333333333337
+                "x": 357.99999999999994,
+                "y": 396.66666666666663
             }
         },
         "school_interior_level4.tmx": {
-            "scale": 1.5,
+            "scale": 0.75,
             "selectedLayer": 3,
             "viewCenter": {
-                "x": 365.66666666666663,
-                "y": 334
+                "x": 385.33333333333326,
+                "y": 258.6666666666667
             }
         },
         "school_tileset.tsx": {
@@ -498,6 +528,14 @@
         "tilesets/metro_tiles.tsx": {
             "dynamicWrapping": false,
             "scaleInDock": 1
+        },
+        "tilesets/school_interior.tmx": {
+            "scale": 2,
+            "selectedLayer": 0,
+            "viewCenter": {
+                "x": 500,
+                "y": 297.5
+            }
         },
         "tilesets/spritesheet.tsx": {
             "scaleInDock": 1
@@ -543,11 +581,11 @@
             }
         },
         "town_backup.tmx": {
-            "scale": 1,
+            "scale": 0.33,
             "selectedLayer": 6,
             "viewCenter": {
-                "x": 800,
-                "y": 801
+                "x": 900,
+                "y": 769.6969696969697
             }
         },
         "town_extras.tsx": {
@@ -582,15 +620,15 @@
         },
         "town_new.tmx": {
             "expandedObjectLayers": [
-                13,
                 10,
-                12
+                12,
+                13
             ],
-            "scale": 5.5,
+            "scale": 0.75,
             "selectedLayer": 21,
             "viewCenter": {
-                "x": 511.27272727272725,
-                "y": 1156.7272727272727
+                "x": 957.3333333333333,
+                "y": 1192
             }
         },
         "town_tileset (1).tsx": {
@@ -610,15 +648,15 @@
         },
         "water_station.tmx": {
             "expandedObjectLayers": [
-                9,
                 10,
+                9,
                 8
             ],
-            "scale": 1.5,
+            "scale": 1,
             "selectedLayer": 6,
             "viewCenter": {
-                "x": 256,
-                "y": 256.3333333333333
+                "x": 321,
+                "y": 227
             }
         },
         "water_station.tsx": {
@@ -647,12 +685,12 @@
         }
     },
     "last.externalTilesetPath": "C:/Users/gonza/Desktop/CODENECT PROJECT/codenect_project/assets/maps/tilesets",
-    "last.imagePath": "C:/Users/gonza/Downloads",
+    "last.imagePath": "C:/Users/gonza/Desktop/CODENECT PROJECT/PIPOYA FREE RPG Character Sprites 32x32/PIPOYA FREE RPG Character Sprites 32x32/Male",
     "map.height": 20,
     "map.lastUsedFormat": "tmx",
     "map.tileHeight": 23,
     "map.tileWidth": 30,
-    "map.width": 30,
+    "map.width": 20,
     "openFiles": [
         "[Base]BaseChip_pipo.tsx",
         "town_tileset (1).tsx",
@@ -720,7 +758,11 @@
         "room.tmx",
         "airport_pipoya_tileset.tsx",
         "Airport_inside_map.tmx",
-        "airport_terminal_map_preview.tsx"
+        "airport_terminal_map_preview.tsx",
+        "Male 17-1.tsx",
+        "Male 02-3.tsx",
+        "Male 03-1.tsx",
+        "school_interior_level4.tmx"
     ],
     "project": "untitled.tiled-project",
     "recentFiles": [
@@ -739,7 +781,7 @@
     ],
     "tileset.lastUsedFormat": "tsx",
     "tileset.tileSize": {
-        "height": 23,
-        "width": 30
+        "height": 32,
+        "width": 32
     }
 }

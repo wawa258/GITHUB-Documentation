@@ -8,7 +8,11 @@ abstract final class GameHudStrings {
   static const leave = 'Leave';
   static const stay = 'Stay';
   static const settingsTitle = 'SETTINGS';
-  static const settingsPlaceholder = 'In-game settings are coming soon.';
+  static const settingsPlaceholder =
+      'Walk with the D-pad. Stand near a person or a computer and tap the '
+      'action button to talk or start a task. Your progress saves after every '
+      'task. Account, privacy and sync options are in the lobby under '
+      'Settings.';
   static const back = 'Back';
   static const saving = 'Saving...';
   static const saveError = 'Progress could not be saved. Please try again.';

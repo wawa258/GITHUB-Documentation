@@ -253,12 +253,7 @@ class _MapTransitionOverlayState extends State<MapTransitionOverlay>
         if (showVideo)
           ColoredBox(
             color: Colors.black,
-            child: Center(
-              child: AspectRatio(
-                aspectRatio: controller.value.aspectRatio,
-                child: VideoPlayer(controller),
-              ),
-            ),
+            child: FullScreenVideo(controller: controller),
           ),
         if (!_blackReached || !_videoReady || _completionStarted)
           IgnorePointer(
@@ -312,6 +307,34 @@ class _MapTransitionOverlayState extends State<MapTransitionOverlay>
             ),
           ),
       ],
+    );
+  }
+}
+
+/// A video that fills the whole screen like a game cutscene: scaled to
+/// cover it (a little of the picture's edges may be cut on phones that are
+/// wider or narrower than 16:9) instead of showing black bars.
+class FullScreenVideo extends StatelessWidget {
+  const FullScreenVideo({super.key, required this.controller});
+
+  final VideoPlayerController controller;
+
+  @override
+  Widget build(BuildContext context) {
+    final size = controller.value.size;
+    final width = size.width > 0 ? size.width : 1920.0;
+    final height = size.height > 0 ? size.height : 1080.0;
+    return SizedBox.expand(
+      child: FittedBox(
+        key: const ValueKey('full-screen-video'),
+        fit: BoxFit.cover,
+        clipBehavior: Clip.hardEdge,
+        child: SizedBox(
+          width: width,
+          height: height,
+          child: VideoPlayer(controller),
+        ),
+      ),
     );
   }
 }

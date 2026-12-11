@@ -60,6 +60,7 @@ import 'data/l4_t4_puzzle_data.dart';
 import 'data/l4_t5_dialogue.dart';
 import 'data/l4_t5_puzzle_data.dart';
 import 'data/map_object_ids.dart';
+import 'data/story_progress.dart';
 import 'data/townsfolk_data.dart';
 import 'data/intro_dialogue.dart' as intro_data;
 import 'data/tutorial_data.dart';
@@ -80,6 +81,8 @@ import 'ui/level_five_final_test_screen.dart';
 import 'ui/level_six_final_test_screen.dart';
 import 'ui/level_seven_final_test_screen.dart';
 import 'ui/level_eight_final_test_screen.dart';
+import 'ui/level_nine_final_test_screen.dart';
+import 'ui/level_ten_final_test_screen.dart';
 import 'ui/hud_widgets.dart';
 import 'ui/lesson_screen.dart';
 import 'ui/puzzle_screen.dart';
@@ -112,7 +115,11 @@ import 'models/l4_t4_progress.dart';
 import 'models/l4_t5_progress.dart';
 import 'models/level_task_progress.dart';
 import 'models/task_guide_entry.dart';
+import 'models/player_journey.dart';
+import 'services/game_audio.dart';
 import 'services/game_state.dart';
+import 'services/journey_tracker.dart';
+import 'ui/ending_cutscene_overlay.dart';
 
 const int kLessonsRequiredToExit = 9;
 
@@ -198,6 +205,23 @@ class PlayerLook {
   /// The hair behind the head only shows with long hair.
   bool get showBack => hairLength == 2;
 }
+
+/// Overlays that cover the whole screen, edge to edge (the videos and
+/// the fade to black). Every other overlay is kept inside the safe area.
+const fullScreenOverlays = {
+  'mapTransition',
+  'endingCutscene',
+  'doorTransition',
+};
+
+Map<String, Widget Function(BuildContext, RoomGame)> overlaysInsideSafeArea(
+  Map<String, Widget Function(BuildContext, RoomGame)> builders,
+) => {
+  for (final MapEntry(key: name, value: build) in builders.entries)
+    name: fullScreenOverlays.contains(name)
+        ? build
+        : (context, game) => SafeArea(child: build(context, game)),
+};
 
 class RoomScreen extends StatefulWidget {
   const RoomScreen({
@@ -320,6 +344,14 @@ class _RoomScreenState extends State<RoomScreen>
       ..removeStatusListener(_handleRoomFadeStatus)
       ..dispose();
     _keyboardFocusNode.dispose();
+    async.unawaited(_game.journey.flush());
+    // Leaving the game: no music in the lobby. Any video's silence ends
+    // with it.
+    GameAudio.instance
+      ..music(null)
+      ..duck(false)
+      ..resume('mapTransition')
+      ..resume('endingCutscene');
     super.dispose();
   }
 
@@ -349,11 +381,17 @@ class _RoomScreenState extends State<RoomScreen>
     _game.inputLocked.value = true;
     _game.pauseMenuOpen.value = true;
     if (!_game.paused) _game.pauseEngine();
+    GameAudio.instance
+      ..play(Sfx.pause)
+      ..duck(true);
     setState(() => _pauseMenuIsOpen = true);
   }
 
   void _closePauseMenu() {
     if (!_pauseMenuIsOpen) return;
+    GameAudio.instance
+      ..play(Sfx.back)
+      ..duck(false);
     _clearHeldMovement();
     _game.pauseMenuOpen.value = false;
     _game.inputLocked.value = _inputLockedBeforePauseMenu;
@@ -527,6 +565,14 @@ class _RoomScreenState extends State<RoomScreen>
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
+    // The music pauses in the background app-wide (GameAudioLifecycle).
+    if (state == AppLifecycleState.resumed) {
+      _game.journey.resumeClock();
+    } else if (state == AppLifecycleState.paused ||
+        state == AppLifecycleState.hidden) {
+      _game.journey.pauseClock();
+      async.unawaited(_game.journey.flush());
+    }
     if (state == AppLifecycleState.resumed) {
       if (_pauseMenuIsOpen) {
         WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -576,9 +622,7 @@ class _RoomScreenState extends State<RoomScreen>
         defaultTargetPlatform == TargetPlatform.iOS) {
       await SystemChrome.setPreferredOrientations(appPreferredOrientations);
     }
-    if (defaultTargetPlatform == TargetPlatform.android) {
-      await SystemChrome.setEnabledSystemUIMode(SystemUiMode.immersiveSticky);
-    }
+    await enterFullScreen();
   }
 
   Future<void> _restoreDisplayMode() async {
@@ -588,9 +632,7 @@ class _RoomScreenState extends State<RoomScreen>
         defaultTargetPlatform == TargetPlatform.iOS) {
       await SystemChrome.setPreferredOrientations(appPreferredOrientations);
     }
-    if (defaultTargetPlatform == TargetPlatform.android) {
-      await SystemChrome.setEnabledSystemUIMode(appSystemUiMode);
-    }
+    await enterFullScreen();
   }
 
   @override
@@ -627,397 +669,413 @@ class _RoomScreenState extends State<RoomScreen>
           child: Stack(
             fit: StackFit.expand,
             children: [
+              // The game and its videos fill the whole screen, notch area
+              // included; the other overlays keep clear of the notch.
               Positioned.fill(
-                child: SafeArea(
-                  child: GameWidget(
-                    game: _game,
-                    overlayBuilderMap: {
-                      'intro': (context, game) => IntroDialogue(
-                        pages: intro_data.introPages,
-                        onFinished: _game.finishInitialDialogue,
-                        onPause: _togglePauseMenu,
-                        pauseMenuOpen: _game.pauseMenuOpen,
-                      ),
-                      'tutorialChoice': (context, game) =>
-                          ValueListenableBuilder<
-                            intro_data.IntroDialogueChoiceStep?
-                          >(
-                            valueListenable: _game.activeTutorialChoice,
-                            builder: (context, step, child) {
-                              if (step == null) {
-                                throw StateError(
-                                  'A tutorial choice overlay requires an active choice.',
-                                );
-                              }
-                              return IntroDialogueChoice(
-                                step: step,
-                                onSelected: _game.handleTutorialChoice,
-                                onPause: _togglePauseMenu,
+                child: GameWidget(
+                  game: _game,
+                  overlayBuilderMap: overlaysInsideSafeArea({
+                    'intro': (context, game) => IntroDialogue(
+                      pages: intro_data.introPagesFor(widget.playerName),
+                      onFinished: _game.finishInitialDialogue,
+                      onPause: _togglePauseMenu,
+                      pauseMenuOpen: _game.pauseMenuOpen,
+                    ),
+                    'tutorialChoice': (context, game) =>
+                        ValueListenableBuilder<
+                          intro_data.IntroDialogueChoiceStep?
+                        >(
+                          valueListenable: _game.activeTutorialChoice,
+                          builder: (context, step, child) {
+                            if (step == null) {
+                              throw StateError(
+                                'A tutorial choice overlay requires an active choice.',
                               );
+                            }
+                            return IntroDialogueChoice(
+                              step: step,
+                              onSelected: _game.handleTutorialChoice,
+                              onPause: _togglePauseMenu,
+                            );
+                          },
+                        ),
+                    'mapTransition': (context, game) {
+                      final transition = _game.activeTransition;
+                      if (transition == null) {
+                        throw StateError(
+                          'A map transition overlay requires an active transition.',
+                        );
+                      }
+                      return MapTransitionOverlay(
+                        videoPath: transition.videoPath,
+                        nextMapName: transition.nextMapName,
+                        pauseMenuOpen: _game.pauseMenuOpen,
+                        pauseMenuReady: _game.mapTransitionReady,
+                        onVideoFinished: _game.loadTransitionDestination,
+                        onTransitionFinished: _game.finishMapTransition,
+                      );
+                    },
+                    'endingCutscene': (context, game) => EndingCutsceneOverlay(
+                      playerName: widget.playerName,
+                      avatarImages: _game.avatarImages,
+                      pauseMenuOpen: _game.pauseMenuOpen,
+                      onFinished: _game.finishEnding,
+                    ),
+                    'doorTransition': (context, game) => DoorTransition(
+                      onFadeOut: _game.loadDoorDestination,
+                      onFinished: _game.finishDoorTransition,
+                    ),
+                    'miaDialogue': (context, game) {
+                      final lines = _game.activeDialogue;
+                      if (lines == null) {
+                        throw StateError(
+                          'Dialogue requires an active dialogue script.',
+                        );
+                      }
+                      return MiaDialogueScreen(
+                        lines: lines,
+                        onFinished: _game.finishMiaDialogue,
+                        onCancel: _game.cancelMiaDialogue,
+                        onPause: _togglePauseMenu,
+                      );
+                    },
+                    'levelOneFinalTest': (context, game) =>
+                        LevelOneFinalTestScreen(
+                          onExit: _game.leaveLevelOneFinalTest,
+                        ),
+                    'levelTwoFinalTest': (context, game) =>
+                        LevelTwoFinalTestScreen(
+                          onExit: _game.leaveLevelTwoFinalTest,
+                          onComplete: _game.completeLevelTwoFinalTest,
+                        ),
+                    'levelThreeFinalTest': (context, game) =>
+                        LevelThreeFinalTestScreen(
+                          onExit: _game.leaveLevelThreeFinalTest,
+                          onComplete: _game.completeLevelThreeFinalTest,
+                        ),
+                    'levelFourFinalTest': (context, game) =>
+                        LevelFourFinalTestScreen(
+                          onExit: _game.leaveLevelFourFinalTest,
+                          onComplete: _game.completeLevelFourFinalTest,
+                        ),
+                    'levelFiveFinalTest': (context, game) =>
+                        LevelFiveFinalTestScreen(
+                          onExit: _game.leaveLevelFiveFinalTest,
+                          onComplete: _game.completeLevelFiveFinalTest,
+                        ),
+                    'levelSixFinalTest': (context, game) =>
+                        LevelSixFinalTestScreen(
+                          onExit: _game.leaveLevelSixFinalTest,
+                          onComplete: _game.completeLevelSixFinalTest,
+                        ),
+                    'levelSevenFinalTest': (context, game) =>
+                        LevelSevenFinalTestScreen(
+                          onExit: _game.leaveLevelSevenFinalTest,
+                          onComplete: _game.completeLevelSevenFinalTest,
+                        ),
+                    'levelEightFinalTest': (context, game) =>
+                        LevelEightFinalTestScreen(
+                          onExit: _game.leaveLevelEightFinalTest,
+                          onComplete: _game.completeLevelEightFinalTest,
+                        ),
+                    'levelNineFinalTest': (context, game) =>
+                        LevelNineFinalTestScreen(
+                          onExit: _game.leaveLevelNineFinalTest,
+                          onComplete: _game.completeLevelNineFinalTest,
+                        ),
+                    'levelTenFinalTest': (context, game) =>
+                        LevelTenFinalTestScreen(
+                          onExit: _game.leaveLevelTenFinalTest,
+                          onComplete: _game.completeLevelTenFinalTest,
+                        ),
+                    'puzzle': (context, game) {
+                      final buildingPuzzle = _game.activeBuildingPuzzleData;
+                      if (buildingPuzzle != null) {
+                        final puzzleId = _game.activePuzzleId;
+                        return PuzzleScreen<LevelTaskProgress>(
+                          data: buildingPuzzle,
+                          progress: _game.buildingTaskProgress(puzzleId),
+                          onProgressChanged: (progress) => _game
+                              .saveBuildingTaskProgress(puzzleId, progress),
+                          onDone: _game.closePuzzle,
+                          onPause: _togglePauseMenu,
+                        );
+                      }
+                      return _game.activePuzzleId == l3T6Puzzle.id
+                          ? PuzzleScreen<L3T6Progress>(
+                              data: l3T6Puzzle,
+                              progress: _game.levelThreeClinicTask6Progress,
+                              onProgressChanged:
+                                  _game.saveLevelThreeClinicTask6Progress,
+                              onDone: _game.closePuzzle,
+                              onPause: _togglePauseMenu,
+                            )
+                          : _game.activePuzzleId == l3T5Puzzle.id
+                          ? PuzzleScreen<L3T5Progress>(
+                              data: l3T5Puzzle,
+                              progress: _game.levelThreeClinicTask5Progress,
+                              onProgressChanged:
+                                  _game.saveLevelThreeClinicTask5Progress,
+                              onDone: _game.closePuzzle,
+                              onPause: _togglePauseMenu,
+                            )
+                          : _game.activePuzzleId == l3T4Puzzle.id
+                          ? PuzzleScreen<L3T4Progress>(
+                              data: l3T4Puzzle,
+                              progress: _game.levelThreeClinicTask4Progress,
+                              onProgressChanged:
+                                  _game.saveLevelThreeClinicTask4Progress,
+                              onDone: _game.closePuzzle,
+                              onPause: _togglePauseMenu,
+                            )
+                          : _game.activePuzzleId == l3T3Puzzle.id
+                          ? PuzzleScreen<L3T3Progress>(
+                              data: l3T3Puzzle,
+                              progress: _game.levelThreeClinicTask3Progress,
+                              onProgressChanged:
+                                  _game.saveLevelThreeClinicTask3Progress,
+                              onDone: _game.closePuzzle,
+                              onPause: _togglePauseMenu,
+                            )
+                          : _game.activePuzzleId == l3T2Puzzle.id
+                          ? PuzzleScreen<L3T2Progress>(
+                              data: l3T2Puzzle,
+                              progress: _game.levelThreeClinicTask2Progress,
+                              onProgressChanged:
+                                  _game.saveLevelThreeClinicTask2Progress,
+                              onDone: _game.closePuzzle,
+                              onPause: _togglePauseMenu,
+                            )
+                          : _game.activePuzzleId == l3T1Puzzle.id
+                          ? PuzzleScreen<L3T1Progress>(
+                              data: l3T1Puzzle,
+                              progress: _game.levelThreeClinicProgress,
+                              onProgressChanged:
+                                  _game.saveLevelThreeClinicProgress,
+                              onDone: _game.closePuzzle,
+                              onPause: _togglePauseMenu,
+                            )
+                          : _game.activePuzzleId == l4T5Puzzle.id
+                          ? PuzzleScreen<L4T5Progress>(
+                              data: l4T5Puzzle,
+                              progress: _game.levelFourGradesTask5Progress,
+                              onProgressChanged:
+                                  _game.saveLevelFourGradesTask5Progress,
+                              onDone: _game.closePuzzle,
+                              onPause: _togglePauseMenu,
+                            )
+                          : _game.activePuzzleId == l4T4Puzzle.id
+                          ? PuzzleScreen<L4T4Progress>(
+                              data: l4T4Puzzle,
+                              progress: _game.levelFourGradesTask4Progress,
+                              onProgressChanged:
+                                  _game.saveLevelFourGradesTask4Progress,
+                              onDone: _game.closePuzzle,
+                              onPause: _togglePauseMenu,
+                            )
+                          : _game.activePuzzleId == l4T3Puzzle.id
+                          ? PuzzleScreen<L4T3Progress>(
+                              data: l4T3Puzzle,
+                              progress: _game.levelFourGradesTask3Progress,
+                              onProgressChanged:
+                                  _game.saveLevelFourGradesTask3Progress,
+                              onDone: _game.closePuzzle,
+                              onPause: _togglePauseMenu,
+                            )
+                          : _game.activePuzzleId == l4T2Puzzle.id
+                          ? PuzzleScreen<L4T2Progress>(
+                              data: l4T2Puzzle,
+                              progress: _game.levelFourGradesTask2Progress,
+                              onProgressChanged:
+                                  _game.saveLevelFourGradesTask2Progress,
+                              onDone: _game.closePuzzle,
+                              onPause: _togglePauseMenu,
+                            )
+                          : _game.activePuzzleId == l4T1Puzzle.id
+                          ? PuzzleScreen<L4T1Progress>(
+                              data: l4T1Puzzle,
+                              progress: _game.levelFourGradesTask1Progress,
+                              onProgressChanged:
+                                  _game.saveLevelFourGradesTask1Progress,
+                              onDone: _game.closePuzzle,
+                              onPause: _togglePauseMenu,
+                            )
+                          : _game.activePuzzleId == l2T5Puzzle.id
+                          ? PuzzleScreen<L2T5Progress>(
+                              data: l2T5Puzzle,
+                              progress: _game.levelTwoAttendanceTask5Progress,
+                              onProgressChanged:
+                                  _game.saveLevelTwoAttendanceTask5Progress,
+                              onDone: _game.closePuzzle,
+                              onPause: _togglePauseMenu,
+                            )
+                          : _game.activePuzzleId == l2T4Puzzle.id
+                          ? PuzzleScreen<L2T4Progress>(
+                              data: l2T4Puzzle,
+                              progress: _game.levelTwoAttendanceTask4Progress,
+                              onProgressChanged:
+                                  _game.saveLevelTwoAttendanceTask4Progress,
+                              onDone: _game.closePuzzle,
+                              onPause: _togglePauseMenu,
+                            )
+                          : _game.activePuzzleId == l2T3Puzzle.id
+                          ? PuzzleScreen<L2T3Progress>(
+                              data: l2T3Puzzle,
+                              progress: _game.levelTwoAttendanceTask3Progress,
+                              onProgressChanged:
+                                  _game.saveLevelTwoAttendanceTask3Progress,
+                              onDone: _game.closePuzzle,
+                              onPause: _togglePauseMenu,
+                            )
+                          : _game.activePuzzleId == l2T2Puzzle.id
+                          ? PuzzleScreen<L2T2Progress>(
+                              data: l2T2Puzzle,
+                              progress: _game.levelTwoAttendanceTask2Progress,
+                              onProgressChanged:
+                                  _game.saveLevelTwoAttendanceTask2Progress,
+                              onDone: _game.closePuzzle,
+                              onPause: _togglePauseMenu,
+                            )
+                          : _game.activePuzzleId == l2T1Puzzle.id
+                          ? PuzzleScreen<L2T1Progress>(
+                              data: l2T1Puzzle,
+                              progress: _game.levelTwoAttendanceProgress,
+                              onProgressChanged:
+                                  _game.saveLevelTwoAttendanceProgress,
+                              onDone: _game.closePuzzle,
+                              onPause: _togglePauseMenu,
+                            )
+                          : _game.activePuzzleId == l1T5Puzzle.id
+                          ? PuzzleScreen<L1T5Progress>(
+                              data: l1T5Puzzle,
+                              progress: _game.levelFiveProgress,
+                              onProgressChanged: _game.saveLevelFiveProgress,
+                              onDone: _game.closePuzzle,
+                              onPause: _togglePauseMenu,
+                            )
+                          : _game.activePuzzleId == l1T4Puzzle.id
+                          ? PuzzleScreen<L1T4Progress>(
+                              data: l1T4Puzzle,
+                              progress: _game.levelFourProgress,
+                              onProgressChanged: _game.saveLevelFourProgress,
+                              onDone: _game.closePuzzle,
+                              onPause: _togglePauseMenu,
+                            )
+                          : _game.activePuzzleId == l1T3Puzzle.id
+                          ? PuzzleScreen<L1T3Progress>(
+                              data: l1T3Puzzle,
+                              progress: _game.levelThreeProgress,
+                              onProgressChanged: _game.saveLevelThreeProgress,
+                              onDone: _game.closePuzzle,
+                              onPause: _togglePauseMenu,
+                            )
+                          : _game.activePuzzleId == l1T2Puzzle.id
+                          ? PuzzleScreen<L1T2Progress>(
+                              data: l1T2Puzzle,
+                              progress: _game.levelTwoProgress,
+                              onProgressChanged: _game.saveLevelTwoProgress,
+                              onDone: _game.closePuzzle,
+                              onPause: _togglePauseMenu,
+                            )
+                          : PuzzleScreen<L1T1Progress>(
+                              data: l1T1Puzzle,
+                              progress: _game.levelOneProgress,
+                              onProgressChanged: _game.saveLevelOneProgress,
+                              onDone: _game.closePuzzle,
+                              onPause: _togglePauseMenu,
+                            );
+                    },
+                    'computer': (context, game) => ComputerScreen(
+                      onLeave: () {
+                        _game.hideOverlay('computer');
+                        if (!_game.uiOpen.value) {
+                          _game.resumeEngine();
+                        }
+                      },
+                      onStart: () {
+                        // TODO: Show tutorial-complete messaging or a
+                        // "REVIEW TUTORIAL" label here.
+                        _game.hideOverlay('computer');
+                        _game.showOverlay('trail');
+                      },
+                    ),
+                    'trail': (context, game) =>
+                        ValueListenableBuilder<Set<int>>(
+                          valueListenable: _game.completedLessons,
+                          builder: (context, completed, child) => TrailScreen(
+                            completed: completed,
+                            onSkip: _game.openTutorialSkipConfirmation,
+                            onPause: _togglePauseMenu,
+                            onOpenLesson: (number) {
+                              _game.currentLesson.value = number;
+                              _game.hideOverlay('trail');
+                              _game.showOverlay('lesson');
+                            },
+                            onClose: () {
+                              _game.hideOverlay('trail');
+                              _game.showOverlay('computer');
                             },
                           ),
-                      'mapTransition': (context, game) {
-                        final transition = _game.activeTransition;
-                        if (transition == null) {
-                          throw StateError(
-                            'A map transition overlay requires an active transition.',
-                          );
+                        ),
+                    'exitBlocked': (context, game) => ExitBlockedPopup(
+                      completedCount: _game.completedLessons.value.length,
+                      onClose: () {
+                        _game.hideOverlay('exitBlocked');
+                        if (!_game.uiOpen.value) {
+                          _game.resumeEngine();
                         }
-                        return MapTransitionOverlay(
-                          videoPath: transition.videoPath,
-                          nextMapName: transition.nextMapName,
-                          pauseMenuOpen: _game.pauseMenuOpen,
-                          pauseMenuReady: _game.mapTransitionReady,
-                          onVideoFinished: _game.loadTransitionDestination,
-                          onTransitionFinished: _game.finishMapTransition,
-                        );
                       },
-                      'doorTransition': (context, game) => DoorTransition(
-                        onFadeOut: _game.loadDoorDestination,
-                        onFinished: _game.finishDoorTransition,
-                      ),
-                      'miaDialogue': (context, game) {
-                        final lines = _game.activeDialogue;
-                        if (lines == null) {
+                    ),
+                    'test': (context, game) => ValueListenableBuilder<int>(
+                      valueListenable: _game.currentLesson,
+                      builder: (context, number, child) {
+                        final lesson = lessonByNumber(number);
+                        if (lesson == null) {
                           throw StateError(
-                            'Dialogue requires an active dialogue script.',
+                            'No tutorial lesson with number $number',
                           );
                         }
-                        return MiaDialogueScreen(
-                          lines: lines,
-                          onFinished: _game.finishMiaDialogue,
-                          onCancel: _game.cancelMiaDialogue,
+                        return TestScreen(
+                          lesson: lesson,
+                          onExit: () {
+                            _game.hideOverlay('test');
+                            _game.showOverlay('lesson');
+                          },
+                          onPassed: (score) {
+                            _game.completeLessonTest(
+                              lessonNumber: lesson.number,
+                              score: score,
+                            );
+                          },
                           onPause: _togglePauseMenu,
                         );
                       },
-                      'levelOneFinalTest': (context, game) =>
-                          LevelOneFinalTestScreen(
-                            onExit: _game.leaveLevelOneFinalTest,
-                          ),
-                      'levelTwoFinalTest': (context, game) =>
-                          LevelTwoFinalTestScreen(
-                            onExit: _game.leaveLevelTwoFinalTest,
-                            onComplete: _game.completeLevelTwoFinalTest,
-                          ),
-                      'levelThreeFinalTest': (context, game) =>
-                          LevelThreeFinalTestScreen(
-                            onExit: _game.leaveLevelThreeFinalTest,
-                            onComplete: _game.completeLevelThreeFinalTest,
-                          ),
-                      'levelFourFinalTest': (context, game) =>
-                          LevelFourFinalTestScreen(
-                            onExit: _game.leaveLevelFourFinalTest,
-                            onComplete: _game.completeLevelFourFinalTest,
-                          ),
-                      'levelFiveFinalTest': (context, game) =>
-                          LevelFiveFinalTestScreen(
-                            onExit: _game.leaveLevelFiveFinalTest,
-                            onComplete: _game.completeLevelFiveFinalTest,
-                          ),
-                      'levelSixFinalTest': (context, game) =>
-                          LevelSixFinalTestScreen(
-                            onExit: _game.leaveLevelSixFinalTest,
-                            onComplete: _game.completeLevelSixFinalTest,
-                          ),
-                      'levelSevenFinalTest': (context, game) =>
-                          LevelSevenFinalTestScreen(
-                            onExit: _game.leaveLevelSevenFinalTest,
-                            onComplete: _game.completeLevelSevenFinalTest,
-                          ),
-                      'levelEightFinalTest': (context, game) =>
-                          LevelEightFinalTestScreen(
-                            onExit: _game.leaveLevelEightFinalTest,
-                            onComplete: _game.completeLevelEightFinalTest,
-                          ),
-                      'puzzle': (context, game) {
-                        final buildingPuzzle = _game.activeBuildingPuzzleData;
-                        if (buildingPuzzle != null) {
-                          final puzzleId = _game.activePuzzleId;
-                          return PuzzleScreen<LevelTaskProgress>(
-                            data: buildingPuzzle,
-                            progress: _game.buildingTaskProgress(puzzleId),
-                            onProgressChanged: (progress) => _game
-                                .saveBuildingTaskProgress(puzzleId, progress),
-                            onDone: _game.closePuzzle,
-                            onPause: _togglePauseMenu,
+                    ),
+                    'lesson': (context, game) => ValueListenableBuilder<int>(
+                      valueListenable: _game.currentLesson,
+                      builder: (context, number, child) {
+                        void onBack() {
+                          _game.hideOverlay('lesson');
+                          _game.showOverlay('trail');
+                        }
+
+                        final lesson = lessonByNumber(number);
+                        if (lesson == null) {
+                          throw StateError(
+                            'No tutorial lesson with number $number',
                           );
                         }
-                        return _game.activePuzzleId == l3T6Puzzle.id
-                            ? PuzzleScreen<L3T6Progress>(
-                                data: l3T6Puzzle,
-                                progress: _game.levelThreeClinicTask6Progress,
-                                onProgressChanged:
-                                    _game.saveLevelThreeClinicTask6Progress,
-                                onDone: _game.closePuzzle,
-                                onPause: _togglePauseMenu,
-                              )
-                            : _game.activePuzzleId == l3T5Puzzle.id
-                            ? PuzzleScreen<L3T5Progress>(
-                                data: l3T5Puzzle,
-                                progress: _game.levelThreeClinicTask5Progress,
-                                onProgressChanged:
-                                    _game.saveLevelThreeClinicTask5Progress,
-                                onDone: _game.closePuzzle,
-                                onPause: _togglePauseMenu,
-                              )
-                            : _game.activePuzzleId == l3T4Puzzle.id
-                            ? PuzzleScreen<L3T4Progress>(
-                                data: l3T4Puzzle,
-                                progress: _game.levelThreeClinicTask4Progress,
-                                onProgressChanged:
-                                    _game.saveLevelThreeClinicTask4Progress,
-                                onDone: _game.closePuzzle,
-                                onPause: _togglePauseMenu,
-                              )
-                            : _game.activePuzzleId == l3T3Puzzle.id
-                            ? PuzzleScreen<L3T3Progress>(
-                                data: l3T3Puzzle,
-                                progress: _game.levelThreeClinicTask3Progress,
-                                onProgressChanged:
-                                    _game.saveLevelThreeClinicTask3Progress,
-                                onDone: _game.closePuzzle,
-                                onPause: _togglePauseMenu,
-                              )
-                            : _game.activePuzzleId == l3T2Puzzle.id
-                            ? PuzzleScreen<L3T2Progress>(
-                                data: l3T2Puzzle,
-                                progress: _game.levelThreeClinicTask2Progress,
-                                onProgressChanged:
-                                    _game.saveLevelThreeClinicTask2Progress,
-                                onDone: _game.closePuzzle,
-                                onPause: _togglePauseMenu,
-                              )
-                            : _game.activePuzzleId == l3T1Puzzle.id
-                            ? PuzzleScreen<L3T1Progress>(
-                                data: l3T1Puzzle,
-                                progress: _game.levelThreeClinicProgress,
-                                onProgressChanged:
-                                    _game.saveLevelThreeClinicProgress,
-                                onDone: _game.closePuzzle,
-                                onPause: _togglePauseMenu,
-                              )
-                            : _game.activePuzzleId == l4T5Puzzle.id
-                            ? PuzzleScreen<L4T5Progress>(
-                                data: l4T5Puzzle,
-                                progress: _game.levelFourGradesTask5Progress,
-                                onProgressChanged:
-                                    _game.saveLevelFourGradesTask5Progress,
-                                onDone: _game.closePuzzle,
-                                onPause: _togglePauseMenu,
-                              )
-                            : _game.activePuzzleId == l4T4Puzzle.id
-                            ? PuzzleScreen<L4T4Progress>(
-                                data: l4T4Puzzle,
-                                progress: _game.levelFourGradesTask4Progress,
-                                onProgressChanged:
-                                    _game.saveLevelFourGradesTask4Progress,
-                                onDone: _game.closePuzzle,
-                                onPause: _togglePauseMenu,
-                              )
-                            : _game.activePuzzleId == l4T3Puzzle.id
-                            ? PuzzleScreen<L4T3Progress>(
-                                data: l4T3Puzzle,
-                                progress: _game.levelFourGradesTask3Progress,
-                                onProgressChanged:
-                                    _game.saveLevelFourGradesTask3Progress,
-                                onDone: _game.closePuzzle,
-                                onPause: _togglePauseMenu,
-                              )
-                            : _game.activePuzzleId == l4T2Puzzle.id
-                            ? PuzzleScreen<L4T2Progress>(
-                                data: l4T2Puzzle,
-                                progress: _game.levelFourGradesTask2Progress,
-                                onProgressChanged:
-                                    _game.saveLevelFourGradesTask2Progress,
-                                onDone: _game.closePuzzle,
-                                onPause: _togglePauseMenu,
-                              )
-                            : _game.activePuzzleId == l4T1Puzzle.id
-                            ? PuzzleScreen<L4T1Progress>(
-                                data: l4T1Puzzle,
-                                progress: _game.levelFourGradesTask1Progress,
-                                onProgressChanged:
-                                    _game.saveLevelFourGradesTask1Progress,
-                                onDone: _game.closePuzzle,
-                                onPause: _togglePauseMenu,
-                              )
-                            : _game.activePuzzleId == l2T5Puzzle.id
-                            ? PuzzleScreen<L2T5Progress>(
-                                data: l2T5Puzzle,
-                                progress: _game.levelTwoAttendanceTask5Progress,
-                                onProgressChanged:
-                                    _game.saveLevelTwoAttendanceTask5Progress,
-                                onDone: _game.closePuzzle,
-                                onPause: _togglePauseMenu,
-                              )
-                            : _game.activePuzzleId == l2T4Puzzle.id
-                            ? PuzzleScreen<L2T4Progress>(
-                                data: l2T4Puzzle,
-                                progress: _game.levelTwoAttendanceTask4Progress,
-                                onProgressChanged:
-                                    _game.saveLevelTwoAttendanceTask4Progress,
-                                onDone: _game.closePuzzle,
-                                onPause: _togglePauseMenu,
-                              )
-                            : _game.activePuzzleId == l2T3Puzzle.id
-                            ? PuzzleScreen<L2T3Progress>(
-                                data: l2T3Puzzle,
-                                progress: _game.levelTwoAttendanceTask3Progress,
-                                onProgressChanged:
-                                    _game.saveLevelTwoAttendanceTask3Progress,
-                                onDone: _game.closePuzzle,
-                                onPause: _togglePauseMenu,
-                              )
-                            : _game.activePuzzleId == l2T2Puzzle.id
-                            ? PuzzleScreen<L2T2Progress>(
-                                data: l2T2Puzzle,
-                                progress: _game.levelTwoAttendanceTask2Progress,
-                                onProgressChanged:
-                                    _game.saveLevelTwoAttendanceTask2Progress,
-                                onDone: _game.closePuzzle,
-                                onPause: _togglePauseMenu,
-                              )
-                            : _game.activePuzzleId == l2T1Puzzle.id
-                            ? PuzzleScreen<L2T1Progress>(
-                                data: l2T1Puzzle,
-                                progress: _game.levelTwoAttendanceProgress,
-                                onProgressChanged:
-                                    _game.saveLevelTwoAttendanceProgress,
-                                onDone: _game.closePuzzle,
-                                onPause: _togglePauseMenu,
-                              )
-                            : _game.activePuzzleId == l1T5Puzzle.id
-                            ? PuzzleScreen<L1T5Progress>(
-                                data: l1T5Puzzle,
-                                progress: _game.levelFiveProgress,
-                                onProgressChanged: _game.saveLevelFiveProgress,
-                                onDone: _game.closePuzzle,
-                                onPause: _togglePauseMenu,
-                              )
-                            : _game.activePuzzleId == l1T4Puzzle.id
-                            ? PuzzleScreen<L1T4Progress>(
-                                data: l1T4Puzzle,
-                                progress: _game.levelFourProgress,
-                                onProgressChanged: _game.saveLevelFourProgress,
-                                onDone: _game.closePuzzle,
-                                onPause: _togglePauseMenu,
-                              )
-                            : _game.activePuzzleId == l1T3Puzzle.id
-                            ? PuzzleScreen<L1T3Progress>(
-                                data: l1T3Puzzle,
-                                progress: _game.levelThreeProgress,
-                                onProgressChanged: _game.saveLevelThreeProgress,
-                                onDone: _game.closePuzzle,
-                                onPause: _togglePauseMenu,
-                              )
-                            : _game.activePuzzleId == l1T2Puzzle.id
-                            ? PuzzleScreen<L1T2Progress>(
-                                data: l1T2Puzzle,
-                                progress: _game.levelTwoProgress,
-                                onProgressChanged: _game.saveLevelTwoProgress,
-                                onDone: _game.closePuzzle,
-                                onPause: _togglePauseMenu,
-                              )
-                            : PuzzleScreen<L1T1Progress>(
-                                data: l1T1Puzzle,
-                                progress: _game.levelOneProgress,
-                                onProgressChanged: _game.saveLevelOneProgress,
-                                onDone: _game.closePuzzle,
-                                onPause: _togglePauseMenu,
-                              );
-                      },
-                      'computer': (context, game) => ComputerScreen(
-                        onLeave: () {
-                          _game.hideOverlay('computer');
-                          if (!_game.uiOpen.value) {
-                            _game.resumeEngine();
-                          }
-                        },
-                        onStart: () {
-                          // TODO: Show tutorial-complete messaging or a
-                          // "REVIEW TUTORIAL" label here.
-                          _game.hideOverlay('computer');
-                          _game.showOverlay('trail');
-                        },
-                      ),
-                      'trail': (context, game) =>
-                          ValueListenableBuilder<Set<int>>(
-                            valueListenable: _game.completedLessons,
-                            builder: (context, completed, child) => TrailScreen(
-                              completed: completed,
-                              onSkip: _game.openTutorialSkipConfirmation,
-                              onPause: _togglePauseMenu,
-                              onOpenLesson: (number) {
-                                _game.currentLesson.value = number;
-                                _game.hideOverlay('trail');
-                                _game.showOverlay('lesson');
-                              },
-                              onClose: () {
-                                _game.hideOverlay('trail');
-                                _game.showOverlay('computer');
-                              },
-                            ),
-                          ),
-                      'exitBlocked': (context, game) => ExitBlockedPopup(
-                        completedCount: _game.completedLessons.value.length,
-                        onClose: () {
-                          _game.hideOverlay('exitBlocked');
-                          if (!_game.uiOpen.value) {
-                            _game.resumeEngine();
-                          }
-                        },
-                      ),
-                      'test': (context, game) => ValueListenableBuilder<int>(
-                        valueListenable: _game.currentLesson,
-                        builder: (context, number, child) {
-                          final lesson = lessonByNumber(number);
-                          if (lesson == null) {
-                            throw StateError(
-                              'No tutorial lesson with number $number',
-                            );
-                          }
-                          return TestScreen(
-                            lesson: lesson,
-                            onExit: () {
-                              _game.hideOverlay('test');
-                              _game.showOverlay('lesson');
-                            },
-                            onPassed: (score) {
-                              _game.completeLessonTest(
-                                lessonNumber: lesson.number,
-                                score: score,
-                              );
-                            },
-                            onPause: _togglePauseMenu,
-                          );
-                        },
-                      ),
-                      'lesson': (context, game) => ValueListenableBuilder<int>(
-                        valueListenable: _game.currentLesson,
-                        builder: (context, number, child) {
-                          void onBack() {
+                        return LessonScreen(
+                          lesson: lesson,
+                          onBack: onBack,
+                          onTakeTest: () {
                             _game.hideOverlay('lesson');
-                            _game.showOverlay('trail');
-                          }
-
-                          final lesson = lessonByNumber(number);
-                          if (lesson == null) {
-                            throw StateError(
-                              'No tutorial lesson with number $number',
-                            );
-                          }
-                          return LessonScreen(
-                            lesson: lesson,
-                            onBack: onBack,
-                            onTakeTest: () {
-                              _game.hideOverlay('lesson');
-                              _game.showOverlay('test');
-                            },
-                          );
-                        },
-                      ),
-                    },
-                  ),
+                            _game.showOverlay('test');
+                          },
+                        );
+                      },
+                    ),
+                  }),
                 ),
               ),
               Positioned(
@@ -1043,7 +1101,7 @@ class _RoomScreenState extends State<RoomScreen>
                     level: _game.hudLevel,
                     entries: _game.taskGuideEntries,
                     objective: _game.objectiveHint,
-                    score: _game.l1T1Score,
+                    score: _game.totalPoints,
                     scoreReady: _game.scoreReady,
                     avatarImages: _game.avatarImages,
                   ),
@@ -1121,6 +1179,7 @@ class _RoomScreenState extends State<RoomScreen>
                       MapObjectIds.waterStationDoor ||
                       MapObjectIds.airportRoad ||
                       MapObjectIds.hotelDoor ||
+                      MapObjectIds.busStationDoor ||
                       MapObjectIds.airportTerminalDoor => 'ENTER',
                       MapObjectIds.libraryExit ||
                       MapObjectIds.tutorialExit ||
@@ -1539,8 +1598,128 @@ class RoomGame extends FlameGame with HasCollisionDetection {
     this.onDialogueRequested,
     this.townsfolkEnabled = true,
     math.Random? townsfolkRandom,
+    this.enforceLevelOrder = true,
   }) : _townsfolkRandom = townsfolkRandom ?? math.Random() {
     debugMode = false;
+  }
+
+  /// Levels are played in order: a place's door stays locked until every
+  /// level before it is finished.
+  final bool enforceLevelOrder;
+
+  /// Whether level [number] (1-10) is finished.
+  bool isLevelDone(int number) => switch (number) {
+    1 => _levelFiveProgress.completed,
+    2 => _levelTwoAttendanceTask5Progress.testCompleted,
+    3 => _levelThreeClinicTask6Progress.testCompleted,
+    4 => _levelFourGradesTask5Progress.testCompleted,
+    5 || 6 || 7 || 8 || 9 || 10 =>
+      _buildingTaskProgress[_buildingLevel(number).tasks.last.puzzle.id]
+              ?.testCompleted ??
+          false,
+    _ => false,
+  };
+
+  /// The level the player is on: the first one not finished yet.
+  int get storyLevelNumber {
+    for (final level in storyLevels) {
+      if (!level.available || !isLevelDone(level.number)) return level.number;
+    }
+    return storyLevels.last.number;
+  }
+
+  /// The message for a locked story door, or null when it can be used.
+  String? _lockedStoryDoor(String objectId) {
+    if (!enforceLevelOrder) return null;
+    if (_activeMapName != MapNames.town && _activeMapName != MapNames.airport) {
+      return null;
+    }
+    final doorLevel = storyDoorLevels[objectId];
+    final current = storyLevelNumber;
+    if (doorLevel == null || doorLevel <= current) return null;
+    return lockedStoryDoorMessage(doorLevel: doorLevel, current: current);
+  }
+
+  /// Music and sound effects. Silent unless a backend is attached (the app
+  /// attaches one in `main()`).
+  GameAudio get audio => GameAudio.instance;
+
+  /// Play time, distance walked, doors, talks and the finished game.
+  late final JourneyTracker journey = JourneyTracker(
+    load: () async => await gameState?.loadJourney() ?? PlayerJourney.initial,
+    save: (journey) async => gameState?.saveJourney(journey),
+  );
+
+  /// The music for [mapName]: the town theme outdoors, a calmer one inside.
+  static MusicTrack musicForMap(String mapName) =>
+      townCameraMaps.contains(mapName) ? MusicTrack.town : MusicTrack.indoor;
+
+  /// Overlays where the player solves code (puzzle music plays).
+  static bool isCodingOverlay(String name) =>
+      name == 'puzzle' ||
+      name == 'trail' ||
+      name == 'lesson' ||
+      name == 'test' ||
+      name.endsWith('FinalTest');
+
+  /// Pixels walked between two footstep sounds.
+  static const stepLength = 18.0;
+  final Vector2 _lastPlayerPosition = Vector2.zero();
+  bool _hasLastPlayerPosition = false;
+  double _distanceSinceStep = 0;
+
+  void _trackWalking() {
+    final player = _player;
+    if (player == null || paused) {
+      _hasLastPlayerPosition = false;
+      return;
+    }
+    if (_hasLastPlayerPosition) {
+      final moved = player.position.distanceTo(_lastPlayerPosition);
+      // A jump of more than two tiles is a teleport (door, spawn), not a walk.
+      if (moved > 0.01 && moved < _tileSize * 2) {
+        journey.walked(moved / _tileSize);
+        _distanceSinceStep += moved;
+        if (_distanceSinceStep >= stepLength) {
+          _distanceSinceStep = 0;
+          audio.play(Sfx.step);
+        }
+      }
+    }
+    _lastPlayerPosition.setFrom(player.position);
+    _hasLastPlayerPosition = true;
+  }
+
+  void _overlayOpened(String name) {
+    if (isCodingOverlay(name)) {
+      audio.play(Sfx.open);
+      audio.music(MusicTrack.puzzle);
+      if (name == 'puzzle') journey.openedPuzzle();
+    }
+    switch (name) {
+      case 'miaDialogue':
+        audio.play(Sfx.npc);
+        journey.talked();
+      case 'doorTransition':
+        audio.play(Sfx.door);
+        journey.enteredDoor();
+      case 'mapTransition':
+      case 'endingCutscene':
+        audio.suspend(name);
+      case 'exitBlocked':
+        audio.play(Sfx.bump);
+    }
+  }
+
+  void _overlayClosed(String name) {
+    if (name == 'mapTransition' || name == 'endingCutscene') {
+      audio.resume(name);
+    }
+    if (isCodingOverlay(name) &&
+        !_activeUiOverlays.any(isCodingOverlay) &&
+        _activeMapName.isNotEmpty) {
+      audio.music(musicForMap(_activeMapName));
+    }
   }
 
   /// Whether people walk around the town.
@@ -1608,7 +1787,47 @@ class RoomGame extends FlameGame with HasCollisionDetection {
   );
   final ValueNotifier<Map<int, int>> lessonTestScores =
       ValueNotifier<Map<int, int>>(<int, int>{});
-  final ValueNotifier<int> l1T1Score = ValueNotifier<int>(0);
+
+  /// The player's points (PointsRules), shown by the star in the HUD.
+  final ValueNotifier<int> totalPoints = ValueNotifier<int>(0);
+  bool _watchingPoints = false;
+  bool _countingPoints = false;
+  bool _pointsOutdated = false;
+
+  /// Works the points out again when this game saves progress.
+  void _watchPoints() {
+    final state = gameState;
+    if (state == null || _watchingPoints) return;
+    _watchingPoints = true;
+    state.saves.addListener(_pointsChanged);
+  }
+
+  void _pointsChanged() => async.unawaited(refreshPoints());
+
+  /// Counts the points again from the saved progress. Saves made while
+  /// counting are covered by one more count, not one count each.
+  Future<void> refreshPoints() async {
+    final state = gameState;
+    if (state == null) return;
+    if (_countingPoints) {
+      _pointsOutdated = true;
+      return;
+    }
+    _countingPoints = true;
+    try {
+      do {
+        _pointsOutdated = false;
+        final points = await state.points();
+        if (!_disposedPoints) totalPoints.value = points;
+      } while (_pointsOutdated && !_disposedPoints);
+    } on Object catch (error) {
+      debugPrint('Could not count points: $error');
+    } finally {
+      _countingPoints = false;
+    }
+  }
+
+  bool _disposedPoints = false;
   final ValueNotifier<bool> scoreReady = ValueNotifier<bool>(false);
   final ValueNotifier<List<ui.Image>?> avatarImages =
       ValueNotifier<List<ui.Image>?>(null);
@@ -1647,6 +1866,15 @@ class RoomGame extends FlameGame with HasCollisionDetection {
   bool _showTutorialChoiceOnStart = false;
   bool _initialLoadReady = false;
   bool _isTownMap = false;
+
+  /// Outdoor maps (and the school) where the camera follows the player as
+  /// closely as on the town map.
+  static const townCameraMaps = {
+    MapNames.town,
+    MapNames.schoolInterior,
+    MapNames.airport,
+  };
+  bool _usesTownCamera = false;
   bool _isCloseCameraMap = false;
 
   /// Small indoor maps where the camera follows the player a little closer
@@ -1657,10 +1885,34 @@ class RoomGame extends FlameGame with HasCollisionDetection {
     MapNames.store,
     MapNames.hotel,
     MapNames.waterStation,
+    MapNames.busStation,
+    MapNames.airportTerminal,
   };
 
-  /// How much closer than "whole room on screen" those maps are shown.
+  /// How much closer than "whole room on screen" those maps are shown, at
+  /// the least.
   static const closeCameraZoom = 1.4;
+
+  /// Indoors the camera stays near the player: about this many tiles of the
+  /// room fit on the screen from top to bottom.
+  static const closeCameraTilesHigh = 8;
+
+  /// The zoom for an indoor map that follows the player.
+  static double closeCameraZoomFor({
+    required Vector2 viewportSize,
+    required Vector2 mapSize,
+    double tileSize = 32,
+  }) {
+    final roomZoom = math.min(
+      viewportSize.x / (mapSize.x * _roomCameraFitPadding),
+      viewportSize.y / (mapSize.y * _roomCameraFitPadding),
+    );
+    return math.max(
+      roomZoom * closeCameraZoom,
+      viewportSize.y / (closeCameraTilesHigh * tileSize),
+    );
+  }
+
   bool _isSchoolMap = false;
   bool _isClinicMap = false;
   bool _isTaskRoom = false;
@@ -1755,6 +2007,8 @@ class RoomGame extends FlameGame with HasCollisionDetection {
       'levelSixFinalTest',
       'levelSevenFinalTest',
       'levelEightFinalTest',
+      'levelNineFinalTest',
+      'levelTenFinalTest',
     }.contains,
   );
 
@@ -1920,6 +2174,7 @@ class RoomGame extends FlameGame with HasCollisionDetection {
   );
 
   void showOverlay(String name) {
+    if (!_activeUiOverlays.contains(name)) _overlayOpened(name);
     overlays.add(name);
     _activeUiOverlays.add(name);
     uiOpen.value = _activeUiOverlays.isNotEmpty;
@@ -1931,8 +2186,9 @@ class RoomGame extends FlameGame with HasCollisionDetection {
 
   void hideOverlay(String name) {
     overlays.remove(name);
-    _activeUiOverlays.remove(name);
+    final wasOpen = _activeUiOverlays.remove(name);
     uiOpen.value = _activeUiOverlays.isNotEmpty;
+    if (wasOpen) _overlayClosed(name);
   }
 
   void showInitialPrompt() {
@@ -2064,6 +2320,14 @@ class RoomGame extends FlameGame with HasCollisionDetection {
     }
     lockedDoorMessage.value = null;
 
+    if (trigger.action == MapTriggerAction.townDoor) {
+      if (_lockedStoryDoor(objectId) case final message?) {
+        lockedDoorMessage.value = message;
+        audio.play(Sfx.bump);
+        return;
+      }
+    }
+
     switch (trigger.action) {
       case MapTriggerAction.tutorialPc:
         pauseEngine();
@@ -2089,6 +2353,10 @@ class RoomGame extends FlameGame with HasCollisionDetection {
           _openMrCruzDialogue();
         } else if (objectId == MapObjectIds.schoolTeacherLevel4Character &&
             _levelTwoAttendanceTask5Progress.testCompleted) {
+          if (enforceLevelOrder && !isLevelDone(3)) {
+            lockedDoorMessage.value = _finishClinicFirstMessage;
+            return;
+          }
           _openMsSantosDialogue();
         }
         return;
@@ -2154,6 +2422,12 @@ class RoomGame extends FlameGame with HasCollisionDetection {
         return;
       case MapTriggerAction.schoolPc:
         if (!_isSchoolMap) return;
+        if (_levelTwoAttendanceTask5Progress.testCompleted &&
+            enforceLevelOrder &&
+            !isLevelDone(3)) {
+          lockedDoorMessage.value = _finishClinicFirstMessage;
+          return;
+        }
         if (_levelTwoAttendanceTask5Progress.testCompleted) {
           if (!_levelFourGradesTask1Progress.completed) {
             if (!_levelFourGradesTask1Progress.introSeen) {
@@ -2243,6 +2517,7 @@ class RoomGame extends FlameGame with HasCollisionDetection {
       case MapTriggerAction.lockedDoor:
       case MapTriggerAction.idlePc:
         lockedDoorMessage.value = trigger.lockedMessage;
+        audio.play(Sfx.bump);
         return;
     }
   }
@@ -2468,6 +2743,7 @@ class RoomGame extends FlameGame with HasCollisionDetection {
         _activeBuildingDialogueLevel = null;
         _activeDialogue = null;
         _releaseTaskOverlay('miaDialogue');
+        if (buildingDialogueLevel == storyLevels.last.number) startEnding();
         return;
       }
       final taskNumber = _activeBuildingDialogueTask;
@@ -2678,7 +2954,6 @@ class RoomGame extends FlameGame with HasCollisionDetection {
     final store = gameState;
     if (store != null) await store.saveL1T1(progress);
     _levelOneProgress = progress;
-    l1T1Score.value = progress.score;
     _updateObjectiveHints();
   }
 
@@ -2872,6 +3147,7 @@ class RoomGame extends FlameGame with HasCollisionDetection {
       await state.saveBuildingTask(entry.key, entry.value);
     }
     await state.saveGameFlowProgress(_flowProgress);
+    await journey.flush();
   }
 
   Future<void> clearProgress() async {
@@ -2882,6 +3158,29 @@ class RoomGame extends FlameGame with HasCollisionDetection {
 
   void closePuzzle() {
     _releaseTaskOverlay('puzzle');
+  }
+
+  /// Whether the ending cutscene is playing.
+  bool get isEndingActive => _activeUiOverlays.contains('endingCutscene');
+
+  /// The game is finished: the player's character looks back on the journey
+  /// while their plane takes off (the ending video), then "The End".
+  void startEnding() {
+    if (isEndingActive) return;
+    _movementDirection.setZero();
+    _player?.setMovementDirection(_movementDirection);
+    pauseEngine();
+    showOverlay('endingCutscene');
+  }
+
+  /// The player left the end card: back to the airport terminal.
+  Future<void> finishEnding({required bool watched}) async {
+    if (watched) {
+      await journey.watchedEnding();
+    } else {
+      await journey.flush();
+    }
+    _releaseTaskOverlay('endingCutscene');
   }
 
   void _beginL1Finale() {
@@ -2901,6 +3200,7 @@ class RoomGame extends FlameGame with HasCollisionDetection {
 
   void leaveLevelOneFinalTest() {
     hideOverlay('levelOneFinalTest');
+    audio.play(Sfx.levelDone);
     final player = _player;
     if (player != null) _miaCharacter?.facePosition(player.center);
     _activeDialogue = l1T5FinaleDialogue;
@@ -2920,6 +3220,7 @@ class RoomGame extends FlameGame with HasCollisionDetection {
       _levelTwoAttendanceTask5Progress.copyWith(testCompleted: true),
     );
     hideOverlay('levelTwoFinalTest');
+    audio.play(Sfx.levelDone);
     final player = _player;
     if (player != null) _miaCharacter?.facePosition(player.center);
     _activeDialogue = l2T5FinaleDialogue;
@@ -2939,6 +3240,7 @@ class RoomGame extends FlameGame with HasCollisionDetection {
       _levelThreeClinicTask6Progress.copyWith(testCompleted: true),
     );
     hideOverlay('levelThreeFinalTest');
+    audio.play(Sfx.levelDone);
     final player = _player;
     if (player != null) _clinicDoctorCharacter?.facePosition(player.center);
     _activeDialogue = l3FinaleDialogue;
@@ -2958,6 +3260,7 @@ class RoomGame extends FlameGame with HasCollisionDetection {
       _levelFourGradesTask5Progress.copyWith(testCompleted: true),
     );
     hideOverlay('levelFourFinalTest');
+    audio.play(Sfx.levelDone);
     final player = _player;
     if (player != null) _schoolTeacherCharacter?.facePosition(player.center);
     _activeDialogue = l4FinaleDialogue;
@@ -2974,6 +3277,10 @@ class RoomGame extends FlameGame with HasCollisionDetection {
 
   void leaveLevelEightFinalTest() => _leaveBuildingFinalTest(8);
 
+  void leaveLevelNineFinalTest() => _leaveBuildingFinalTest(9);
+
+  void leaveLevelTenFinalTest() => _leaveBuildingFinalTest(10);
+
   Future<void> completeLevelFiveFinalTest() => _completeBuildingFinalTest(5);
 
   Future<void> completeLevelSixFinalTest() => _completeBuildingFinalTest(6);
@@ -2981,6 +3288,10 @@ class RoomGame extends FlameGame with HasCollisionDetection {
   Future<void> completeLevelSevenFinalTest() => _completeBuildingFinalTest(7);
 
   Future<void> completeLevelEightFinalTest() => _completeBuildingFinalTest(8);
+
+  Future<void> completeLevelNineFinalTest() => _completeBuildingFinalTest(9);
+
+  Future<void> completeLevelTenFinalTest() => _completeBuildingFinalTest(10);
 
   void _leaveBuildingFinalTest(int levelNumber) {
     hideOverlay(_buildingFinalTestOverlayName(levelNumber));
@@ -2996,6 +3307,10 @@ class RoomGame extends FlameGame with HasCollisionDetection {
       _buildingTaskProgress[lastTask.puzzle.id]!.copyWith(testCompleted: true),
     );
     hideOverlay(_buildingFinalTestOverlayName(levelNumber));
+    audio.play(Sfx.levelDone);
+    if (levelNumber == storyLevels.last.number) {
+      await journey.finishGame();
+    }
     _activeBuildingDialogueLevel = levelNumber;
     _activeDialogue = level.finaleDialogue;
     _isShowingBuildingFinaleClosingDialogue = true;
@@ -3051,6 +3366,12 @@ class RoomGame extends FlameGame with HasCollisionDetection {
     }
     if (_activeUiOverlays.contains('levelEightFinalTest')) {
       leaveLevelEightFinalTest();
+    }
+    if (_activeUiOverlays.contains('levelNineFinalTest')) {
+      leaveLevelNineFinalTest();
+    }
+    if (_activeUiOverlays.contains('levelTenFinalTest')) {
+      leaveLevelTenFinalTest();
     }
   }
 
@@ -3245,6 +3566,38 @@ class RoomGame extends FlameGame with HasCollisionDetection {
     showOverlay('miaDialogue');
   }
 
+  static const _finishClinicFirstMessage =
+      'Finish Level 3 first: go to the clinic and help Dr. Reyes.';
+
+  /// The quest journal outside the task rooms: every level in order, with
+  /// where to go next.
+  void _showStoryJournal() {
+    final current = storyLevelNumber;
+    final level = storyLevel(current);
+    objectiveHint.value = level.goHint;
+    hudLevel.value = current;
+    tutorialPcMarkerVisible.value = false;
+    taskPcMarkerVisible.value = false;
+    taskGuideEntries.value = [
+      for (final story in storyLevels)
+        TaskGuideEntry(
+          title: 'Level ${story.number} · ${story.place}',
+          description: isLevelDone(story.number)
+              ? 'Level complete.'
+              : story.number == current
+              ? story.goHint
+              : !story.available
+              ? 'Coming soon.'
+              : 'Unlocks after Level ${story.number - 1}.',
+          status: isLevelDone(story.number)
+              ? TaskGuideStatus.complete
+              : story.number == current && story.available
+              ? TaskGuideStatus.active
+              : TaskGuideStatus.locked,
+        ),
+    ];
+  }
+
   void _openBuildingLevelDialogue() {
     final level = buildingLevelsByMap[_activeMapName];
     if (level == null) return;
@@ -3311,6 +3664,8 @@ class RoomGame extends FlameGame with HasCollisionDetection {
         6 => 'Six',
         7 => 'Seven',
         8 => 'Eight',
+        9 => 'Nine',
+        10 => 'Ten',
         _ => throw ArgumentError.value(levelNumber, 'levelNumber'),
       }}FinalTest';
 
@@ -3406,6 +3761,8 @@ class RoomGame extends FlameGame with HasCollisionDetection {
         6 => 'water-station',
         7 => 'store',
         8 => 'reception',
+        9 => 'ticket office',
+        10 => 'airport office',
         _ => throw ArgumentError.value(level.number, 'level'),
       };
 
@@ -3660,6 +4017,17 @@ class RoomGame extends FlameGame with HasCollisionDetection {
           taskFour.completed &&
           taskFive.completed;
       final levelTwoComplete = taskFive.testCompleted;
+      if (levelTwoComplete && enforceLevelOrder && !isLevelDone(3)) {
+        // Level 3 (the clinic) comes before Ms. Santos's Level 4.
+        _showStoryJournal();
+        for (final zone in _mapComponents.whereType<InteractZone>()) {
+          if (zone.action == MapObjectIds.schoolPc ||
+              zone.action == MapObjectIds.schoolTeacherLevel4Character) {
+            zone.setTaskMarkerVisible(false);
+          }
+        }
+        return;
+      }
       hudLevel.value = levelTwoComplete ? 4 : 2;
       final gradeTaskOne = _levelFourGradesTask1Progress;
       final gradeTaskTwo = _levelFourGradesTask2Progress;
@@ -3725,178 +4093,183 @@ class RoomGame extends FlameGame with HasCollisionDetection {
                 : gradeTaskFive.introSeen && !gradeTaskFive.completed
           : currentIntroSeen && !currentCompleted;
       taskGuideEntries.value = [
-        TaskGuideEntry(
-          title: 'L2-T1 · Attendance header',
-          description: taskOne.completed
-              ? 'Task complete.'
-              : taskOne.introSeen
-              ? 'Go to Mr. Cruz’s computer to finish Task 1.'
-              : 'Talk to Mr. Cruz to get started.',
-          status: taskOne.completed
-              ? TaskGuideStatus.complete
-              : TaskGuideStatus.active,
-        ),
-        TaskGuideEntry(
-          title: 'L2-T2 · Add a student',
-          description: taskTwo.completed
-              ? 'Task complete.'
-              : !taskOne.completed
-              ? 'Complete Task 1 to unlock this task.'
-              : taskTwo.introSeen
-              ? 'Go to Mr. Cruz’s computer to finish Task 2.'
-              : 'Talk to Mr. Cruz to get started.',
-          status: taskTwo.completed
-              ? TaskGuideStatus.complete
-              : taskOne.completed
-              ? TaskGuideStatus.active
-              : TaskGuideStatus.locked,
-        ),
-        TaskGuideEntry(
-          title: 'L2-T3 · View report',
-          description: taskThree.completed
-              ? 'Task complete.'
-              : !taskTwo.completed
-              ? 'Complete Task 2 to unlock this task.'
-              : taskThree.introSeen
-              ? 'Go to Mr. Cruz’s computer to finish Task 3.'
-              : 'Talk to Mr. Cruz to get started.',
-          status: taskThree.completed
-              ? TaskGuideStatus.complete
-              : taskTwo.completed
-              ? TaskGuideStatus.active
-              : TaskGuideStatus.locked,
-        ),
-        TaskGuideEntry(
-          title: 'L2-T4 · Mark attendance',
-          description: taskFour.completed
-              ? 'Task complete.'
-              : !taskThree.completed
-              ? 'Complete Task 3 to unlock this task.'
-              : taskFour.introSeen
-              ? 'Go to Mr. Cruz’s computer to finish Task 4.'
-              : 'Talk to Mr. Cruz to get started.',
-          status: taskFour.completed
-              ? TaskGuideStatus.complete
-              : taskThree.completed
-              ? TaskGuideStatus.active
-              : TaskGuideStatus.locked,
-        ),
-        TaskGuideEntry(
-          title: 'L2-T5 · main.c',
-          description: taskFive.testCompleted
-              ? 'Level 2 complete.'
-              : taskFive.completed
-              ? 'Talk to Mr. Cruz to test the complete program.'
-              : !taskFour.completed
-              ? 'Complete Task 4 to unlock this task.'
-              : taskFive.introSeen
-              ? 'Go to Mr. Cruz’s computer to finish Task 5.'
-              : 'Talk to Mr. Cruz to get started.',
-          status: taskFive.completed
-              ? TaskGuideStatus.complete
-              : taskFour.completed
-              ? TaskGuideStatus.active
-              : TaskGuideStatus.locked,
-        ),
-        TaskGuideEntry(
-          title: 'L4-T1 · grade_functions.h',
-          description: gradeTaskOne.completed
-              ? 'Task complete.'
-              : !levelTwoComplete
-              ? 'Complete Level 2 to unlock this task.'
-              : gradeTaskOne.introSeen
-              ? 'Go to the school computer to finish Task 1.'
-              : 'Talk to Ms. Santos to get started.',
-          status: gradeTaskOne.completed
-              ? TaskGuideStatus.complete
-              : levelTwoComplete
-              ? TaskGuideStatus.active
-              : TaskGuideStatus.locked,
-        ),
-        TaskGuideEntry(
-          title: 'L4-T2 · grade_functions.c',
-          description: gradeTaskTwo.completed
-              ? 'Task complete.'
-              : !levelTwoComplete
-              ? 'Complete Level 2 to unlock this task.'
-              : !gradeTaskOne.completed
-              ? 'Complete Task 1 to unlock this task.'
-              : gradeTaskTwo.introSeen
-              ? 'Go to the school computer to finish Task 2.'
-              : 'Talk to Ms. Santos to get started.',
-          status: gradeTaskTwo.completed
-              ? TaskGuideStatus.complete
-              : levelTwoComplete && gradeTaskOne.completed
-              ? TaskGuideStatus.active
-              : TaskGuideStatus.locked,
-        ),
-        TaskGuideEntry(
-          title: 'L4-T3 · viewGrades()',
-          description: gradeTaskThree.completed
-              ? 'Task complete.'
-              : !levelTwoComplete
-              ? 'Complete Level 2 to unlock this task.'
-              : !gradeTaskOne.completed || !gradeTaskTwo.completed
-              ? 'Complete Tasks 1 and 2 to unlock this task.'
-              : gradeTaskThree.introSeen
-              ? 'Go to the school computer to finish Task 3.'
-              : 'Talk to Ms. Santos to get started.',
-          status: gradeTaskThree.completed
-              ? TaskGuideStatus.complete
-              : levelTwoComplete &&
-                    gradeTaskOne.completed &&
-                    gradeTaskTwo.completed
-              ? TaskGuideStatus.active
-              : TaskGuideStatus.locked,
-        ),
-        TaskGuideEntry(
-          title: 'L4-T4 · showSummary()',
-          description: gradeTaskFour.completed
-              ? 'Task complete.'
-              : !levelTwoComplete
-              ? 'Complete Level 2 to unlock this task.'
-              : !gradeTaskOne.completed ||
-                    !gradeTaskTwo.completed ||
-                    !gradeTaskThree.completed
-              ? 'Complete Tasks 1, 2, and 3 to unlock this task.'
-              : gradeTaskFour.introSeen
-              ? 'Go to the school computer to finish Task 4.'
-              : 'Talk to Ms. Santos to get started.',
-          status: gradeTaskFour.completed
-              ? TaskGuideStatus.complete
-              : levelTwoComplete &&
-                    gradeTaskOne.completed &&
-                    gradeTaskTwo.completed &&
-                    gradeTaskThree.completed
-              ? TaskGuideStatus.active
-              : TaskGuideStatus.locked,
-        ),
-        TaskGuideEntry(
-          title: 'L4-T5 · main.c',
-          description: gradeTaskFive.testCompleted
-              ? 'Level 4 complete.'
-              : gradeTaskFive.completed
-              ? 'Talk to Ms. Santos to test the complete program.'
-              : !levelTwoComplete
-              ? 'Complete Level 2 to unlock this task.'
-              : !gradeTaskOne.completed ||
-                    !gradeTaskTwo.completed ||
-                    !gradeTaskThree.completed ||
-                    !gradeTaskFour.completed
-              ? 'Complete Tasks 1–4 to unlock this task.'
-              : gradeTaskFive.introSeen
-              ? 'Go to the school computer to finish Task 5.'
-              : 'Talk to Ms. Santos to get started.',
-          status: gradeTaskFive.completed
-              ? TaskGuideStatus.complete
-              : levelTwoComplete &&
-                    gradeTaskOne.completed &&
-                    gradeTaskTwo.completed &&
-                    gradeTaskThree.completed &&
-                    gradeTaskFour.completed
-              ? TaskGuideStatus.active
-              : TaskGuideStatus.locked,
-        ),
+        // Only the level being played: Level 4's tasks stay hidden while
+        // the player is still on Level 2 in the same school.
+        if (!levelTwoComplete) ...[
+          TaskGuideEntry(
+            title: 'L2-T1 · Attendance header',
+            description: taskOne.completed
+                ? 'Task complete.'
+                : taskOne.introSeen
+                ? 'Go to Mr. Cruz’s computer to finish Task 1.'
+                : 'Talk to Mr. Cruz to get started.',
+            status: taskOne.completed
+                ? TaskGuideStatus.complete
+                : TaskGuideStatus.active,
+          ),
+          TaskGuideEntry(
+            title: 'L2-T2 · Add a student',
+            description: taskTwo.completed
+                ? 'Task complete.'
+                : !taskOne.completed
+                ? 'Complete Task 1 to unlock this task.'
+                : taskTwo.introSeen
+                ? 'Go to Mr. Cruz’s computer to finish Task 2.'
+                : 'Talk to Mr. Cruz to get started.',
+            status: taskTwo.completed
+                ? TaskGuideStatus.complete
+                : taskOne.completed
+                ? TaskGuideStatus.active
+                : TaskGuideStatus.locked,
+          ),
+          TaskGuideEntry(
+            title: 'L2-T3 · View report',
+            description: taskThree.completed
+                ? 'Task complete.'
+                : !taskTwo.completed
+                ? 'Complete Task 2 to unlock this task.'
+                : taskThree.introSeen
+                ? 'Go to Mr. Cruz’s computer to finish Task 3.'
+                : 'Talk to Mr. Cruz to get started.',
+            status: taskThree.completed
+                ? TaskGuideStatus.complete
+                : taskTwo.completed
+                ? TaskGuideStatus.active
+                : TaskGuideStatus.locked,
+          ),
+          TaskGuideEntry(
+            title: 'L2-T4 · Mark attendance',
+            description: taskFour.completed
+                ? 'Task complete.'
+                : !taskThree.completed
+                ? 'Complete Task 3 to unlock this task.'
+                : taskFour.introSeen
+                ? 'Go to Mr. Cruz’s computer to finish Task 4.'
+                : 'Talk to Mr. Cruz to get started.',
+            status: taskFour.completed
+                ? TaskGuideStatus.complete
+                : taskThree.completed
+                ? TaskGuideStatus.active
+                : TaskGuideStatus.locked,
+          ),
+          TaskGuideEntry(
+            title: 'L2-T5 · main.c',
+            description: taskFive.testCompleted
+                ? 'Level 2 complete.'
+                : taskFive.completed
+                ? 'Talk to Mr. Cruz to test the complete program.'
+                : !taskFour.completed
+                ? 'Complete Task 4 to unlock this task.'
+                : taskFive.introSeen
+                ? 'Go to Mr. Cruz’s computer to finish Task 5.'
+                : 'Talk to Mr. Cruz to get started.',
+            status: taskFive.completed
+                ? TaskGuideStatus.complete
+                : taskFour.completed
+                ? TaskGuideStatus.active
+                : TaskGuideStatus.locked,
+          ),
+        ] else ...[
+          TaskGuideEntry(
+            title: 'L4-T1 · grade_functions.h',
+            description: gradeTaskOne.completed
+                ? 'Task complete.'
+                : !levelTwoComplete
+                ? 'Complete Level 2 to unlock this task.'
+                : gradeTaskOne.introSeen
+                ? 'Go to the school computer to finish Task 1.'
+                : 'Talk to Ms. Santos to get started.',
+            status: gradeTaskOne.completed
+                ? TaskGuideStatus.complete
+                : levelTwoComplete
+                ? TaskGuideStatus.active
+                : TaskGuideStatus.locked,
+          ),
+          TaskGuideEntry(
+            title: 'L4-T2 · grade_functions.c',
+            description: gradeTaskTwo.completed
+                ? 'Task complete.'
+                : !levelTwoComplete
+                ? 'Complete Level 2 to unlock this task.'
+                : !gradeTaskOne.completed
+                ? 'Complete Task 1 to unlock this task.'
+                : gradeTaskTwo.introSeen
+                ? 'Go to the school computer to finish Task 2.'
+                : 'Talk to Ms. Santos to get started.',
+            status: gradeTaskTwo.completed
+                ? TaskGuideStatus.complete
+                : levelTwoComplete && gradeTaskOne.completed
+                ? TaskGuideStatus.active
+                : TaskGuideStatus.locked,
+          ),
+          TaskGuideEntry(
+            title: 'L4-T3 · viewGrades()',
+            description: gradeTaskThree.completed
+                ? 'Task complete.'
+                : !levelTwoComplete
+                ? 'Complete Level 2 to unlock this task.'
+                : !gradeTaskOne.completed || !gradeTaskTwo.completed
+                ? 'Complete Tasks 1 and 2 to unlock this task.'
+                : gradeTaskThree.introSeen
+                ? 'Go to the school computer to finish Task 3.'
+                : 'Talk to Ms. Santos to get started.',
+            status: gradeTaskThree.completed
+                ? TaskGuideStatus.complete
+                : levelTwoComplete &&
+                      gradeTaskOne.completed &&
+                      gradeTaskTwo.completed
+                ? TaskGuideStatus.active
+                : TaskGuideStatus.locked,
+          ),
+          TaskGuideEntry(
+            title: 'L4-T4 · showSummary()',
+            description: gradeTaskFour.completed
+                ? 'Task complete.'
+                : !levelTwoComplete
+                ? 'Complete Level 2 to unlock this task.'
+                : !gradeTaskOne.completed ||
+                      !gradeTaskTwo.completed ||
+                      !gradeTaskThree.completed
+                ? 'Complete Tasks 1, 2, and 3 to unlock this task.'
+                : gradeTaskFour.introSeen
+                ? 'Go to the school computer to finish Task 4.'
+                : 'Talk to Ms. Santos to get started.',
+            status: gradeTaskFour.completed
+                ? TaskGuideStatus.complete
+                : levelTwoComplete &&
+                      gradeTaskOne.completed &&
+                      gradeTaskTwo.completed &&
+                      gradeTaskThree.completed
+                ? TaskGuideStatus.active
+                : TaskGuideStatus.locked,
+          ),
+          TaskGuideEntry(
+            title: 'L4-T5 · main.c',
+            description: gradeTaskFive.testCompleted
+                ? 'Level 4 complete.'
+                : gradeTaskFive.completed
+                ? 'Talk to Ms. Santos to test the complete program.'
+                : !levelTwoComplete
+                ? 'Complete Level 2 to unlock this task.'
+                : !gradeTaskOne.completed ||
+                      !gradeTaskTwo.completed ||
+                      !gradeTaskThree.completed ||
+                      !gradeTaskFour.completed
+                ? 'Complete Tasks 1–4 to unlock this task.'
+                : gradeTaskFive.introSeen
+                ? 'Go to the school computer to finish Task 5.'
+                : 'Talk to Ms. Santos to get started.',
+            status: gradeTaskFive.completed
+                ? TaskGuideStatus.complete
+                : levelTwoComplete &&
+                      gradeTaskOne.completed &&
+                      gradeTaskTwo.completed &&
+                      gradeTaskThree.completed &&
+                      gradeTaskFour.completed
+                ? TaskGuideStatus.active
+                : TaskGuideStatus.locked,
+          ),
+        ],
       ];
       for (final zone in _mapComponents.whereType<InteractZone>()) {
         if (zone.action == MapObjectIds.schoolPc) {
@@ -3926,17 +4299,7 @@ class RoomGame extends FlameGame with HasCollisionDetection {
     }
 
     if (!_isTaskRoom) {
-      objectiveHint.value = null;
-      tutorialPcMarkerVisible.value = false;
-      taskPcMarkerVisible.value = false;
-      taskGuideEntries.value = const [
-        TaskGuideEntry(
-          title: 'Explore the town',
-          description:
-              'Look for the next place to visit and follow the exit markers.',
-          status: TaskGuideStatus.active,
-        ),
-      ];
+      _showStoryJournal();
       return;
     }
 
@@ -4652,6 +5015,7 @@ class RoomGame extends FlameGame with HasCollisionDetection {
                 !_levelTwoAttendanceTask5Progress.completed;
       final gradeTeacherMarkerVisible =
           _levelTwoAttendanceTask5Progress.testCompleted &&
+          (!enforceLevelOrder || isLevelDone(3)) &&
           (!_levelFourGradesTask1Progress.completed
               ? !_levelFourGradesTask1Progress.introSeen
               : !_levelFourGradesTask2Progress.completed
@@ -4775,7 +5139,9 @@ class RoomGame extends FlameGame with HasCollisionDetection {
       }
       _flowProgress = await state.loadGameFlowProgress();
     }
-    l1T1Score.value = _levelOneProgress.score;
+    await journey.start();
+    await refreshPoints();
+    _watchPoints();
     scoreReady.value = true;
     final hasSavedLocation = _flowProgress.lastMapName != null;
     if (!hasSavedLocation &&
@@ -4826,6 +5192,8 @@ class RoomGame extends FlameGame with HasCollisionDetection {
       introSequenceStarted.value = true;
     }
     super.update(dt);
+    _trackWalking();
+    journey.tick();
     _updateTalkProximity();
     _updateInteractionButtonPosition();
     _updateTownPlayerPosition();
@@ -4926,8 +5294,9 @@ class RoomGame extends FlameGame with HasCollisionDetection {
         : normalizedName;
   }
 
-  /// Loads [mapName]. With [fadingForeground], the town map is returned as a
-  /// [FadingForegroundMap] that turns see-through around the player.
+  /// Loads [mapName]. With [fadingForeground], the map is returned as a
+  /// [FadingForegroundMap]: depth-sorted against the player and see-through
+  /// around them where it covers them.
   Future<TiledComponent> loadMap(
     String mapName, {
     bool fadingForeground = false,
@@ -5151,12 +5520,17 @@ class RoomGame extends FlameGame with HasCollisionDetection {
         map.layers.any(
           (layer) => layer is! ObjectGroup && isForegroundLayerName(layer.name),
         );
-    final upperMap =
+    final loadedUpperMap =
         normalizedName == _legacyLayeredHomeMapName ||
             usesAboveLayers ||
             normalizedName == _schoolMapName
         ? await loadMap(normalizedName, fadingForeground: usesAboveLayers)
         : null;
+    // The school's layers above its "player" layer are depth-sorted against
+    // the player like the above_ layers, without fading.
+    final upperMap = normalizedName == _schoolMapName
+        ? FadingForegroundMap(loadedUpperMap!.tileMap, fades: false)
+        : loadedUpperMap;
     if (normalizedName == _legacyLayeredHomeMapName) {
       _setVisibleLayers(lowerMap, _baseLayerNames);
       upperMap!
@@ -5273,7 +5647,11 @@ class RoomGame extends FlameGame with HasCollisionDetection {
           ..position = nextSpawn
           .._snapSpritePositionToPixelGrid()
           ..priority = 1;
-    if (upperMap is FadingForegroundMap) upperMap.focus = newPlayer;
+    if (upperMap is FadingForegroundMap) {
+      upperMap
+        ..focus = newPlayer
+        ..solids = nextCollisionBounds;
+    }
     if (crowd != null) {
       crowd
         ..playerFootBounds = (() => newPlayer.footBounds)
@@ -5282,6 +5660,7 @@ class RoomGame extends FlameGame with HasCollisionDetection {
 
     final nextComponents = <Component>[
       lowerMap,
+      if (upperMap is FadingForegroundMap) upperMap.behindPass,
       ...nextCollisionBounds.map((bounds) => StaticObstacle(bounds: bounds)),
       ...interactZonesFromMap(map, mapName: normalizedName),
       ...townsfolkZones,
@@ -5313,6 +5692,7 @@ class RoomGame extends FlameGame with HasCollisionDetection {
     _clinicDoctorCharacter = clinicDoctor;
     _isTownMap = normalizedName == MapNames.town;
     _isSchoolMap = normalizedName == _schoolMapName;
+    _usesTownCamera = townCameraMaps.contains(normalizedName);
     _isClinicMap = normalizedName == MapNames.clinic;
     _isCloseCameraMap = _closeCameraMaps.contains(normalizedName);
     _isTaskRoom = isTaskRoom;
@@ -5320,6 +5700,11 @@ class RoomGame extends FlameGame with HasCollisionDetection {
     _loadedTiledMap = map;
     _activeMapName = normalizedName;
     currentMap.value = normalizedName;
+    journey.onMap(normalizedName);
+    _hasLastPlayerPosition = false;
+    if (!_activeUiOverlays.any(isCodingOverlay)) {
+      audio.music(musicForMap(normalizedName));
+    }
     _updateObjectiveHints();
     world.addAll(nextComponents);
     _updateCamera();
@@ -5399,7 +5784,7 @@ class RoomGame extends FlameGame with HasCollisionDetection {
         _viewportSize.y <= 0) {
       return;
     }
-    if (_isTownMap || _isSchoolMap) {
+    if (_usesTownCamera) {
       if (camera.viewport is! MaxViewport) {
         camera.viewport = MaxViewport();
       }
@@ -5437,7 +5822,11 @@ class RoomGame extends FlameGame with HasCollisionDetection {
         mapSize: _mapSize,
       );
       camera
-        ..viewfinder.zoom = roomZoom * closeCameraZoom
+        ..viewfinder.zoom = closeCameraZoomFor(
+          viewportSize: _viewportSize,
+          mapSize: _mapSize,
+          tileSize: _tileSize,
+        )
         ..setBounds(null)
         ..follow(cameraTarget, snap: true);
       return;
@@ -5458,7 +5847,9 @@ class RoomGame extends FlameGame with HasCollisionDetection {
   void dispose() {
     super.dispose();
     interactionButtonPosition.dispose();
-    l1T1Score.dispose();
+    _disposedPoints = true;
+    if (_watchingPoints) gameState?.saves.removeListener(_pointsChanged);
+    totalPoints.dispose();
     scoreReady.dispose();
     avatarImages.dispose();
     pauseMenuOpen.dispose();
@@ -5701,82 +6092,243 @@ class FacingCharacter extends PositionComponent {
   }
 }
 
-/// The town's foreground layers (trees, roofs and other `above_` layers).
+/// The tile layers that can draw over the player: `above_` layers (trees,
+/// roofs, shelf tops...) and, in the school, the layers above its "player"
+/// layer.
 ///
-/// When the player walks behind one of them, the tiles around the player
-/// fade so the character stays visible.
+/// They are depth-sorted against the player: each group of touching
+/// foreground tiles stands on a base line (the bottom of the solid thing
+/// under it, such as a tree trunk or a house wall). A player whose feet are
+/// below that line is in front of it, so those tiles are drawn under the
+/// player by [behindPass]; otherwise they are drawn over the player. A sign
+/// or banner with nothing solid under it is crossed in its middle, so the
+/// player walking through a doorway under it stays in front.
+///
+/// With [fades], tiles that do cover the player turn see-through around them
+/// so the character stays visible.
 class FadingForegroundMap extends TiledComponent {
-  FadingForegroundMap(super.tileMap);
+  FadingForegroundMap(super.tileMap, {this.fades = true});
+
+  /// Whether covering tiles fade around [focus].
+  final bool fades;
 
   /// The character to keep visible.
   PositionComponent? focus;
+
+  /// The map's collision areas: they tell where each foreground group's
+  /// solid base ends.
+  List<Rect> solids = const [];
+
+  /// Draws, under the player, the foreground tiles the player is in front of.
+  late final Component behindPass = _ForegroundBehindPass(this);
 
   /// How see-through the foreground is around [focus] when fully faded.
   static const fadedOpacity = 0.35;
   static const _radius = 46.0;
   static const _fadeSeconds = 0.18;
 
-  List<bool>? _covered;
+  /// Per cell: the y the player's feet must reach to be in front of the
+  /// tile there, or null where there is no foreground tile.
+  List<double?>? _depth;
   int _columns = 0;
   int _rows = 0;
   double _cellWidth = 32;
   double _cellHeight = 32;
   double _fade = 0;
+  List<Rect> _inFrontCells = const [];
 
   /// 0 when the foreground is drawn normally, 1 when fully faded.
   double get fade => _fade;
 
-  /// Marks every cell that has a tile in a visible foreground layer.
-  void _buildCoverage() {
+  /// The foreground cells drawn under [focus] this frame (it is in front of
+  /// them); empty when none.
+  List<Rect> get cellsBehindFocus => _inFrontCells;
+
+  bool _solidAt(int column, int row) {
+    // The middle of the cell, so a wall that only brushes its edge does not
+    // count.
+    final cell = Rect.fromLTWH(
+      column * _cellWidth + _cellWidth / 4,
+      row * _cellHeight + _cellHeight / 4,
+      _cellWidth / 2,
+      _cellHeight / 2,
+    );
+    for (final solid in solids) {
+      if (solid.overlaps(cell)) return true;
+    }
+    return false;
+  }
+
+  /// Groups touching foreground tiles and gives each cell its group's base.
+  void _buildDepths() {
     final map = tileMap.map;
     _columns = map.width;
     _rows = map.height;
     _cellWidth = tileMap.destTileSize.x;
     _cellHeight = tileMap.destTileSize.y;
-    final covered = List<bool>.filled(_columns * _rows, false);
+    final count = _columns * _rows;
+    final filled = List<bool>.filled(count, false);
     for (final layer in map.layers.whereType<TileLayer>()) {
       if (!layer.visible) continue;
       final data = layer.data;
       if (data == null) continue;
-      for (var i = 0; i < data.length && i < covered.length; i++) {
-        if (data[i] != 0) covered[i] = true;
+      for (var i = 0; i < data.length && i < count; i++) {
+        if (data[i] != 0) filled[i] = true;
       }
     }
-    _covered = covered;
+    final depth = List<double?>.filled(count, null);
+    final seen = List<bool>.filled(count, false);
+    for (var start = 0; start < count; start++) {
+      if (!filled[start] || seen[start]) continue;
+      final group = <int>[];
+      final stack = <int>[start];
+      seen[start] = true;
+      while (stack.isNotEmpty) {
+        final i = stack.removeLast();
+        group.add(i);
+        final column = i % _columns;
+        final row = i ~/ _columns;
+        void visit(int c, int r) {
+          if (c < 0 || r < 0 || c >= _columns || r >= _rows) return;
+          final n = r * _columns + c;
+          if (filled[n] && !seen[n]) {
+            seen[n] = true;
+            stack.add(n);
+          }
+        }
+
+        visit(column + 1, row);
+        visit(column - 1, row);
+        visit(column, row + 1);
+        visit(column, row - 1);
+      }
+      var top = _rows;
+      var bottom = 0;
+      var base = 0;
+      var solid = false;
+      for (final i in group) {
+        final column = i % _columns;
+        final row = i ~/ _columns;
+        top = math.min(top, row);
+        bottom = math.max(bottom, row + 1);
+        if (_solidAt(column, row)) solid = true;
+        // Follow the solid part under the tile (trunk, wall) down to its foot.
+        var below = row + 1;
+        while (below < _rows &&
+            !filled[below * _columns + column] &&
+            _solidAt(column, below)) {
+          below++;
+          solid = true;
+        }
+        base = math.max(base, below);
+      }
+      final double line;
+      if (solid) {
+        line = base * _cellHeight;
+      } else if (bottom - top == 1) {
+        line = (top + 0.5) * _cellHeight;
+      } else {
+        line = bottom * _cellHeight;
+      }
+      for (final i in group) {
+        depth[i] = line;
+      }
+    }
+    _depth = depth;
   }
 
-  /// Whether a foreground tile overlaps the focus character's sprite.
-  bool get isFocusCovered {
+  /// Splits the cells under [focus]'s sprite into those it is in front of
+  /// and whether any tile covers it.
+  bool _sortAroundFocus() {
     final target = focus;
-    if (target == null) return false;
-    if (_covered == null) _buildCoverage();
-    final covered = _covered!;
-    // A slightly smaller box than the 32 px sprite, so brushing past the
-    // edge of a tree does not fade it.
-    final left = target.position.x + 7;
-    final top = target.position.y + 3;
-    final right = target.position.x + target.size.x - 7;
-    final bottom = target.position.y + target.size.y - 3;
+    if (target == null) {
+      _inFrontCells = const [];
+      return false;
+    }
+    if (_depth == null) _buildDepths();
+    final depth = _depth!;
+    final feet = target.position.y + target.size.y;
+    final left = target.position.x;
+    final top = target.position.y;
+    final right = left + target.size.x;
+    final bottom = feet;
     final firstColumn = math.max(0, (left / _cellWidth).floor());
-    final lastColumn = math.min(_columns - 1, (right / _cellWidth).floor());
+    final lastColumn = math.min(
+      _columns - 1,
+      ((right - 0.01) / _cellWidth).floor(),
+    );
     final firstRow = math.max(0, (top / _cellHeight).floor());
-    final lastRow = math.min(_rows - 1, (bottom / _cellHeight).floor());
+    final lastRow = math.min(
+      _rows - 1,
+      ((bottom - 0.01) / _cellHeight).floor(),
+    );
+    // Fading uses a slightly smaller box than the 32 px sprite, so brushing
+    // past the edge of a tree does not fade it.
+    final fadeBox = Rect.fromLTRB(left + 7, top + 3, right - 7, bottom - 3);
+    var covered = false;
+    List<Rect>? inFront;
     for (var row = firstRow; row <= lastRow; row++) {
       for (var column = firstColumn; column <= lastColumn; column++) {
-        if (covered[row * _columns + column]) return true;
+        final line = depth[row * _columns + column];
+        if (line == null) continue;
+        final cell = Rect.fromLTWH(
+          column * _cellWidth,
+          row * _cellHeight,
+          _cellWidth,
+          _cellHeight,
+        );
+        if (feet >= line) {
+          (inFront ??= <Rect>[]).add(cell);
+        } else if (cell.overlaps(fadeBox)) {
+          covered = true;
+        }
       }
     }
-    return false;
+    _inFrontCells = inFront ?? const [];
+    return covered;
   }
+
+  /// Whether a foreground tile the player is behind overlaps its sprite.
+  bool get isFocusCovered => _sortAroundFocus();
 
   @override
   void update(double dt) {
     super.update(dt);
-    final target = isFocusCovered ? 1.0 : 0.0;
+    final covered = _sortAroundFocus();
+    final target = fades && covered ? 1.0 : 0.0;
     final step = dt / _fadeSeconds;
     _fade = _fade < target
         ? math.min(target, _fade + step)
         : math.max(target, _fade - step);
+  }
+
+  @override
+  void render(Canvas canvas) {
+    final skip = _inFrontCells;
+    if (skip.isEmpty) {
+      super.render(canvas);
+      return;
+    }
+    // Leave out the cells the player is in front of: [behindPass] draws them.
+    final map = tileMap.map;
+    final clip = Path()
+      ..fillType = PathFillType.evenOdd
+      ..addRect(
+        Rect.fromLTWH(
+          -_cellWidth,
+          -_cellHeight,
+          (map.width + 2) * _cellWidth,
+          (map.height + 2) * _cellHeight,
+        ),
+      );
+    for (final cell in skip) {
+      clip.addRect(cell);
+    }
+    canvas
+      ..save()
+      ..clipPath(clip, doAntiAlias: false);
+    super.render(canvas);
+    canvas.restore();
   }
 
   @override
@@ -5807,6 +6359,31 @@ class FadingForegroundMap extends TiledComponent {
           const [0, 0.6, 1],
         ),
     );
+    canvas.restore();
+  }
+}
+
+/// Draws the foreground cells the player stands in front of, just under the
+/// player (added right after the lower map).
+class _ForegroundBehindPass extends Component {
+  _ForegroundBehindPass(this.foreground) : super(priority: 0);
+
+  final FadingForegroundMap foreground;
+
+  @override
+  void renderTree(Canvas canvas) {
+    final cells = foreground.cellsBehindFocus;
+    if (cells.isEmpty) return;
+    final clip = Path();
+    for (final cell in cells) {
+      clip.addRect(cell);
+    }
+    canvas
+      ..save()
+      ..translate(foreground.position.x, foreground.position.y)
+      ..scale(foreground.scale.x, foreground.scale.y)
+      ..clipPath(clip, doAntiAlias: false);
+    foreground.tileMap.render(canvas);
     canvas.restore();
   }
 }

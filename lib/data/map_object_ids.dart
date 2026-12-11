@@ -11,6 +11,8 @@ class MapNames {
   static const waterStation = 'water_station';
   static const airport = 'Airport_map';
   static const hotel = 'hotel_map';
+  static const busStation = 'bus_station_sample_map';
+  static const airportTerminal = 'Airport_inside_map';
   static const legacyMiaRoom = 'Room_1 for task 1';
 }
 
@@ -65,6 +67,11 @@ class MapObjectIds {
   static const storeNpc = 'Aling Nena interact_area';
   static const storeNpcCharacter = 'Aling Nena';
   static const hotelNpc = ' Ms. Villanueva';
+  static const busStationDoor = 'bus_station_door';
+  static const busStationPc = 'PC_interact_area';
+  static const busStationNpc = 'Mang Rodel';
+  static const airportTerminalPc = 'PC_interact_area';
+  static const airportTerminalNpc = 'Captain Lim';
 }
 
 /// Computers whose task is not connected yet. They show a short message.
@@ -195,6 +202,24 @@ const mapObjectMaps = <String, MapObjectMapDefinition>{
       MapObjectIds.hotelNpc,
     },
   ),
+  MapNames.busStation: MapObjectMapDefinition(
+    spawnObjectId: MapObjectIds.spawnPoint,
+    objectIds: <String>{
+      MapObjectIds.spawnPoint,
+      MapObjectIds.interiorExit,
+      MapObjectIds.busStationPc,
+      MapObjectIds.busStationNpc,
+    },
+  ),
+  MapNames.airportTerminal: MapObjectMapDefinition(
+    spawnObjectId: MapObjectIds.spawnPoint,
+    objectIds: <String>{
+      MapObjectIds.spawnPoint,
+      MapObjectIds.interiorExit,
+      MapObjectIds.airportTerminalPc,
+      MapObjectIds.airportTerminalNpc,
+    },
+  ),
   MapNames.airport: MapObjectMapDefinition(
     spawnObjectId: MapObjectIds.spawnPoint,
     objectIds: <String>{
@@ -217,6 +242,7 @@ const mapObjectMaps = <String, MapObjectMapDefinition>{
       MapObjectIds.clinicDoor,
       MapObjectIds.waterStationDoor,
       MapObjectIds.airportRoad,
+      MapObjectIds.busStationDoor,
     },
   ),
 };
@@ -304,8 +330,50 @@ const mapTriggerRegistry = <MapTriggerDefinition>[
   MapTriggerDefinition(
     mapName: MapNames.airport,
     objectId: MapObjectIds.airportTerminalDoor,
-    action: MapTriggerAction.lockedDoor,
-    lockedMessage: 'The airport terminal is closed for now.',
+    action: MapTriggerAction.townDoor,
+    targetMap: MapNames.airportTerminal,
+    targetSpawnObjectId: MapObjectIds.spawnPoint,
+  ),
+  MapTriggerDefinition(
+    mapName: MapNames.airportTerminal,
+    objectId: MapObjectIds.interiorExit,
+    action: MapTriggerAction.townDoor,
+    targetMap: MapNames.airport,
+    targetDoorId: MapObjectIds.airportTerminalDoor,
+  ),
+  MapTriggerDefinition(
+    mapName: MapNames.airportTerminal,
+    objectId: MapObjectIds.airportTerminalPc,
+    action: MapTriggerAction.buildingPc,
+  ),
+  MapTriggerDefinition(
+    mapName: MapNames.airportTerminal,
+    objectId: MapObjectIds.airportTerminalNpc,
+    action: MapTriggerAction.buildingNpc,
+  ),
+  MapTriggerDefinition(
+    mapName: MapNames.town,
+    objectId: MapObjectIds.busStationDoor,
+    action: MapTriggerAction.townDoor,
+    targetMap: MapNames.busStation,
+    targetSpawnObjectId: MapObjectIds.spawnPoint,
+  ),
+  MapTriggerDefinition(
+    mapName: MapNames.busStation,
+    objectId: MapObjectIds.interiorExit,
+    action: MapTriggerAction.townDoor,
+    targetMap: MapNames.town,
+    targetDoorId: MapObjectIds.busStationDoor,
+  ),
+  MapTriggerDefinition(
+    mapName: MapNames.busStation,
+    objectId: MapObjectIds.busStationPc,
+    action: MapTriggerAction.buildingPc,
+  ),
+  MapTriggerDefinition(
+    mapName: MapNames.busStation,
+    objectId: MapObjectIds.busStationNpc,
+    action: MapTriggerAction.buildingNpc,
   ),
   MapTriggerDefinition(
     mapName: MapNames.library,

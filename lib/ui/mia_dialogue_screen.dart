@@ -6,6 +6,7 @@ import 'package:flutter/services.dart';
 import '../data/l1_t1_dialogue.dart';
 import 'computer_widgets.dart';
 import 'retro_dialogue_box.dart';
+import '../services/game_audio.dart';
 
 class MiaDialogueScreen extends StatefulWidget {
   const MiaDialogueScreen({
@@ -34,6 +35,7 @@ class _MiaDialogueScreenState extends State<MiaDialogueScreen> {
 
   Future<void> _advance() async {
     if (_finished || _finishing) return;
+    GameAudio.instance.play(Sfx.talk);
     if (_lineIndex + 1 == widget.lines.length) {
       setState(() {
         _finishing = true;
@@ -65,6 +67,7 @@ class _MiaDialogueScreenState extends State<MiaDialogueScreen> {
 
   void _cancel() {
     if (_finished) return;
+    GameAudio.instance.play(Sfx.back);
     _finished = true;
     widget.onCancel();
   }

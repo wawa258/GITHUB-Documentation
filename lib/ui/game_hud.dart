@@ -7,6 +7,7 @@ import 'package:flutter/material.dart';
 import '../data/game_hud_strings.dart';
 import '../models/task_guide_entry.dart';
 import 'hud_widgets.dart';
+import 'offline_badge.dart';
 
 /// Top-left gameplay HUD: the player card (avatar, level, task progress and
 /// points) and the current quest card.
@@ -113,7 +114,15 @@ class _GameHudState extends State<GameHud> {
                 mainAxisSize: MainAxisSize.min,
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  _playerCard(entries),
+                  Row(
+                    mainAxisSize: MainAxisSize.min,
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      _playerCard(entries),
+                      const SizedBox(width: 8),
+                      const OfflineBadge(),
+                    ],
+                  ),
                   if (quest != null) ...[
                     const SizedBox(height: 8),
                     _questCard(quest, entries),

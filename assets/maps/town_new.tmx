@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<map version="1.10" tiledversion="1.12.2" orientation="orthogonal" renderorder="right-down" width="50" height="50" tilewidth="32" tileheight="32" infinite="0" nextlayerid="45" nextobjectid="609">
+<map version="1.10" tiledversion="1.12.2" orientation="orthogonal" renderorder="right-down" width="50" height="50" tilewidth="32" tileheight="32" infinite="0" nextlayerid="45" nextobjectid="612">
  <tileset firstgid="1" source="tilesets/base_chip.tsx"/>
  <tileset firstgid="1065" source="tilesets/town_tileset.tsx"/>
  <tileset firstgid="1257" source="tilesets/town_tileset_1.tsx"/>
@@ -1115,7 +1115,8 @@
 0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0
 </data>
  </layer>
- <objectgroup id="12" name="collision" visible="0">
+ <objectgroup id="12" name="collision">
+  <object id="610" x="444" y="100" width="176" height="88"/>
   <object id="8" x="0.5" y="196.5" width="159.75" height="24.5"/>
   <object id="9" x="160.5" y="220.75" width="63.25" height="21"/>
   <object id="10" x="160.5" y="240.75" width="60.25" height="6"/>
@@ -1366,6 +1367,7 @@
   <object id="606" x="855.667" y="1083" width="18.6667" height="32.6667"/>
   <object id="607" x="404" y="1069" width="60.6667" height="18.3333"/>
   <object id="608" x="445.333" y="1086.33" width="22.6667" height="77.3333"/>
+  <object id="611" x="455.5" y="217.25" width="112.5" height="15.25"/>
  </objectgroup>
  <objectgroup id="13" name="doors">
   <object id="353" name="door_1" x="755.341" y="1442.68" width="30" height="6.25"/>
@@ -1379,5 +1381,6 @@
   <object id="544" x="844" y="1190.36" width="41.0909" height="22.7273"/>
   <object id="577" name="airport_map_road" x="242.5" y="1599.5" width="154.5" height="38"/>
   <object id="578" name="town_hall" x="1249.27" y="157.273" width="43.0909" height="8"/>
+  <object id="609" name="bus_station_door" x="456" y="227.25" width="110.5" height="10"/>
  </objectgroup>
 </map>

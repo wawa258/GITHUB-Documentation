@@ -1,0 +1,138 @@
+rules_version = '2';
+
+// Codenect Firestore security rules.
+//
+// - A player can only read and change their own account and progress.
+// - The administrator (an account listed in admins/, made in the Firebase
+//   console) sees every player's progress on the admin website, can edit a
+//   player's name and section, remove a player, and make or restore backups.
+// - Activity history can be added to by its owner but never edited, so it
+//   stays a trustworthy record of sign-ins, score and profile changes.
+// - A player removed by the administrator (removedAccounts/) can no longer
+//   write anything.
+// - Problem and security reports can be sent by any signed-in player and
+//   read only by the administrator.
+//
+// Deploy with:  firebase deploy --only firestore:rules
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    function signedIn() {
+      return request.auth != null;
+    }
+
+    function isOwner(uid) {
+      return signedIn() && request.auth.uid == uid;
+    }
+
+    function isAdmin() {
+      return signedIn()
+        && exists(/databases/$(database)/documents/admins/$(request.auth.uid));
+    }
+
+    function isRemoved(uid) {
+      return exists(/databases/$(database)/documents/removedAccounts/$(uid));
+    }
+
+    // An active (not removed) player changing their own data.
+    function ownerCanWrite(uid) {
+      return isOwner(uid) && !isRemoved(uid);
+    }
+
+    // Player profile and readable progress (level, points, every task).
+    match /users/{uid} {
+      allow read: if isOwner(uid) || isAdmin();
+      allow create, update: if (ownerCanWrite(uid)
+          && !('role' in request.resource.data))
+        || isAdmin();
+      allow delete: if isOwner(uid) || isAdmin();
+
+      // The phone's full save (backup of its SQLite progress).
+      match /gameSave/{doc} {
+        allow read, delete: if isOwner(uid) || isAdmin();
+        allow create, update: if (ownerCanWrite(uid)
+            && request.resource.data.data is map)
+          || isAdmin();
+      }
+
+      match /gameProgress/{doc} {
+        allow read, delete: if isOwner(uid) || isAdmin();
+        allow create, update: if ownerCanWrite(uid) || isAdmin();
+      }
+
+      // Activity history: append-only for the owner.
+      match /activity/{eventId} {
+        allow read: if isOwner(uid) || isAdmin();
+        allow create: if (ownerCanWrite(uid)
+            && request.resource.data.keys().hasOnly(['type', 'title', 'detail', 'platform', 'createdAt'])
+            && request.resource.data.title is string
+            && request.resource.data.title.size() <= 120)
+          || isAdmin();
+        allow update: if isAdmin();
+        allow delete: if isOwner(uid) || isAdmin();
+      }
+    }
+
+    // The administrator reviews everyone's activity on the website.
+    match /{path=**}/activity/{eventId} {
+      allow read: if isAdmin();
+    }
+
+    // Ranks: every signed-in player sees character names, levels and points.
+    match /leaderboard/{uid} {
+      allow read: if signedIn();
+      allow create, update: if (ownerCanWrite(uid)
+          && request.resource.data.points is int
+          && request.resource.data.points >= 0
+          && request.resource.data.points <= 100000
+          && request.resource.data.level is int
+          && request.resource.data.level >= 1
+          && request.resource.data.level <= 10
+          && request.resource.data.tasksDone is int
+          && request.resource.data.tasksDone >= 0
+          && request.resource.data.tasksDone <= 200
+          && request.resource.data.characterName is string
+          && request.resource.data.characterName.size() <= 40)
+        || isAdmin();
+      allow delete: if isOwner(uid) || isAdmin();
+    }
+
+    // Accounts removed by the administrator.
+    match /removedAccounts/{uid} {
+      allow read: if isOwner(uid) || isAdmin();
+      allow write: if isAdmin();
+    }
+
+    // Problem / security incident reports.
+    match /reports/{reportId} {
+      allow create: if (signedIn()
+          && request.resource.data.userId == request.auth.uid
+          && request.resource.data.message is string
+          && request.resource.data.message.size() >= 10
+          && request.resource.data.message.size() <= 1000)
+        || isAdmin();
+      allow read: if isAdmin();
+      allow update: if isAdmin()
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'handledAt'])
+        && request.resource.data.status in ['new', 'done'];
+      allow delete: if false;
+    }
+
+    // Administrator bookkeeping, e.g. when the last backup was made.
+    match /adminMeta/{doc} {
+      allow read, write: if isAdmin();
+    }
+
+    // Administrator list: each admin can only check their own entry.
+    // Admins are added in the Firebase console only.
+    match /admins/{uid} {
+      allow read: if isOwner(uid);
+      allow write: if false;
+    }
+
+    // Everything else is closed.
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}

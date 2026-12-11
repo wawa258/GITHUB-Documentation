@@ -10,7 +10,12 @@ import '../services/game_progress_service.dart';
 import '../services/offline_progress_sync_service.dart';
 import '../ui/animated_codenect_background.dart';
 import '../ui/pixel_wordmark.dart';
+import '../services/player_stats_service.dart';
+import 'account_pages.dart';
+import 'leaderboard_page.dart';
 import 'lobby_section_page.dart';
+import '../services/connection_status.dart';
+import '../ui/offline_badge.dart';
 
 /// The lobby is drawn with native widgets on a 844x390 landscape stage.
 class LobbyScreen extends StatefulWidget {
@@ -23,6 +28,7 @@ class LobbyScreen extends StatefulWidget {
     this.onLinkAccount,
     this.resetProgressOnReturn = false,
     this.onReturnFromGame,
+    this.account,
   });
 
   final PlayerConfig player;
@@ -36,6 +42,9 @@ class LobbyScreen extends StatefulWidget {
   /// sync the save.
   final VoidCallback? onReturnFromGame;
 
+  /// The signed-in account, for the profile page. Null when offline.
+  final LobbyAccount? account;
+
   @override
   State<LobbyScreen> createState() => _LobbyScreenState();
 }
@@ -43,19 +52,28 @@ class LobbyScreen extends StatefulWidget {
 class _LobbyScreenState extends State<LobbyScreen> {
   SheetSet? _sheets;
   GameProgress _progress = GameProgress.initial;
+
+  /// The real game progress (levels, points, EXP) shown on the dashboard.
+  PlayerStats _stats = PlayerStats.empty;
   bool _isLoadingProgress = true;
-  bool _isSavingProgress = false;
-  Object? _progressLoadError;
   StreamSubscription<List<ConnectivityResult>>? _connectivitySubscription;
 
   GameProgressStore get _progressStore =>
       widget.progressStore ?? GameProgressService.instance;
 
   @override
+  void didUpdateWidget(covariant LobbyScreen oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    // A new look from the wardrobe may switch boy/girl sprite sheets.
+    if (oldWidget.player.gender != widget.player.gender) _loadSprite();
+  }
+
+  @override
   void initState() {
     super.initState();
     _loadSprite();
     _loadProgress();
+    _loadStats();
     if (_progressStore is SyncedGameProgressStore) {
       _connectivitySubscription = Connectivity().onConnectivityChanged.listen(
         (results) {
@@ -76,12 +94,29 @@ class _LobbyScreenState extends State<LobbyScreen> {
     super.dispose();
   }
 
+  Future<void> _loadStats() async {
+    try {
+      final stats = await PlayerStatsService().load(widget.userId);
+      if (mounted) setState(() => _stats = stats);
+    } on Object catch (error) {
+      debugPrint('Could not read game progress: $error');
+    }
+  }
+
+  Future<void> _openRanks() => Navigator.of(context).push<void>(
+    MaterialPageRoute<void>(
+      builder: (_) => LeaderboardPage(
+        userId: widget.userId,
+        signedIn: widget.account != null,
+      ),
+    ),
+  );
+
   Future<void> _loadProgress({bool retry = false}) async {
-    if (retry && (_isLoadingProgress || _isSavingProgress)) return;
+    if (retry && _isLoadingProgress) return;
     if (retry && mounted) {
       setState(() {
         _isLoadingProgress = true;
-        _progressLoadError = null;
       });
     }
 
@@ -90,61 +125,41 @@ class _LobbyScreenState extends State<LobbyScreen> {
       if (mounted) {
         setState(() {
           _progress = progress;
-          _progressLoadError = null;
         });
-        if (retry) _showProgressMessage('Progress synced to your account.');
+        final wasOffline = ConnectionStatus.instance.offline.value;
+        if (_progressStore is SyncedGameProgressStore) {
+          ConnectionStatus.instance.reportOnline();
+        }
+        if (retry && wasOffline) {
+          _showProgressMessage('Back online. Progress synced to your account.');
+        }
       }
     } catch (error) {
       if (error is ProgressSyncPendingException) {
         if (mounted) {
           setState(() {
             _progress = error.progress;
-            _progressLoadError = null;
           });
-          _showProgressMessage(
-            'Progress is saved on this device. Cloud sync is pending: ${error.cause}',
-            canRetry: true,
+          // Said once per launch; after that the offline icon shows it.
+          // Checked first: the message only shows when really offline.
+          unawaited(
+            ConnectionStatus.instance.announceOffline().then((show) {
+              if (!show) return;
+              _showProgressMessage(
+                'Progress is saved on this device. It will sync when you are '
+                'back online.',
+              );
+            }),
           );
         }
         return;
       }
       if (mounted) {
-        setState(() => _progressLoadError = error);
+        setState(() {});
         _showProgressError('load', error, canRetry: true);
       }
     } finally {
       if (mounted) setState(() => _isLoadingProgress = false);
-    }
-  }
-
-  Future<void> _completeQuest(int questId) async {
-    if (_isLoadingProgress || _isSavingProgress) return;
-    if (_progressLoadError != null) {
-      _showProgressError('load', _progressLoadError!, canRetry: true);
-      return;
-    }
-    if (_progress.completedQuestIds.contains(questId)) return;
-
-    setState(() => _isSavingProgress = true);
-
-    try {
-      final updatedProgress = await _progressStore.completeQuest(
-        widget.userId,
-        questId,
-      );
-      if (mounted) setState(() => _progress = updatedProgress);
-    } on ProgressSyncPendingException catch (error) {
-      if (mounted) {
-        setState(() => _progress = error.progress);
-        _showProgressMessage(
-          'Quest saved on this device. Cloud sync is pending: ${error.cause}',
-          canRetry: true,
-        );
-      }
-    } catch (error) {
-      if (mounted) _showProgressError('save', error);
-    } finally {
-      if (mounted) setState(() => _isSavingProgress = false);
     }
   }
 
@@ -153,8 +168,9 @@ class _LobbyScreenState extends State<LobbyScreen> {
     Object error, {
     bool canRetry = false,
   }) {
+    debugPrint('Could not $operation game progress: $error');
     _showProgressMessage(
-      'Unable to $operation game progress: $error',
+      'Could not $operation your progress. Please try again.',
       canRetry: canRetry,
     );
   }
@@ -166,6 +182,8 @@ class _LobbyScreenState extends State<LobbyScreen> {
       ..showSnackBar(
         SnackBar(
           content: Text(message),
+          duration: Duration(seconds: canRetry ? 5 : 3),
+          persist: false,
           action: canRetry
               ? SnackBarAction(
                   label: 'RETRY',
@@ -202,6 +220,7 @@ class _LobbyScreenState extends State<LobbyScreen> {
       ),
     );
     widget.onReturnFromGame?.call();
+    await _loadStats();
     if (reset == true && mounted) await _loadProgress();
   }
 
@@ -219,195 +238,13 @@ class _LobbyScreenState extends State<LobbyScreen> {
           onOpenPoints: section == LobbySection.points
               ? null
               : () => _openSection(LobbySection.points),
+          userId: widget.userId,
+          account: widget.account,
+          stats: _stats,
         ),
       ),
     );
   }
-
-  Future<void> _panel(
-    String title,
-    String message, {
-    bool signOut = false,
-    VoidCallback? linkAccount,
-  }) {
-    return showDialog<void>(
-      context: context,
-      barrierColor: Colors.black.withValues(alpha: .6),
-      builder: (ctx) => Dialog(
-        backgroundColor: Colors.transparent,
-        elevation: 0,
-        child: ConstrainedBox(
-          constraints: const BoxConstraints(maxWidth: 460),
-          child: SingleChildScrollView(
-            child: Container(
-              padding: const EdgeInsets.all(24),
-              decoration: BoxDecoration(
-                color: cPreviewPanel,
-                border: Border.all(color: cLineHi, width: 4),
-                boxShadow: const [BoxShadow(color: cInk, offset: Offset(8, 8))],
-              ),
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(title, style: px(14, cGold)),
-                  const SizedBox(height: 16),
-                  Text(
-                    message,
-                    style: inter(14, cLav, w: FontWeight.w500, ls: 0),
-                  ),
-                  const SizedBox(height: 24),
-                  Row(
-                    mainAxisAlignment: MainAxisAlignment.end,
-                    children: [
-                      if (signOut) ...[
-                        PixelButton(
-                          label: 'SIGN OUT',
-                          width: 170,
-                          height: 48,
-                          fontSize: 10,
-                          onPressed: () {
-                            Navigator.of(ctx).pop();
-                            widget.onSignOut();
-                          },
-                        ),
-                        const SizedBox(width: 16),
-                      ],
-                      if (linkAccount != null) ...[
-                        PixelButton(
-                          label: 'SIGN IN & SYNC',
-                          width: 180,
-                          height: 48,
-                          fontSize: 9,
-                          onPressed: () {
-                            Navigator.of(ctx).pop();
-                            linkAccount();
-                          },
-                        ),
-                        const SizedBox(width: 16),
-                      ],
-                      PixelButton(
-                        label: 'CLOSE',
-                        width: 130,
-                        height: 48,
-                        fontSize: 10,
-                        onPressed: () => Navigator.of(ctx).pop(),
-                      ),
-                    ],
-                  ),
-                ],
-              ),
-            ),
-          ),
-        ),
-      ),
-    );
-  }
-
-  Future<void> _soon(String title, String blurb) =>
-      _panel(title, '$blurb\n\nComing soon.');
-
-  Future<void> _showQuests() => showDialog<void>(
-    context: context,
-    barrierColor: Colors.black.withValues(alpha: .6),
-    builder: (ctx) => Dialog(
-      backgroundColor: Colors.transparent,
-      elevation: 0,
-      child: StatefulBuilder(
-        builder: (context, setDialogState) => ConstrainedBox(
-          constraints: const BoxConstraints(maxWidth: 460, maxHeight: 360),
-          child: SingleChildScrollView(
-            child: Container(
-              padding: const EdgeInsets.all(20),
-              decoration: BoxDecoration(
-                color: cPreviewPanel,
-                border: Border.all(color: cLineHi, width: 3),
-                boxShadow: const [BoxShadow(color: cInk, offset: Offset(6, 6))],
-              ),
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text('CURRENT MISSION', style: px(12, cGold)),
-                  const SizedBox(height: 8),
-                  Text(
-                    'Level ${_progress.level} · Mission 1',
-                    style: inter(18, Colors.white, w: FontWeight.w700, ls: 0),
-                  ),
-                  const SizedBox(height: 6),
-                  Text(
-                    'Complete a daily quest to earn points and experience.',
-                    style: inter(12, cLav, w: FontWeight.w500, ls: 0),
-                  ),
-                  const SizedBox(height: 14),
-                  for (var i = 0; i < 4; i++) ...[
-                    if (i > 0) const SizedBox(height: 6),
-                    Semantics(
-                      button: true,
-                      label: 'Daily quest ${i + 1}',
-                      excludeSemantics: true,
-                      child: InkWell(
-                        onTap: _progress.completedQuestIds.contains(i)
-                            ? null
-                            : () async {
-                                await _completeQuest(i);
-                                setDialogState(() {});
-                              },
-                        child: Container(
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 12,
-                            vertical: 10,
-                          ),
-                          decoration: BoxDecoration(
-                            color: cInk,
-                            border: Border.all(color: cLine),
-                          ),
-                          child: Row(
-                            children: [
-                              Icon(
-                                _progress.completedQuestIds.contains(i)
-                                    ? Icons.check_circle
-                                    : Icons.radio_button_unchecked,
-                                size: 18,
-                                color: _progress.completedQuestIds.contains(i)
-                                    ? cGold
-                                    : cLav,
-                              ),
-                              const SizedBox(width: 10),
-                              Expanded(
-                                child: Text(
-                                  'Daily quest ${i + 1}',
-                                  style: inter(
-                                    12,
-                                    Colors.white,
-                                    w: FontWeight.w600,
-                                    ls: 0,
-                                  ),
-                                ),
-                              ),
-                              Text('+10 PTS', style: px(7, cGold)),
-                            ],
-                          ),
-                        ),
-                      ),
-                    ),
-                  ],
-                  const SizedBox(height: 14),
-                  Align(
-                    alignment: Alignment.centerRight,
-                    child: TextButton(
-                      onPressed: () => Navigator.of(ctx).pop(),
-                      child: Text('CLOSE', style: px(9, cGold)),
-                    ),
-                  ),
-                ],
-              ),
-            ),
-          ),
-        ),
-      ),
-    ),
-  );
 
   Widget _outlinedButton({
     required String label,
@@ -494,7 +331,7 @@ class _LobbyScreenState extends State<LobbyScreen> {
   Widget build(BuildContext context) {
     final p = widget.player;
     final sheets = _sheets;
-    final missionProgress = (_progress.experience % 100) / 100;
+    final missionProgress = _stats.levelProgress;
 
     return Scaffold(
       backgroundColor: cInk,
@@ -510,6 +347,7 @@ class _LobbyScreenState extends State<LobbyScreen> {
                 const Positioned.fill(
                   child: ColoredBox(color: Color(0x520D0620)),
                 ),
+                const Positioned(left: 284, top: 27, child: OfflineBadge()),
                 Positioned(
                   left: 24,
                   top: 18,
@@ -560,10 +398,7 @@ class _LobbyScreenState extends State<LobbyScreen> {
                                 ),
                               ),
                               const SizedBox(height: 3),
-                              Text(
-                                'LEVEL ${_progress.level}',
-                                style: px(7, cLav),
-                              ),
+                              Text('LEVEL ${_stats.level}', style: px(7, cLav)),
                             ],
                           ),
                         ),
@@ -595,7 +430,7 @@ class _LobbyScreenState extends State<LobbyScreen> {
                             const Icon(Icons.star, color: cGold, size: 21),
                             const SizedBox(width: 8),
                             Text(
-                              '${_progress.points} PTS',
+                              '${_stats.points} PTS',
                               style: inter(
                                 11,
                                 Colors.white,
@@ -668,7 +503,7 @@ class _LobbyScreenState extends State<LobbyScreen> {
                 Positioned(
                   left: 80,
                   top: 274,
-                  child: Text('LV ${_progress.level}', style: px(9, cGold)),
+                  child: Text('LV ${_stats.level}', style: px(9, cGold)),
                 ),
                 Positioned(
                   left: 540,
@@ -682,7 +517,7 @@ class _LobbyScreenState extends State<LobbyScreen> {
                     child: Material(
                       color: cPreviewPanel.withValues(alpha: .95),
                       child: InkWell(
-                        onTap: _showQuests,
+                        onTap: () => _openSection(LobbySection.adventure),
                         child: Container(
                           padding: const EdgeInsets.all(18),
                           decoration: BoxDecoration(
@@ -694,7 +529,7 @@ class _LobbyScreenState extends State<LobbyScreen> {
                               Text('CURRENT MISSION', style: px(9, cGold)),
                               const SizedBox(height: 14),
                               Text(
-                                'Level ${_progress.level} · Mission 1',
+                                'Level ${_stats.level} · ${_stats.story.place}',
                                 maxLines: 1,
                                 overflow: TextOverflow.ellipsis,
                                 style: inter(
@@ -706,7 +541,7 @@ class _LobbyScreenState extends State<LobbyScreen> {
                               ),
                               const SizedBox(height: 12),
                               Text(
-                                'Your adventure starts here. Enter the world and begin your first mission.',
+                                _stats.story.goHint,
                                 maxLines: 3,
                                 overflow: TextOverflow.ellipsis,
                                 style: inter(
@@ -722,7 +557,8 @@ class _LobbyScreenState extends State<LobbyScreen> {
                                     MainAxisAlignment.spaceBetween,
                                 children: [
                                   Text(
-                                    'Mission progress',
+                                    '${_stats.levelTasksDone}/'
+                                    '${_stats.levelTasksTotal} tasks',
                                     style: inter(
                                       10,
                                       cLav,
@@ -773,10 +609,7 @@ class _LobbyScreenState extends State<LobbyScreen> {
                         icon: Icons.emoji_events_outlined,
                         primary: false,
                         width: 176,
-                        onPressed: () => _soon(
-                          'RANKS',
-                          'See how you compare with other players.',
-                        ),
+                        onPressed: _openRanks,
                       ),
                       const SizedBox(width: 12),
                       _bottomButton(

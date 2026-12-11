@@ -20,6 +20,7 @@ const townMapPlaceNames = <String, String>{
   'water_station_door': 'Water Station',
   'town_hall': 'Town Hall',
   'airport_map_road': 'To Airport',
+  MapObjectIds.busStationDoor: 'Bus Station',
 };
 
 /// A labelled place on the town map, in map pixels.

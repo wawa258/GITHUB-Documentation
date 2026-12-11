@@ -1,12 +1,13 @@
 import 'dart:async';
 
-import 'package:flutter/foundation.dart' show ValueListenable;
+import 'package:flutter/foundation.dart' show ValueListenable, listEquals;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import '../data/intro_dialogue.dart';
 import 'computer_widgets.dart';
 import 'retro_dialogue_box.dart';
+import '../services/game_audio.dart';
 
 const int kFadeInMs = 800;
 const int kIntroDelayMs = 300;
@@ -119,7 +120,7 @@ class _IntroDialogueState extends State<IntroDialogue>
       widget.pauseMenuOpen?.addListener(_handlePauseMenuChanged);
       _handlePauseMenuChanged();
     }
-    if (oldWidget.pages != widget.pages) {
+    if (!listEquals(oldWidget.pages, widget.pages)) {
       _typingTimer?.cancel();
       _blinkTimer?.cancel();
       _pageIndex = 0;
@@ -175,6 +176,7 @@ class _IntroDialogueState extends State<IntroDialogue>
       if (!mounted) return;
       setState(() {
         _visibleCharacters++;
+        if (_visibleCharacters.isEven) GameAudio.instance.play(Sfx.talk);
         if (_visibleCharacters >= _currentPage.length) {
           _visibleCharacters = _currentPage.length;
           _typingTimer?.cancel();
@@ -208,6 +210,7 @@ class _IntroDialogueState extends State<IntroDialogue>
 
   void _advance() {
     if (!_entranceComplete || _closing || _finished) return;
+    GameAudio.instance.play(Sfx.click);
     if (!_pageComplete) {
       _completePage();
       return;
@@ -531,7 +534,10 @@ class _IntroDialogueChoiceState extends State<IntroDialogueChoice> {
     return Material(
       color: selected ? ComputerColors.yellow : ComputerColors.window,
       child: InkWell(
-        onTap: () => unawaited(_activate(option)),
+        onTap: () {
+          GameAudio.instance.play(Sfx.confirm);
+          unawaited(_activate(option));
+        },
         hoverColor: selected ? null : ComputerColors.raised,
         child: Container(
           height: compact ? 44 : 50,

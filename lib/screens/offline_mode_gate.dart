@@ -8,6 +8,7 @@ import '../services/offline_game_progress_store.dart';
 import '../services/offline_progress_sync_service.dart';
 import 'game_loading_screen.dart';
 import 'lobby_screen.dart';
+import '../services/connection_status.dart';
 
 /// Offline play for an account that has signed in on this device before.
 ///
@@ -41,11 +42,13 @@ class _OfflineModeGateState extends State<OfflineModeGate> {
   @override
   void initState() {
     super.initState();
+    // Playing offline: the offline icon shows it (no repeated messages).
+    ConnectionStatus.instance.reportOffline();
     _databaseReady = _progressStore.initialize();
     _connectivitySubscription = Connectivity().onConnectivityChanged.listen(
       _onConnectivityChanged,
       onError: (Object error) {
-        _showMessage('Unable to monitor the network: $error');
+        debugPrint('Could not watch the network: $error');
       },
     );
     _databaseReady.then((_) => _trySyncAccountProgress());
@@ -75,16 +78,26 @@ class _OfflineModeGateState extends State<OfflineModeGate> {
       if (localProgress.isEmpty && guestProgress.isEmpty) return;
 
       await OfflineProgressSyncService.instance.syncToAccount(userId);
+      ConnectionStatus.instance.reportOnline();
       if (mounted) {
         setState(() => _progressRevision++);
         _showMessage('Offline progress synced to your account.');
       }
-    } on ProgressSyncPendingException catch (error) {
-      _showMessage(
-        'Progress is safe on this device. Sync is pending: ${error.cause}',
+    } on ProgressSyncPendingException {
+      // Still offline. Said once per launch; the offline icon shows it.
+      // Checked first: the message only shows when really offline.
+      unawaited(
+        ConnectionStatus.instance.announceOffline().then((show) {
+          if (!show) return;
+          _showMessage(
+            'Progress is safe on this device. It will sync when you are back '
+            'online.',
+          );
+        }),
       );
     } catch (error) {
-      _showMessage('Unable to sync offline progress: $error');
+      debugPrint('Could not sync offline progress: $error');
+      ConnectionStatus.instance.reportOffline();
     } finally {
       _isSyncing = false;
     }
@@ -96,7 +109,12 @@ class _OfflineModeGateState extends State<OfflineModeGate> {
       if (!mounted) return;
       ScaffoldMessenger.of(context)
         ..hideCurrentSnackBar()
-        ..showSnackBar(SnackBar(content: Text(message)));
+        ..showSnackBar(
+          SnackBar(
+            content: Text(message),
+            duration: const Duration(seconds: 3),
+          ),
+        );
     });
   }
 

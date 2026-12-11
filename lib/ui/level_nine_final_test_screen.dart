@@ -337,7 +337,7 @@ void cancelSeat() {
       onSubmit: _submitInput,
       hasRun: _hasRun,
       finished: _hasExited,
-      checklist: _hasExited ? checklist : null,
+      checklist: checklist,
     );
   }
 }

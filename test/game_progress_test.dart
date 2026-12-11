@@ -16,9 +16,7 @@ void main() {
   });
 
   test('progress round-trips through its Firestore map', () {
-    final progress = GameProgress.initial
-        .completeQuest(2)
-        .completeQuest(0);
+    final progress = GameProgress.initial.completeQuest(2).completeQuest(0);
 
     final restored = GameProgress.fromMap(progress.toMap());
 
@@ -29,12 +27,8 @@ void main() {
   });
 
   test('merges offline and account quest progress without double rewards', () {
-    final offline = GameProgress.initial
-        .completeQuest(0)
-        .completeQuest(1);
-    final account = GameProgress.initial
-        .completeQuest(2)
-        .completeQuest(3);
+    final offline = GameProgress.initial.completeQuest(0).completeQuest(1);
+    final account = GameProgress.initial.completeQuest(2).completeQuest(3);
 
     final merged = account.merge(offline);
 

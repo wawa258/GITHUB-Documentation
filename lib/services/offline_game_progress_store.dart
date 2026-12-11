@@ -8,6 +8,7 @@ import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 import 'package:sqflite_common_ffi_web/sqflite_ffi_web.dart';
 
 import '../models/game_flow_progress.dart';
+import '../models/player_journey.dart';
 import '../models/l1_t1_progress.dart';
 import '../models/l1_t2_progress.dart';
 import '../models/l1_t3_progress.dart';
@@ -53,6 +54,9 @@ class OfflineGameProgressStore implements GameProgressStore {
   static const _buildingTaskProgressTableName = 'building_task_progress';
   static const _gameFlowTableName = 'game_flow_progress';
   static const _accountTableName = 'account_cache';
+  static const _activityTableName = 'activity_log';
+  static const _journeyTableName = 'player_journey';
+  static const _settingsTableName = 'app_settings';
 
   static final OfflineGameProgressStore instance = OfflineGameProgressStore();
 
@@ -64,7 +68,11 @@ class OfflineGameProgressStore implements GameProgressStore {
     await _database;
   }
 
+  /// Set by [close]: a closed store is not opened again by a late read.
+  bool _closed = false;
+
   Future<sqflite.Database> get _database async {
+    if (_closed) throw StateError('The game progress store is closed.');
     _openingDatabase ??= _openDatabase();
     try {
       return await _openingDatabase!;
@@ -105,7 +113,7 @@ class OfflineGameProgressStore implements GameProgressStore {
     return factory.openDatabase(
       path,
       options: sqflite.OpenDatabaseOptions(
-        version: 29,
+        version: 31,
         onCreate: (database, version) async {
           await database.execute('''
             CREATE TABLE $_tableName (
@@ -128,6 +136,9 @@ class OfflineGameProgressStore implements GameProgressStore {
           await _createBuildingTaskProgressTable(database);
           await _createGameFlowTable(database);
           await _createAccountTable(database);
+          await _createActivityTable(database);
+          await _createJourneyTable(database);
+          await _createSettingsTable(database);
         },
         onUpgrade: (database, oldVersion, newVersion) async {
           if (oldVersion < 2) {
@@ -330,6 +341,13 @@ class OfflineGameProgressStore implements GameProgressStore {
           }
           if (oldVersion < 29) {
             await _createAccountTable(database);
+          }
+          if (oldVersion < 30) {
+            await _createActivityTable(database);
+          }
+          if (oldVersion < 31) {
+            await _createJourneyTable(database);
+            await _createSettingsTable(database);
           }
         },
       ),
@@ -755,6 +773,52 @@ class OfflineGameProgressStore implements GameProgressStore {
     )
   ''');
 
+  /// Important account events (sign-ins, profile changes, finished tasks):
+  /// the player's activity history and notifications.
+  static Future<void> _createActivityTable(sqflite.DatabaseExecutor database) =>
+      database.execute('''
+    CREATE TABLE $_activityTableName (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      user_id TEXT NOT NULL,
+      type TEXT NOT NULL,
+      title TEXT NOT NULL,
+      detail TEXT NOT NULL,
+      created_at TEXT NOT NULL,
+      read INTEGER NOT NULL DEFAULT 0
+    )
+  ''');
+
+  /// Play time, sessions, distance walked, doors, conversations and when
+  /// the game was finished (see [PlayerJourney]).
+  static Future<void> _createJourneyTable(sqflite.DatabaseExecutor database) =>
+      database.execute('''
+    CREATE TABLE $_journeyTableName (
+      user_id TEXT PRIMARY KEY NOT NULL,
+      play_seconds INTEGER NOT NULL DEFAULT 0,
+      sessions INTEGER NOT NULL DEFAULT 0,
+      tiles_walked INTEGER NOT NULL DEFAULT 0,
+      doors_entered INTEGER NOT NULL DEFAULT 0,
+      people_talked_to INTEGER NOT NULL DEFAULT 0,
+      puzzles_opened INTEGER NOT NULL DEFAULT 0,
+      last_map_name TEXT,
+      first_played_at TEXT,
+      last_played_at TEXT,
+      game_finished_at TEXT,
+      ending_watched INTEGER NOT NULL DEFAULT 0,
+      updated_at TEXT NOT NULL
+    )
+  ''');
+
+  /// Settings of this device (music and sound on or off). Not part of any
+  /// player's save.
+  static Future<void> _createSettingsTable(sqflite.DatabaseExecutor database) =>
+      database.execute('''
+    CREATE TABLE $_settingsTableName (
+      key TEXT PRIMARY KEY NOT NULL,
+      value TEXT NOT NULL
+    )
+  ''');
+
   static Future<void> _createBuildingTaskProgressTable(
     sqflite.DatabaseExecutor database,
   ) => database.execute('''
@@ -857,6 +921,11 @@ class OfflineGameProgressStore implements GameProgressStore {
       );
       await transaction.delete(
         _gameFlowTableName,
+        where: 'user_id = ?',
+        whereArgs: [userId],
+      );
+      await transaction.delete(
+        _journeyTableName,
         where: 'user_id = ?',
         whereArgs: [userId],
       );
@@ -2510,6 +2579,82 @@ class OfflineGameProgressStore implements GameProgressStore {
     }, conflictAlgorithm: sqflite.ConflictAlgorithm.replace);
   }
 
+  // ------------------------------------------------------------- journey
+
+  Future<PlayerJourney> loadJourney(String userId) async {
+    _validateUserId(userId);
+    final database = await _database;
+    final rows = await database.query(
+      _journeyTableName,
+      where: 'user_id = ?',
+      whereArgs: [userId],
+      limit: 1,
+    );
+    if (rows.isEmpty) return PlayerJourney.initial;
+    final row = rows.first;
+    int number(String key) => (row[key] as num?)?.toInt() ?? 0;
+    DateTime? date(String key) {
+      final value = row[key];
+      return value is String ? DateTime.tryParse(value) : null;
+    }
+
+    final lastMap = row['last_map_name'];
+    return PlayerJourney(
+      playSeconds: number('play_seconds'),
+      sessions: number('sessions'),
+      tilesWalked: number('tiles_walked'),
+      doorsEntered: number('doors_entered'),
+      peopleTalkedTo: number('people_talked_to'),
+      puzzlesOpened: number('puzzles_opened'),
+      lastMapName: lastMap is String && lastMap.isNotEmpty ? lastMap : null,
+      firstPlayedAt: date('first_played_at'),
+      lastPlayedAt: date('last_played_at'),
+      gameFinishedAt: date('game_finished_at'),
+      endingWatched: number('ending_watched') == 1,
+    );
+  }
+
+  Future<void> saveJourney(String userId, PlayerJourney journey) async {
+    _validateUserId(userId);
+    final database = await _database;
+    await database.insert(_journeyTableName, {
+      'user_id': userId,
+      'play_seconds': journey.playSeconds,
+      'sessions': journey.sessions,
+      'tiles_walked': journey.tilesWalked,
+      'doors_entered': journey.doorsEntered,
+      'people_talked_to': journey.peopleTalkedTo,
+      'puzzles_opened': journey.puzzlesOpened,
+      'last_map_name': journey.lastMapName,
+      'first_played_at': journey.firstPlayedAt?.toUtc().toIso8601String(),
+      'last_played_at': journey.lastPlayedAt?.toUtc().toIso8601String(),
+      'game_finished_at': journey.gameFinishedAt?.toUtc().toIso8601String(),
+      'ending_watched': journey.endingWatched ? 1 : 0,
+      'updated_at': DateTime.now().toUtc().toIso8601String(),
+    }, conflictAlgorithm: sqflite.ConflictAlgorithm.replace);
+  }
+
+  // ------------------------------------------------------------ settings
+
+  Future<String?> setting(String key) async {
+    final database = await _database;
+    final rows = await database.query(
+      _settingsTableName,
+      where: 'key = ?',
+      whereArgs: [key],
+      limit: 1,
+    );
+    return rows.isEmpty ? null : rows.first['value'] as String?;
+  }
+
+  Future<void> setSetting(String key, String value) async {
+    final database = await _database;
+    await database.insert(_settingsTableName, {
+      'key': key,
+      'value': value,
+    }, conflictAlgorithm: sqflite.ConflictAlgorithm.replace);
+  }
+
   // ------------------------------------------------------------ accounts
 
   /// Remembers that [userId] signed in on this device. Offline play is only
@@ -2588,6 +2733,113 @@ class OfflineGameProgressStore implements GameProgressStore {
     }
   }
 
+  /// Stops offering offline play to [userId] on this device (after the
+  /// player logs out), keeping the sync fingerprint. Signing in again turns
+  /// it back on.
+  Future<void> forgetOfflinePlayer(String userId) async {
+    _validateUserId(userId);
+    final database = await _database;
+    await database.update(
+      _accountTableName,
+      {'player_json': null},
+      where: 'user_id = ?',
+      whereArgs: [userId],
+    );
+  }
+
+  /// Removes everything this device stores for [userId]: progress, the
+  /// remembered account and its activity history.
+  Future<void> deleteUserData(String userId) async {
+    _validateUserId(userId);
+    await importSave(userId, const {});
+    final database = await _database;
+    await database.delete(
+      _accountTableName,
+      where: 'user_id = ?',
+      whereArgs: [userId],
+    );
+    await database.delete(
+      _activityTableName,
+      where: 'user_id = ?',
+      whereArgs: [userId],
+    );
+  }
+
+  // ------------------------------------------------------------ activity
+
+  Future<void> addActivity(
+    String userId, {
+    required String type,
+    required String title,
+    String detail = '',
+    DateTime? at,
+  }) async {
+    _validateUserId(userId);
+    final database = await _database;
+    await database.insert(_activityTableName, {
+      'user_id': userId,
+      'type': type,
+      'title': title,
+      'detail': detail,
+      'created_at': (at ?? DateTime.now()).toUtc().toIso8601String(),
+      'read': 0,
+    });
+  }
+
+  /// The newest events first.
+  Future<List<ActivityRecord>> activities(
+    String userId, {
+    int limit = 100,
+  }) async {
+    _validateUserId(userId);
+    final database = await _database;
+    final rows = await database.query(
+      _activityTableName,
+      where: 'user_id = ?',
+      whereArgs: [userId],
+      orderBy: 'created_at DESC, id DESC',
+      limit: limit,
+    );
+    return rows.map(ActivityRecord._fromRow).toList(growable: false);
+  }
+
+  /// Whether an event of [type] was recorded for [userId] (e.g. a teacher
+  /// announcement already shown).
+  Future<bool> hasActivity(String userId, String type) async {
+    _validateUserId(userId);
+    final database = await _database;
+    final rows = await database.query(
+      _activityTableName,
+      columns: ['id'],
+      where: 'user_id = ? AND type = ?',
+      whereArgs: [userId, type],
+      limit: 1,
+    );
+    return rows.isNotEmpty;
+  }
+
+  Future<int> unreadActivityCount(String userId) async {
+    _validateUserId(userId);
+    final database = await _database;
+    final rows = await database.rawQuery(
+      'SELECT COUNT(*) AS n FROM $_activityTableName '
+      'WHERE user_id = ? AND read = 0',
+      [userId],
+    );
+    return (rows.single['n'] as int?) ?? 0;
+  }
+
+  Future<void> markActivitiesRead(String userId) async {
+    _validateUserId(userId);
+    final database = await _database;
+    await database.update(
+      _activityTableName,
+      {'read': 1},
+      where: 'user_id = ? AND read = 0',
+      whereArgs: [userId],
+    );
+  }
+
   // --------------------------------------------------------- cloud saves
 
   /// Tables holding a player's progress: every table with a `user_id`
@@ -2596,8 +2848,10 @@ class OfflineGameProgressStore implements GameProgressStore {
     final tables = await db.query(
       'sqlite_master',
       columns: ['name'],
-      where: "type = 'table' AND name NOT LIKE 'sqlite_%' AND name != ?",
-      whereArgs: [_accountTableName],
+      where:
+          "type = 'table' AND name NOT LIKE 'sqlite_%' AND name != ? "
+          'AND name != ?',
+      whereArgs: [_accountTableName, _activityTableName],
     );
     final names = <String>[];
     for (final row in tables) {
@@ -2674,6 +2928,7 @@ class OfflineGameProgressStore implements GameProgressStore {
   }
 
   Future<void> close() async {
+    _closed = true;
     final opening = _openingDatabase;
     _openingDatabase = null;
     if (opening != null) {
@@ -2762,4 +3017,29 @@ class RememberedAccount {
   final Map<String, dynamic>? player;
 
   final String? syncedHash;
+}
+
+/// One event in a player's activity history.
+class ActivityRecord {
+  const ActivityRecord({
+    required this.type,
+    required this.title,
+    required this.detail,
+    required this.at,
+    required this.read,
+  });
+
+  factory ActivityRecord._fromRow(Map<String, Object?> row) => ActivityRecord(
+    type: row['type']! as String,
+    title: row['title']! as String,
+    detail: row['detail']! as String,
+    at: DateTime.parse(row['created_at']! as String).toLocal(),
+    read: row['read'] == 1,
+  );
+
+  final String type;
+  final String title;
+  final String detail;
+  final DateTime at;
+  final bool read;
 }

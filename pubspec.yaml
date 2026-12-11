@@ -48,10 +48,14 @@ dependencies:
   connectivity_plus: ^7.3.2
   path: ^1.9.1
   path_provider: ^2.1.6
+  web: ^1.1.2
+  firebase_app_check: ^0.5.2
+  audioplayers: ^6.8.1
 
 dev_dependencies:
   flutter_test:
     sdk: flutter
+  fake_async: any
 
   # The "flutter_lints" package below contains a set of recommended lints to
   # encourage good coding practices. The lint set provided by the package is
@@ -77,6 +81,16 @@ flutter:
     - assets/maps/
     - assets/maps/tilesets/
     - assets/videos/
+    - assets/audio/music/
+    - assets/audio/sfx/
+    # Google Fonts bundled for offline play (SIL OFL: assets/google_fonts/OFL-*.txt).
+    - assets/google_fonts/
+
+  fonts:
+    # Ending cutscene captions (SIL Open Font License: assets/fonts/OFL-PixelifySans.txt).
+    - family: PixelifySans
+      fonts:
+        - asset: assets/fonts/PixelifySans.ttf
 
   # The following line ensures that the Material Icons font is
   # included with your application, so that you can use the icons in
