@@ -107,8 +107,8 @@ class JourneyTracker {
     await flush();
   }
 
-  /// The ending video was watched to the end.
-  Future<void> watchedEnding() async {
+  /// The player boarded the plane and the ending played (or was skipped).
+  Future<void> reachedEnding() async {
     _journey = _journey.copyWith(endingWatched: true);
     await flush();
   }

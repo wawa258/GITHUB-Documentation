@@ -219,6 +219,40 @@ void completeTask();
     });
   }
 
+  static const _exampleTasks = ['Buy chalk', 'Grade papers'];
+
+  FinalTestGuide? get _guide => switch (_inputMode) {
+    _ProgramInput.choice when _tasks.length < 2 => FinalTestGuide(
+      '1',
+      'Choice 1 adds a task. You need two (${_tasks.length} so far).',
+    ),
+    _ProgramInput.choice when !_viewedTasks => const FinalTestGuide(
+      '2',
+      'Choice 2 shows your tasks. Check that they are all there.',
+    ),
+    _ProgramInput.choice when _completedTasks.isEmpty => const FinalTestGuide(
+      '3',
+      'Choice 3 marks a task as done.',
+    ),
+    _ProgramInput.choice => const FinalTestGuide(
+      '4',
+      'Everything works! Choice 4 closes the program and ends the test.',
+    ),
+    _ProgramInput.task => FinalTestGuide(
+      _exampleTasks[_tasks.length % _exampleTasks.length],
+      'This is the name of the task. You can also type your own.',
+    ),
+    _ProgramInput.taskNumber when _tasks.isEmpty => const FinalTestGuide(
+      '1',
+      'There are no tasks yet, so this only goes back to the menu.',
+    ),
+    _ProgramInput.taskNumber => const FinalTestGuide(
+      '1',
+      'The number of the task that is done. 1 is your first task.',
+    ),
+    _ProgramInput.none => null,
+  };
+
   @override
   Widget build(BuildContext context) {
     final inputEnabled =
@@ -257,8 +291,9 @@ void completeTask();
       finished: _hasExited,
       checklist: FinalTestChecklist(
         description:
-            'Add two tasks, view your list, mark one task complete, then '
-            'exit the program.',
+            'Follow the yellow box: it always shows the next step, even after a '
+            'mistake.',
+        guide: _guide,
         items: [
           ('Add two tasks (choice 1)', _tasks.length >= 2),
           ('View your tasks (choice 2)', _viewedTasks),

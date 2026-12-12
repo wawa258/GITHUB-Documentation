@@ -33,6 +33,11 @@ import '../models/l4_t5_progress.dart';
 import '../models/level_task_progress.dart';
 import 'game_progress_service.dart';
 
+/// Where a finished player's second game is saved on the phone. It is kept
+/// apart from [userId]'s own progress, so playing again never lowers the
+/// points, rank and levels they already earned (or what the teacher sees).
+String replayUserId(String userId) => '$userId~replay';
+
 class OfflineGameProgressStore implements GameProgressStore {
   OfflineGameProgressStore({
     sqflite.DatabaseFactory? databaseFactory,
@@ -2752,6 +2757,7 @@ class OfflineGameProgressStore implements GameProgressStore {
   Future<void> deleteUserData(String userId) async {
     _validateUserId(userId);
     await importSave(userId, const {});
+    await importSave(replayUserId(userId), const {});
     final database = await _database;
     await database.delete(
       _accountTableName,

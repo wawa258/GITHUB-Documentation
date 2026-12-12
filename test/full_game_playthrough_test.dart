@@ -1,3 +1,4 @@
+import 'package:codenect_project/data/ending_walk_data.dart';
 import 'package:codenect_project/data/building_levels_data.dart';
 import 'package:codenect_project/data/map_object_ids.dart';
 import 'package:codenect_project/data/story_progress.dart';
@@ -110,12 +111,21 @@ void main() {
 
       final userId = 'playthrough-${level.number}';
       if (level.number == storyLevels.last.number) {
-        // The last level: the game is finished and the ending plays.
-        expect(game.isEndingActive, isTrue);
-        expect((await store.loadJourney(userId)).gameFinished, isTrue);
-        await game.finishEnding(watched: true);
+        // The last level: the player is sent to the boarding gate, and the
+        // ending plays when they walk into it.
         expect(game.isEndingActive, isFalse);
+        expect((await store.loadJourney(userId)).gameFinished, isTrue);
+        expect(game.needsBoarding, isTrue);
+        expect(game.objectiveHint.value, boardingHintOn(level.mapName));
+        game.interact(level.npcObjectId);
+        expect(game.lockedDoorMessage.value, boardingHintOn(level.mapName));
+        game.interact(MapObjectIds.endingDoor);
+        expect(game.isEndingActive, isTrue);
+        final results = await game.reachEnding();
+        expect(results!.isDone(level.number), isTrue);
         expect((await store.loadJourney(userId)).endingWatched, isTrue);
+        expect(game.needsBoarding, isFalse);
+        return;
       } else {
         expect(game.isEndingActive, isFalse);
         expect((await store.loadJourney(userId)).gameFinished, isFalse);

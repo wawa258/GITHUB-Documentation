@@ -81,4 +81,32 @@ void main() {
     expect(copy.fullName, 'Beatrice Santos');
     expect(copy.section, 'Grade 10 - Rizal');
   });
+
+  testWidgets('the keyboard slides the screen up instead of shrinking it', (
+    tester,
+  ) async {
+    await pumpScreen(tester, (_) {});
+    final section = find.byKey(const ValueKey('create-player-section'));
+    final sizeBefore = tester.getSize(section);
+
+    // A tall keyboard covering the bottom 500 px, over the section box.
+    expect(tester.getRect(section).bottom, greaterThan(720 - 500));
+    await tester.tap(section);
+    tester.view.viewInsets = const FakeViewPadding(bottom: 500);
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 50));
+    await tester.pump(const Duration(milliseconds: 300));
+
+    final rect = tester.getRect(section);
+    expect(rect.bottom, lessThanOrEqualTo(720 - 500));
+    expect(rect.top, greaterThanOrEqualTo(0));
+    // Same size as before: the screen was not squeezed.
+    expect(tester.getSize(section), sizeBefore);
+
+    tester.view.resetViewInsets();
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 300));
+    expect(tester.getRect(section).bottom, greaterThan(720 - 500));
+    expect(tester.takeException(), isNull);
+  });
 }

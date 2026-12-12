@@ -135,7 +135,12 @@ class StudentSummary {
       )
       .place;
 
-  String get displayName => fullName.isEmpty ? characterName : fullName;
+  String get displayName => fullName.isNotEmpty
+      ? fullName
+      : characterName.isNotEmpty
+      ? characterName
+      // Signed up, but has not made a character yet.
+      : 'New player';
 
   /// Whether [query] matches the student's names or section.
   bool matches(String query) {

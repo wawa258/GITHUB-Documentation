@@ -399,13 +399,14 @@ void main() {
           Vector2(640, 360) / 2 +
           (expectedButtonWorldPosition - game.camera.viewfinder.position) *
               game.camera.viewfinder.zoom;
+      // Rounded to whole screen pixels.
       expect(
         game.interactionButtonPosition.value!.dx,
-        closeTo(expectedButtonPosition.x, 0.001),
+        expectedButtonPosition.x.roundToDouble(),
       );
       expect(
         game.interactionButtonPosition.value!.dy,
-        closeTo(expectedButtonPosition.y, 0.001),
+        expectedButtonPosition.y.roundToDouble(),
       );
       computerZone.onCollisionStart(<Vector2>{}, game.player);
       expect(game.nearZone.value, MapObjectIds.clinicComputer);
@@ -1326,33 +1327,21 @@ void main() {
           schoolMap.tileMap.map,
           objectName: MapObjectIds.schoolSpawn,
         ),
-        Vector2(480, 580.167),
+        // The one point in the map's PLAYER_SPAWN_POINT layer.
+        Vector2(485.333, 605.667),
       );
-      final mapPlayerLayer = schoolMap.tileMap.map.layers
+      final schoolObjects = schoolMap.tileMap.map.layers
           .whereType<ObjectGroup>()
-          .singleWhere((layer) => layer.name == 'player');
+          .expand((layer) => layer.objects)
+          .map((object) => object.name);
       expect(
-        mapPlayerLayer.objects.any(
-          (object) => object.name == MapObjectIds.schoolTeacherCharacter,
-        ),
-        isTrue,
-      );
-      expect(
-        mapPlayerLayer.objects.any(
-          (object) => object.name == MapObjectIds.schoolTeacherLevel4Character,
-        ),
-        isTrue,
-      );
-      expect(mapPlayerLayer.visible, isTrue);
-      expect(
-        schoolMap.tileMap.map.layers
-            .whereType<ObjectGroup>()
-            .singleWhere((layer) => layer.name == 'player')
-            .objects
-            .where((object) => object.name == MapObjectIds.schoolSpawn)
-            .single
-            .point,
-        isTrue,
+        schoolObjects,
+        containsAll([
+          MapObjectIds.schoolTeacherCharacter,
+          MapObjectIds.schoolTeacherLevel4Character,
+          MapObjectIds.schoolPc,
+          MapObjectIds.schoolPcLevel4,
+        ]),
       );
       game.interact(MapObjectIds.schoolDoor);
       expect(game.overlays.isActive('doorTransition'), isTrue);
@@ -1384,7 +1373,20 @@ void main() {
       await schoolGame.onLoad();
 
       expect(schoolGame.activeMapName, MapNames.schoolInterior);
-      expect(schoolGame.player.position, Vector2(480, 580.167));
+      // The spawn is moved up just enough to clear the exit under it;
+      // otherwise entering the school would lead straight back to town.
+      expect(schoolGame.player.position.x, closeTo(485.333, 0.001));
+      expect(schoolGame.player.position.y, closeTo(605.667, 4));
+      final exit = schoolGame.world.children
+          .whereType<InteractZone>()
+          .singleWhere((zone) => zone.action == MapObjectIds.schoolExit);
+      expect(exit.toRect().overlaps(schoolGame.player.footBounds), isFalse);
+      expect(
+        schoolGame.collisionBounds.any(
+          (wall) => wall.overlaps(schoolGame.player.footBounds),
+        ),
+        isFalse,
+      );
       expect(
         schoolGame.world.children.whereType<FacingCharacter>(),
         hasLength(1),
@@ -1398,27 +1400,22 @@ void main() {
             .singleWhere((layer) => layer.name == 'floor')
             .visible,
       );
-      // The school map puts its "player" layer on top, so every tile layer
-      // (shadow and foreground included) draws under the player.
+      // Layers above the map's PLAYER layer draw over the player (the wall
+      // above each doorway and its sign); the ones below it draw under.
       final foregroundMap = schoolMapLayers.singleWhere(
         (component) => component != backgroundMap,
       );
       expect(schoolGame.player.priority, 1);
-      for (final name in ['player', 'shadow', 'foreground', 'book']) {
-        expect(
-          backgroundMap.tileMap.map.layers
-              .singleWhere((layer) => layer.name == name)
-              .visible,
-          isTrue,
-          reason: name,
-        );
-      }
+      Set<String> visible(TiledComponent component) => {
+        for (final layer in component.tileMap.map.layers)
+          if (layer.visible) layer.name,
+      };
       expect(
-        foregroundMap.tileMap.map.layers.whereType<TileLayer>().where(
-          (layer) => layer.visible,
-        ),
-        isEmpty,
+        visible(backgroundMap),
+        containsAll(['floor', 'wall', 'furniture', 'shadow', 'foreground']),
       );
+      expect(visible(foregroundMap), {'up', r'up-\'});
+      expect(visible(backgroundMap), isNot(contains('up')));
       schoolGame.onGameResize(Vector2(1366, 650));
       expect(schoolGame.camera.viewfinder.zoom, 2.5);
       final cameraHalfWidth = 1366 / (2 * schoolGame.camera.viewfinder.zoom);
@@ -1495,6 +1492,8 @@ void main() {
       game.interact(MapObjectIds.schoolPc);
       expect(game.activePuzzleId, isNot(l2T1Puzzle.id));
       expect(game.lockedDoorMessage.value, l2T1TalkToMrCruzFirstMessage);
+      game.interact(MapObjectIds.schoolPcLevel4);
+      expect(game.lockedDoorMessage.value, contains('Use Mr. Cruz'));
 
       game.interact(MapObjectIds.schoolTeacherCharacter);
       expect(game.activeDialogue?.first.speaker, 'Mr. Cruz');
@@ -1642,6 +1641,9 @@ void main() {
       expect((await state.loadL4T1()).introSeen, isTrue);
 
       game.interact(MapObjectIds.schoolPc);
+      expect(game.lockedDoorMessage.value, contains('Use Ms. Santos'));
+      expect(game.isPuzzleOverlayActive, isFalse);
+      game.interact(MapObjectIds.schoolPcLevel4);
       expect(game.activePuzzleId, l4T1Puzzle.id);
       expect(game.isPuzzleOverlayActive, isTrue);
       await game.saveLevelFourGradesTask1Progress(
@@ -1658,7 +1660,7 @@ void main() {
       expect(game.levelFourGradesTask2Progress.introSeen, isTrue);
       expect((await state.loadL4T2()).introSeen, isTrue);
 
-      game.interact(MapObjectIds.schoolPc);
+      game.interact(MapObjectIds.schoolPcLevel4);
       expect(game.activePuzzleId, l4T2Puzzle.id);
       expect(game.isPuzzleOverlayActive, isTrue);
       await game.saveLevelFourGradesTask2Progress(
@@ -1675,7 +1677,7 @@ void main() {
       expect(game.levelFourGradesTask3Progress.introSeen, isTrue);
       expect((await state.loadL4T3()).introSeen, isTrue);
 
-      game.interact(MapObjectIds.schoolPc);
+      game.interact(MapObjectIds.schoolPcLevel4);
       expect(game.activePuzzleId, l4T3Puzzle.id);
       expect(game.isPuzzleOverlayActive, isTrue);
       await game.saveLevelFourGradesTask3Progress(
@@ -1692,7 +1694,7 @@ void main() {
       expect(game.levelFourGradesTask4Progress.introSeen, isTrue);
       expect((await state.loadL4T4()).introSeen, isTrue);
 
-      game.interact(MapObjectIds.schoolPc);
+      game.interact(MapObjectIds.schoolPcLevel4);
       expect(game.activePuzzleId, l4T4Puzzle.id);
       expect(game.isPuzzleOverlayActive, isTrue);
       await game.saveLevelFourGradesTask4Progress(
@@ -1709,7 +1711,7 @@ void main() {
       expect(game.levelFourGradesTask5Progress.introSeen, isTrue);
       expect((await state.loadL4T5()).introSeen, isTrue);
 
-      game.interact(MapObjectIds.schoolPc);
+      game.interact(MapObjectIds.schoolPcLevel4);
       expect(game.activePuzzleId, l4T5Puzzle.id);
       expect(game.isPuzzleOverlayActive, isTrue);
       await game.saveLevelFourGradesTask5Progress(

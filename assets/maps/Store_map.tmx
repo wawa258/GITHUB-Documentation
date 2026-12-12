@@ -214,15 +214,15 @@
 0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0
 </data>
  </layer>
- <objectgroup id="8" name="NPC">
+ <objectgroup id="8" name="NPC" visible="0">
   <object id="34" name="Aling Nena" gid="2350" x="439.98" y="158.622" width="32" height="32"/>
  </objectgroup>
- <objectgroup id="9" name="interact_area">
+ <objectgroup id="9" name="interact_area" visible="0">
   <object id="26" name="exit _door" x="224" y="510.667" width="62.6667" height="20.6667"/>
   <object id="48" name="PC-interact_area" x="353.127" y="109.709" width="59.6545" height="22.6276"/>
   <object id="49" name="Aling Nena interact_area" x="437.466" y="135.765" width="40.4553" height="25.3703"/>
  </objectgroup>
- <objectgroup id="7" name="collision">
+ <objectgroup id="7" name="collision" visible="0">
   <object id="1" x="0" y="0.666667" width="29.3333" height="510.667"/>
   <object id="2" x="28" y="480.667" width="195.333" height="30.6667"/>
   <object id="3" x="288" y="480" width="222.667" height="31.3333"/>

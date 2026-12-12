@@ -304,7 +304,7 @@ void main() {
     await tester.tap(find.text('New player? Create account'));
     await pumpBackgroundFrame(tester);
 
-    expect(find.byKey(const ValueKey('create-name')), findsOneWidget);
+    expect(find.byKey(const ValueKey('create-name')), findsNothing);
     expect(find.byKey(const ValueKey('auth-email')), findsOneWidget);
     expect(find.byKey(const ValueKey('create-password')), findsOneWidget);
     expect(find.byKey(const ValueKey('confirm-password')), findsOneWidget);
@@ -323,7 +323,7 @@ void main() {
     await tester.tap(find.byKey(const ValueKey('auth-submit')));
     await pumpBackgroundFrame(tester);
 
-    expect(find.text('Enter a player name.'), findsOneWidget);
+    expect(find.text('Enter a valid email address.'), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
 
@@ -333,7 +333,6 @@ void main() {
     await tester.tap(find.text('New player? Create account'));
     await pumpBackgroundFrame(tester);
 
-    await tester.enterText(find.byKey(const ValueKey('create-name')), 'Player');
     await tester.enterText(
       find.byKey(const ValueKey('auth-email')),
       'player@example.com',
@@ -431,7 +430,7 @@ void main() {
     await tester.tap(find.text('New player? Create account'));
     await pumpBackgroundFrame(tester);
 
-    expect(find.byType(TextFormField), findsNWidgets(4));
+    expect(find.byType(TextFormField), findsNWidgets(3));
     expect(find.byType(SingleChildScrollView), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
@@ -493,7 +492,7 @@ void main() {
     await pumpBackgroundFrame(tester);
 
     expect(find.byKey(const ValueKey('auth-email')), findsOneWidget);
-    expect(find.byKey(const ValueKey('create-name')), findsOneWidget);
+    expect(find.byKey(const ValueKey('create-name')), findsNothing);
     expect(find.byKey(const ValueKey('confirm-password')), findsOneWidget);
     expect(find.byType(SingleChildScrollView), findsOneWidget);
     expect(tester.takeException(), isNull);
@@ -513,7 +512,7 @@ void main() {
     await tester.tap(find.text('Create account'));
     await pumpBackgroundFrame(tester);
     expect(find.byKey(const ValueKey('auth-email')), findsOneWidget);
-    expect(find.byKey(const ValueKey('create-name')), findsOneWidget);
+    expect(find.byKey(const ValueKey('create-name')), findsNothing);
     expect(find.byKey(const ValueKey('confirm-password')), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
@@ -550,7 +549,7 @@ void main() {
       );
       await tester.tap(signUpLink);
       await pumpBackgroundFrame(tester);
-      expect(find.byKey(const ValueKey('create-name')), findsOneWidget);
+      expect(find.byKey(const ValueKey('create-name')), findsNothing);
       expect(tester.takeException(), isNull, reason: '$size');
     }
   });
@@ -573,7 +572,7 @@ void main() {
       );
       await pumpBackgroundFrame(tester);
 
-      expect(find.byKey(const ValueKey('create-name')), findsOneWidget);
+      expect(find.byKey(const ValueKey('create-name')), findsNothing);
       expect(find.byKey(const ValueKey('auth-email')), findsOneWidget);
       expect(find.byKey(const ValueKey('create-password')), findsOneWidget);
       expect(find.byKey(const ValueKey('confirm-password')), findsOneWidget);

@@ -20,6 +20,7 @@ import 'services/offline_game_progress_store.dart';
 import 'services/offline_progress_sync_service.dart';
 import 'services/player_stats_service.dart';
 import 'services/progress_cloud_service.dart';
+import 'services/social_account_guard.dart';
 import 'ui/animated_codenect_background.dart';
 import 'ui/pixel_wordmark.dart';
 import 'services/connection_status.dart';
@@ -90,7 +91,6 @@ class _LoginScreenState extends State<LoginScreen> {
   final _email = TextEditingController();
   final _password = TextEditingController();
   final _confirmPassword = TextEditingController();
-  final _playerName = TextEditingController();
   bool _busy = false;
   late bool _isSignUp = widget.initialSignUp;
   bool _isRecoveringPassword = false;
@@ -119,7 +119,6 @@ class _LoginScreenState extends State<LoginScreen> {
     _email.dispose();
     _password.dispose();
     _confirmPassword.dispose();
-    _playerName.dispose();
     super.dispose();
   }
 
@@ -151,7 +150,6 @@ class _LoginScreenState extends State<LoginScreen> {
         await AuthDatabase.instance.createAccount(
           email: _email.text.trim(),
           password: _password.text,
-          playerName: _playerName.text.trim(),
         );
         widget.onAccountCreated?.call();
       } else {
@@ -292,12 +290,12 @@ class _LoginScreenState extends State<LoginScreen> {
   }
 
   Future<void> _signInWithGoogle() => _signInWithSocialProvider(
-    () => AuthDatabase.instance.signInWithGoogle(),
+    () => AuthDatabase.instance.signInWithGoogle(signingUp: _isSignUp),
     'Google',
   );
 
   Future<void> _signInWithFacebook() => _signInWithSocialProvider(
-    () => AuthDatabase.instance.signInWithFacebook(),
+    () => AuthDatabase.instance.signInWithFacebook(signingUp: _isSignUp),
     'Facebook',
   );
 
@@ -307,24 +305,33 @@ class _LoginScreenState extends State<LoginScreen> {
   ) async {
     if (_busy) return;
     setState(() => _busy = true);
+    var needsAccount = false;
     try {
       await signIn();
-    } on FirebaseAuthException catch (error) {
-      _showMessage(authErrorMessage(error));
+      if (_isSignUp) widget.onAccountCreated?.call();
+    } on NoCodenectAccount {
+      needsAccount = true;
     } catch (error) {
       _showMessage(socialAuthErrorMessage(error, providerName: providerName));
     } finally {
       if (mounted) setState(() => _busy = false);
     }
+    if (!needsAccount || !mounted) return;
+    _switchMode(true);
+    _showMessage(
+      noAccountMessage(providerName),
+      duration: const Duration(seconds: 6),
+    );
   }
 
-  void _showMessage(String message) {
+  void _showMessage(
+    String message, {
+    Duration duration = const Duration(seconds: 3),
+  }) {
     if (!mounted) return;
     ScaffoldMessenger.of(context)
       ..hideCurrentSnackBar()
-      ..showSnackBar(
-        SnackBar(content: Text(message), duration: const Duration(seconds: 3)),
-      );
+      ..showSnackBar(SnackBar(content: Text(message), duration: duration));
   }
 
   @override
@@ -335,7 +342,6 @@ class _LoginScreenState extends State<LoginScreen> {
         email: _email,
         password: _password,
         confirmPassword: _confirmPassword,
-        playerName: _playerName,
         busy: _busy,
         compact: compact,
         narrow: MediaQuery.sizeOf(context).width < 760,
@@ -364,6 +370,11 @@ class _LoginScreenState extends State<LoginScreen> {
     );
   }
 }
+
+/// Shown when Google / Facebook is used to sign in before creating an account.
+String noAccountMessage(String providerName) =>
+    'This $providerName account has no Codenect account yet. Create one here '
+    'first, then you can sign in with $providerName.';
 
 String authErrorMessage(FirebaseAuthException error) {
   final message = error.message?.toLowerCase() ?? '';
@@ -400,12 +411,25 @@ String authErrorMessage(FirebaseAuthException error) {
       return 'An account already exists with a different sign-in method.';
     case 'network-request-failed':
       return 'Check your internet connection and try again.';
+    case 'invalid-cert-hash':
+      return 'This copy of the game is not registered for Google and Facebook sign-in yet. Use your email instead.';
     case 'popup-closed-by-user':
+    case 'web-context-canceled':
+    case 'web-context-cancelled':
+    case 'canceled':
       return 'The sign-in window was closed before completing sign-in.';
+    case 'facebook-not-set-up':
+      return 'Facebook sign-in is not ready in this copy of the game. Use Google or your email instead.';
+    case 'facebook-login-open':
+      return 'The Facebook login is already open.';
+    case 'facebook-login-failed':
+      debugPrint('Facebook login failed: ${error.message}');
+      return 'Facebook could not sign you in. Try again, or use Google or your email. (${error.code})';
     default:
       // Firebase's own wording can be technical; keep it in the debug log.
       debugPrint('Sign-in failed (${error.code}): ${error.message}');
-      return 'Could not sign in. Please try again.';
+      // The code is shown so a setup problem can be told from a bad connection.
+      return 'Could not sign in. Please try again. (${error.code})';
   }
 }
 
@@ -418,6 +442,11 @@ String socialAuthErrorMessage(Object error, {required String providerName}) {
     return authErrorMessage(
       FirebaseAuthException(code: 'internal-error', message: message),
     );
+  }
+  // No password was typed here, so this is not a wrong email or password.
+  if (error is FirebaseAuthException && error.code == 'invalid-credential') {
+    debugPrint('$providerName login refused: ${error.message}');
+    return '$providerName sign-in was refused. Try again, or use your email. (${error.code})';
   }
   if (error is FirebaseAuthException) return authErrorMessage(error);
   return friendlyError(error, action: 'sign in with $providerName');
@@ -738,7 +767,6 @@ class _NativeAuthPanel extends StatelessWidget {
     required this.email,
     required this.password,
     required this.confirmPassword,
-    required this.playerName,
     required this.busy,
     required this.compact,
     required this.narrow,
@@ -767,7 +795,6 @@ class _NativeAuthPanel extends StatelessWidget {
   final TextEditingController email;
   final TextEditingController password;
   final TextEditingController confirmPassword;
-  final TextEditingController playerName;
   final bool busy;
   final bool compact;
   final bool narrow;
@@ -803,9 +830,6 @@ class _NativeAuthPanel extends StatelessWidget {
 
   String? _validatePassword(String? value) =>
       (value?.length ?? 0) >= 6 ? null : 'Use at least 6 characters.';
-
-  String? _validateName(String? value) =>
-      value?.trim().isNotEmpty == true ? null : 'Enter a player name.';
 
   String? _validateConfirmation(String? value) =>
       value == password.text ? null : 'Passwords do not match.';
@@ -893,13 +917,9 @@ class _NativeAuthPanel extends StatelessWidget {
     ],
   );
 
-  Widget _header(String title, String subtitle, {String? eyebrow}) => Column(
+  Widget _header(String title, String subtitle) => Column(
     crossAxisAlignment: CrossAxisAlignment.start,
     children: [
-      if (eyebrow != null) ...[
-        Text(eyebrow.toUpperCase(), style: pixel(7 * _fontScale, C.text)),
-        const SizedBox(height: 7),
-      ],
       Text(
         title.toUpperCase(),
         style: pixel(13 * _fontScale, C.gold, spacing: 0.4),
@@ -943,38 +963,44 @@ class _NativeAuthPanel extends StatelessWidget {
     child: SizedBox(width: double.infinity, child: child),
   );
 
+  /// Google and Facebook, then the "or use email" line. On the login form they
+  /// sign in; on the create account form they create the account.
+  List<Widget> _socialButtons() => [
+    _fieldRow(
+      SocialButton(
+        label: 'Google',
+        icon: GoogleAuthIcon(size: compact ? 15 : 18),
+        onPressed: onGoogle,
+        enabled: !busy,
+        height: compact ? 36 : 42,
+      ),
+      SocialButton(
+        label: 'Facebook',
+        icon: FacebookAuthIcon(size: compact ? 15 : 18),
+        onPressed: onFacebook,
+        enabled: !busy,
+        height: compact ? 36 : 42,
+      ),
+    ),
+    SizedBox(height: compact ? 5 : 8),
+    Row(
+      children: [
+        const Expanded(child: Divider(color: C.violetDark)),
+        Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 8),
+          child: Text('or use email', style: inter(9 * _fontScale, C.muted)),
+        ),
+        const Expanded(child: Divider(color: C.violetDark)),
+      ],
+    ),
+  ];
+
   Widget _loginForm() => Column(
     crossAxisAlignment: CrossAxisAlignment.start,
     children: [
       _header('Player Login', 'Welcome back. Your team is waiting.'),
       SizedBox(height: compact ? 8 : 13),
-      _fieldRow(
-        SocialButton(
-          label: 'Google',
-          icon: GoogleAuthIcon(size: compact ? 15 : 18),
-          onPressed: onGoogle,
-          enabled: !busy,
-          height: compact ? 36 : 42,
-        ),
-        SocialButton(
-          label: 'Facebook',
-          icon: FacebookAuthIcon(size: compact ? 15 : 18),
-          onPressed: onFacebook,
-          enabled: !busy,
-          height: compact ? 36 : 42,
-        ),
-      ),
-      SizedBox(height: compact ? 5 : 8),
-      Row(
-        children: [
-          const Expanded(child: Divider(color: C.violetDark)),
-          Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 8),
-            child: Text('or use email', style: inter(9 * _fontScale, C.muted)),
-          ),
-          const Expanded(child: Divider(color: C.violetDark)),
-        ],
-      ),
+      ..._socialButtons(),
       SizedBox(height: compact ? 4 : 7),
       _fieldRow(
         _field(
@@ -1035,28 +1061,18 @@ class _NativeAuthPanel extends StatelessWidget {
   Widget _signUpForm() => Column(
     crossAxisAlignment: CrossAxisAlignment.start,
     children: [
-      _header(
-        'Create account',
-        'Join Codenect. Your next level starts here.',
-        eyebrow: 'New player',
-      ),
-      SizedBox(height: compact ? 8 : 14),
-      _fieldRow(
-        _field(
-          key: const ValueKey('create-name'),
-          label: 'Player name',
-          controller: playerName,
-          hint: 'Choose a player name',
-          validator: _validateName,
-        ),
-        _field(
-          key: const ValueKey('auth-email'),
-          label: 'Email',
-          controller: email,
-          hint: 'player@example.com',
-          validator: _validateEmail,
-          keyboardType: TextInputType.emailAddress,
-        ),
+      _header('Create account', 'Join Codenect. Your next level starts here.'),
+      SizedBox(height: compact ? 8 : 13),
+      ..._socialButtons(),
+      SizedBox(height: compact ? 4 : 7),
+      // No player name here: it is chosen with the character.
+      _field(
+        key: const ValueKey('auth-email'),
+        label: 'Email',
+        controller: email,
+        hint: 'you@example.com',
+        validator: _validateEmail,
+        keyboardType: TextInputType.emailAddress,
       ),
       SizedBox(height: compact ? 7 : 10),
       _fieldRow(
@@ -1064,7 +1080,7 @@ class _NativeAuthPanel extends StatelessWidget {
           key: const ValueKey('create-password'),
           label: 'Password',
           controller: password,
-          hint: 'Create a password',
+          hint: 'At least 6 characters',
           validator: _validatePassword,
           obscure: true,
           visible: passwordVisible,
@@ -1074,19 +1090,14 @@ class _NativeAuthPanel extends StatelessWidget {
           key: const ValueKey('confirm-password'),
           label: 'Confirm password',
           controller: confirmPassword,
-          hint: 'Re-enter your password',
+          hint: 'Type it again',
           validator: _validateConfirmation,
           obscure: true,
           visible: confirmPasswordVisible,
           onToggleVisibility: onToggleConfirmPassword,
         ),
       ),
-      SizedBox(height: compact ? 6 : 10),
-      Text(
-        'Choose a unique password. Both passwords must match.',
-        style: inter(8.5 * _fontScale, C.muted),
-      ),
-      SizedBox(height: compact ? 6 : 9),
+      SizedBox(height: compact ? 7 : 11),
       _primaryButton('Create account', key: const ValueKey('auth-submit')),
       _footer(
         Center(
@@ -2546,6 +2557,17 @@ class _AuthGateState extends State<AuthGate> {
     }
 
     final canPlayOffline = _offlineAccount != null;
+    return ValueListenableBuilder<bool>(
+      valueListenable: AuthDatabase.instance.checkingAccount,
+      builder: (context, checking, _) =>
+          _signedInOrLogin(checking: checking, canPlayOffline: canPlayOffline),
+    );
+  }
+
+  Widget _signedInOrLogin({
+    required bool checking,
+    required bool canPlayOffline,
+  }) {
     return StreamBuilder<User?>(
       stream: AuthDatabase.instance.authStateChanges,
       builder: (context, snapshot) {
@@ -2579,7 +2601,11 @@ class _AuthGateState extends State<AuthGate> {
             ),
           );
         }
-        if (!snapshot.hasData) {
+        // A Google / Facebook login being checked, or just refused, is not in
+        // yet (the stream reports a sign-out a moment later).
+        if (!snapshot.hasData ||
+            checking ||
+            AuthDatabase.instance.currentUser == null) {
           return LoginPage(
             onOfflineMode: canPlayOffline ? _enterOfflineMode : null,
           );
@@ -2622,6 +2648,9 @@ class _PlayerGateState extends State<_PlayerGate> {
   PlayerConfig? _justCreated;
   StreamSubscription<List<ConnectivityResult>>? _connectivity;
   bool _offline = false;
+  Map<String, dynamic>? _cloudProgress;
+  bool _cloudProgressLoaded = false;
+  bool _warnedCloudProgressAhead = false;
 
   String get _uid => widget.user.uid;
 
@@ -2728,6 +2757,11 @@ class _PlayerGateState extends State<_PlayerGate> {
     if (_isAdmin) return null;
     final snap = await _doc.get(const GetOptions(source: Source.server));
     final data = snap.data();
+    final progress = data?['progress'];
+    _cloudProgress = progress is Map
+        ? Map<String, dynamic>.from(progress)
+        : null;
+    _cloudProgressLoaded = true;
     await OfflineProgressSyncService.instance.syncToAccount(_uid);
     // Bring this phone's save up to date (e.g. progress from another phone).
     await CloudSaveSyncService.instance.sync(_uid);
@@ -2751,12 +2785,28 @@ class _PlayerGateState extends State<_PlayerGate> {
     if (player == null) return;
     try {
       final stats = await PlayerStatsService(store: widget.store).load(_uid);
+      final cloudProgress = await _loadCloudProgress();
+      if (cloudProgress != null &&
+          cloudProgressIsAheadOfLocal(stats, cloudProgress)) {
+        debugPrint(
+          'Skipped progress upload: cloud progress is ahead of this device.',
+        );
+        if (!_warnedCloudProgressAhead) {
+          _warnedCloudProgressAhead = true;
+          _showMessage(
+            'More progress is saved online than on this phone. Ask your '
+            'admin to restore it before continuing.',
+          );
+        }
+        return;
+      }
       await _cloud.uploadProgress(
         _uid,
         player: player,
         stats: stats,
         email: widget.user.email,
       );
+      _cloudProgress = Map<String, dynamic>.from(progressDocument(stats));
       // Ranks show the character name only, never the real name.
       await _cloud.uploadLeaderboardEntry(
         LeaderboardEntry(
@@ -2792,6 +2842,19 @@ class _PlayerGateState extends State<_PlayerGate> {
       // Kept on the phone; sent the next time the player is online.
       debugPrint('Could not sync progress: $error');
     }
+  }
+
+  Future<Map<String, dynamic>?> _loadCloudProgress() async {
+    if (!_cloudProgressLoaded) {
+      final data = (await _doc.get(const GetOptions(source: Source.server)))
+          .data();
+      final progress = data?['progress'];
+      _cloudProgress = progress is Map
+          ? Map<String, dynamic>.from(progress)
+          : null;
+      _cloudProgressLoaded = true;
+    }
+    return _cloudProgress;
   }
 
   Future<void> _syncSave() async {

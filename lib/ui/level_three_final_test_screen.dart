@@ -185,7 +185,121 @@ void cancelAppointment() {
 
   bool _isAna(String name) => name.toLowerCase().contains('ana');
 
-  bool _isBen(String name) => name.toLowerCase().contains('ben');
+  bool _isBen(String name) =>
+      !_isAna(name) && name.toLowerCase().contains('ben');
+
+  List<_ClinicAppointment> get _active =>
+      _appointments.where((appointment) => appointment.active).toList();
+
+  _ClinicAppointment? get _activeAna => _active
+      .where((appointment) => _isAna(appointment.patientName))
+      .firstOrNull;
+
+  _ClinicAppointment? get _activeBen => _active
+      .where((appointment) => _isBen(appointment.patientName))
+      .firstOrNull;
+
+  /// Who still has to be booked for the next step, or null.
+  String? get _toBook {
+    if (_activeAna == null) return 'Ana Rivera';
+    if (_activeBen == null && (!_viewedBothAppointments || !_cancelledBen)) {
+      return 'Ben Cruz';
+    }
+    return null;
+  }
+
+  /// The booking to cancel next: Ben's, then any extra one.
+  _ClinicAppointment? get _toCancel {
+    if (!_viewedBothAppointments || !_searchedAna) return null;
+    final ana = _activeAna;
+    return _activeBen ??
+        _active
+            .where((appointment) => !identical(appointment, ana))
+            .firstOrNull;
+  }
+
+  FinalTestGuide? get _guide {
+    final name = _draftDetails.isEmpty ? '' : _draftDetails.first;
+    final ben = _isBen(name);
+    switch (_inputMode) {
+      case _ClinicInput.choice:
+        if (_toBook case final person?) {
+          return FinalTestGuide('1', 'Choice 1 books a patient. Book $person.');
+        }
+        if (!_viewedBothAppointments) {
+          return const FinalTestGuide(
+            '2',
+            'Choice 2 shows the bookings. Ana and Ben must both be there.',
+          );
+        }
+        if (!_searchedAna) {
+          return const FinalTestGuide(
+            '3',
+            'Choice 3 searches for a patient. Look for Ana.',
+          );
+        }
+        if (_toCancel case final booking?) {
+          return FinalTestGuide(
+            '4',
+            'Choice 4 cancels a booking. Cancel ${booking.patientName} '
+                '(ID ${booking.id}).',
+          );
+        }
+        if (!_viewedOnlyAna) {
+          return const FinalTestGuide(
+            '2',
+            'Look at the bookings again. Only Ana should be left.',
+          );
+        }
+        return const FinalTestGuide(
+          '5',
+          'Everything works! Choice 5 closes the program and ends the test.',
+        );
+      case _ClinicInput.patientName:
+        return FinalTestGuide(
+          _toBook ?? 'Carla Reyes',
+          'This is the patient\u2019s name.',
+        );
+      case _ClinicInput.age:
+        return FinalTestGuide(
+          ben ? '42' : '34',
+          'The age of $name, as a number.',
+        );
+      case _ClinicInput.doctor:
+        return FinalTestGuide('Dr. Reyes', 'The doctor $name will see.');
+      case _ClinicInput.date:
+        return const FinalTestGuide('2026-12-15', 'The day of the visit.');
+      case _ClinicInput.time:
+        return FinalTestGuide(
+          ben ? '09:30 AM' : '09:00 AM',
+          'The time of the visit.',
+        );
+      case _ClinicInput.reason:
+        return FinalTestGuide(
+          ben ? 'Follow-up' : 'Checkup',
+          'Why $name needs the doctor. This is the last question.',
+        );
+      case _ClinicInput.searchName:
+        final ana = _activeAna?.patientName;
+        return FinalTestGuide(
+          ana?.split(' ').firstWhere(_isAna, orElse: () => ana) ?? 'Ana',
+          'The program must find Ana. Use the same capital letters.',
+        );
+      case _ClinicInput.appointmentId:
+        final booking = _toCancel;
+        return booking == null
+            ? const FinalTestGuide(
+                '0',
+                'Nothing needs to be cancelled yet. 0 goes back to the menu.',
+              )
+            : FinalTestGuide(
+                '${booking.id}',
+                'This is the ID of ${booking.patientName}.',
+              );
+      case _ClinicInput.none:
+        return null;
+    }
+  }
 
   @override
   void dispose() {
@@ -289,7 +403,6 @@ void cancelAppointment() {
         }
         if (_cancelledBen &&
             active.length == 1 &&
-            active.single.id == 1 &&
             _isAna(active.single.patientName)) {
           _viewedOnlyAna = true;
           _append('Verified: only Ana remains active.');
@@ -314,7 +427,6 @@ void cancelAppointment() {
             _cancelledBen &&
             _viewedOnlyAna &&
             remaining.length == 1 &&
-            remaining.single.id == 1 &&
             _isAna(remaining.single.patientName);
         _append(
           _testPassed
@@ -358,6 +470,7 @@ void cancelAppointment() {
       reason: _draftDetails[5],
     );
     _appointments.add(appointment);
+    _viewedOnlyAna = false;
     _append('Appointment booked! ID ${appointment.id}');
     _showMenu();
   }
@@ -386,11 +499,7 @@ void cancelAppointment() {
         _append('ID ${appointment.id}: ${appointment.patientName}');
       }
     }
-    if (_viewedBothAppointments &&
-        matches.any(
-          (appointment) =>
-              appointment.id == 1 && _isAna(appointment.patientName),
-        )) {
+    if (matches.any((appointment) => _isAna(appointment.patientName))) {
       _searchedAna = true;
     }
     _showMenu();
@@ -408,13 +517,12 @@ void cancelAppointment() {
       _append('Appointment not found.');
     } else {
       final appointment = matches.first;
-      appointment.active = false;
-      _append('Appointment cancelled.');
-      if (_searchedAna &&
-          appointment.id == 2 &&
-          _isBen(appointment.patientName)) {
+      if (appointment.active && _isBen(appointment.patientName)) {
         _cancelledBen = true;
       }
+      appointment.active = false;
+      _viewedOnlyAna = false;
+      _append('Appointment cancelled.');
     }
     _showMenu();
   }
@@ -463,15 +571,20 @@ void cancelAppointment() {
       finished: _hasExited,
       checklist: FinalTestChecklist(
         description:
-            'Book Ana Rivera and Ben Cruz. Complete all six prompts for each: '
-            'name, numeric age, doctor, date, time, and reason.',
+            'Follow the yellow box: it always shows the next step, even after a '
+            'mistake.',
+        guide: _guide,
         items: [
-          ('Book two patients', _appointments.length >= 2),
-          ('View both', _viewedBothAppointments),
-          ('Search Ana', _searchedAna),
-          ('Cancel Ben (ID 2)', _cancelledBen),
-          ('View only Ana', _viewedOnlyAna),
-          ('Exit (5)', _hasExited && _testPassed),
+          (
+            'Book Ana and Ben (choice 1)',
+            _appointments.any((a) => _isAna(a.patientName)) &&
+                _appointments.any((a) => _isBen(a.patientName)),
+          ),
+          ('View both bookings (choice 2)', _viewedBothAppointments),
+          ('Search for Ana (choice 3)', _searchedAna),
+          ('Cancel Ben (choice 4)', _cancelledBen),
+          ('View again: only Ana is left', _viewedOnlyAna),
+          ('Exit with choice 5', _hasExited && _testPassed),
         ],
         passed: _testPassed,
         continueKey: const ValueKey('clinic-final-test-continue'),

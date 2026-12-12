@@ -121,19 +121,132 @@ void lowStockAlert() {
   int _draftQuantity = 0;
   double _draftPrice = 0;
   int _selectedItemId = 0;
-  int _updatesCompleted = 0;
+  bool _soldSugar = false;
   bool _viewedItems = false;
   bool _rejectedOversell = false;
   bool _alertedLowStock = false;
   bool _hasRun = false;
   bool _hasExited = false;
 
+  static bool _named(String name, String first) =>
+      name.toLowerCase().split(RegExp(r'\s+')).contains(first);
+
+  static bool _isSugar(_InventoryItem item) => _named(item.name, 'sugar');
+
+  bool get _hasSoap => _items.any((item) => _named(item.name, 'soap'));
+
+  /// The item number of the Sugar, or 0 while it isn't added.
+  int get _sugarId => _items.indexWhere(_isSugar) + 1;
+
+  /// How much Sugar to sell so that it runs low but doesn't run out.
+  static int _saleFor(int quantity) => quantity > 3 ? quantity - 3 : 1;
+
+  FinalTestGuide? get _guide {
+    final sugar = _sugarId == 0 ? null : _items[_sugarId - 1];
+    switch (_inputMode) {
+      case _InventoryInput.choice:
+        if (!_hasSoap || sugar == null) {
+          return FinalTestGuide(
+            '1',
+            'Choice 1 adds an item. Add ${_hasSoap ? 'Sugar' : 'Soap'}.',
+          );
+        }
+        if (!_viewedItems) {
+          return const FinalTestGuide(
+            '2',
+            'Choice 2 shows the items. Soap and Sugar must be there.',
+          );
+        }
+        if (!_soldSugar || (!_alertedLowStock && sugar.quantity >= 5)) {
+          return const FinalTestGuide(
+            '3',
+            'Choice 3 changes the stock. Sell some Sugar.',
+          );
+        }
+        if (!_rejectedOversell) {
+          return const FinalTestGuide(
+            '3',
+            'Now try to sell more Sugar than you have. It must be refused.',
+          );
+        }
+        if (!_alertedLowStock) {
+          return const FinalTestGuide(
+            '4',
+            'Choice 4 lists items that are almost out. Sugar must be there.',
+          );
+        }
+        return const FinalTestGuide(
+          '5',
+          'Everything works! Choice 5 closes the program and ends the test.',
+        );
+      case _InventoryInput.name:
+        return FinalTestGuide(
+          !_hasSoap
+              ? 'Soap'
+              : sugar == null
+              ? 'Sugar'
+              : 'Rice',
+          'This is the name of the item.',
+        );
+      case _InventoryInput.quantity:
+        return FinalTestGuide(
+          _named(_draftName, 'sugar') ? '8' : '12',
+          'How many $_draftName the store has.',
+        );
+      case _InventoryInput.price:
+        return FinalTestGuide(
+          _named(_draftName, 'sugar') ? '2.50' : '5.00',
+          'The price of one $_draftName.',
+        );
+      case _InventoryInput.itemId:
+        return sugar == null
+            ? const FinalTestGuide(
+                '0',
+                'Sugar is not added yet. 0 goes back to the menu.',
+              )
+            : FinalTestGuide('$_sugarId', 'Sugar is item number $_sugarId.');
+      case _InventoryInput.change:
+        final item = _items[_selectedItemId - 1];
+        if (!_isSugar(item)) {
+          return FinalTestGuide(
+            '0',
+            'This is ${item.name}, not Sugar. 0 changes nothing.',
+          );
+        }
+        if (item.quantity == 0 && !_soldSugar) {
+          return const FinalTestGuide(
+            '8',
+            'The Sugar is all gone. Add 8 so there is some to sell.',
+          );
+        }
+        if (!_soldSugar || (!_alertedLowStock && item.quantity >= 5)) {
+          final sale = _saleFor(item.quantity);
+          return FinalTestGuide(
+            '-$sale',
+            'A minus sells. ${item.quantity} - $sale leaves '
+                '${item.quantity - sale}.',
+          );
+        }
+        if (!_rejectedOversell) {
+          return FinalTestGuide(
+            '-${item.quantity + 6}',
+            'There are only ${item.quantity} left, so this must be refused.',
+          );
+        }
+        return const FinalTestGuide(
+          '0',
+          'The stock is already tested. 0 changes nothing.',
+        );
+      case _InventoryInput.none:
+        return null;
+    }
+  }
+
   bool get _testPassed =>
-      _items.length == 2 &&
-      _items.any((item) => item.name == 'Soap') &&
-      _items.any((item) => item.name == 'Sugar' && item.quantity == 3) &&
+      _hasSoap &&
+      _sugarId > 0 &&
       _viewedItems &&
-      _updatesCompleted > 0 &&
+      _soldSugar &&
       _rejectedOversell &&
       _alertedLowStock &&
       _hasExited;
@@ -175,7 +288,7 @@ void lowStockAlert() {
       _draftQuantity = 0;
       _draftPrice = 0;
       _selectedItemId = 0;
-      _updatesCompleted = 0;
+      _soldSugar = false;
       _viewedItems = false;
       _rejectedOversell = false;
       _alertedLowStock = false;
@@ -201,7 +314,7 @@ void lowStockAlert() {
               _append('Name:');
               _inputMode = _InventoryInput.name;
             case '2':
-              _viewedItems = true;
+              if (_hasSoap && _sugarId > 0) _viewedItems = true;
               if (_items.isEmpty) {
                 _append('No items.');
               } else {
@@ -222,9 +335,7 @@ void lowStockAlert() {
               for (final item in _items) {
                 if (item.quantity < 5) {
                   _append('LOW: ${item.name} (${item.quantity} left)');
-                  if (item.name == 'Sugar' && item.quantity == 3) {
-                    _alertedLowStock = true;
-                  }
+                  if (_isSugar(item)) _alertedLowStock = true;
                   found = true;
                 }
               }
@@ -286,13 +397,11 @@ void lowStockAlert() {
           final item = _items[_selectedItemId - 1];
           final updatedQuantity = item.quantity + change;
           if (updatedQuantity < 0) {
-            if (item.name == 'Sugar' && change == -9) {
-              _rejectedOversell = true;
-            }
+            _rejectedOversell = true;
             _append('Not enough stock.');
           } else {
             item.quantity = updatedQuantity;
-            _updatesCompleted++;
+            if (_isSugar(item) && change < 0) _soldSugar = true;
             _append('New quantity: ${item.quantity}');
           }
           _showMenu();
@@ -309,14 +418,16 @@ void lowStockAlert() {
           ? _testPassed
                 ? 'Test result: Add Item, View Items, Update Stock and Low-Stock Alert all work. The sale of 9 is refused, and Sugar shows up in the low-stock alert.'
                 : 'Test incomplete. Add Soap and Sugar, view items, sell 5 Sugar, try to sell 9 more, run the low-stock alert, then exit.'
-          : 'Add Soap and Sugar, test stock changes and check the low-stock alert.',
+          : 'Follow the yellow box: it always shows the next step, even after a '
+                'mistake.',
+      guide: _guide,
       items: [
-        ('Add Soap and Sugar', _items.length == 2),
-        ('View inventory', _viewedItems),
-        ('Complete a stock sale', _updatesCompleted > 0),
-        ('Refuse an oversell', _rejectedOversell),
-        ('Alert for low Sugar stock', _alertedLowStock),
-        ('Exit the menu', _hasExited),
+        ('Add Soap and Sugar (choice 1)', _hasSoap && _sugarId > 0),
+        ('View the items (choice 2)', _viewedItems),
+        ('Sell some Sugar (choice 3)', _soldSugar),
+        ('Sell too much: refused (choice 3)', _rejectedOversell),
+        ('See the Sugar alert (choice 4)', _alertedLowStock),
+        ('Exit with choice 5', _hasExited),
       ],
       passed: _testPassed,
       continueKey: const ValueKey('inventory-final-test-continue'),

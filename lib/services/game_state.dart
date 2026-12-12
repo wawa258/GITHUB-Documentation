@@ -36,9 +36,12 @@ class GameState {
   final String userId;
   final OfflineGameProgressStore _store;
 
+  /// The player's whole result so far.
+  Future<PlayerStats> stats() =>
+      PlayerStatsService(store: _store).load(userId);
+
   /// The player's points now (see PointsRules).
-  Future<int> points() async =>
-      (await PlayerStatsService(store: _store).load(userId)).points;
+  Future<int> points() async => (await stats()).points;
 
   static final StreamController<String> _progressSaved =
       StreamController<String>.broadcast();

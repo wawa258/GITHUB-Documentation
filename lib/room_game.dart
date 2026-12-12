@@ -25,6 +25,7 @@ import 'data/l1_t3_dialogue.dart';
 import 'data/l1_t4_dialogue.dart';
 import 'data/l1_t5_dialogue.dart';
 import 'data/building_levels_data.dart';
+import 'data/ending_walk_data.dart';
 import 'data/l2_t1_dialogue.dart';
 import 'data/l2_t1_puzzle_data.dart';
 import 'data/l2_t2_dialogue.dart';
@@ -119,7 +120,9 @@ import 'models/player_journey.dart';
 import 'services/game_audio.dart';
 import 'services/game_state.dart';
 import 'services/journey_tracker.dart';
+import 'services/player_stats_service.dart';
 import 'ui/ending_cutscene_overlay.dart';
+import 'ui/guide_trail.dart';
 
 const int kLessonsRequiredToExit = 9;
 
@@ -233,6 +236,7 @@ class RoomScreen extends StatefulWidget {
     this.gameState,
     this.resetProgressOnReturn = false,
     this.startAtTown = false,
+    this.freeWalk = false,
     this.onPuzzleRequested,
     this.onDialogueRequested,
     this.showHudDuringPuzzle = false,
@@ -254,6 +258,9 @@ class RoomScreen extends StatefulWidget {
   final GameState? gameState;
   final bool resetProgressOnReturn;
   final bool startAtTown;
+
+  /// Just walking around after the game is finished: no missions.
+  final bool freeWalk;
   final MapTransitionConfig exitTransition;
   final void Function(String puzzleId)? onPuzzleRequested;
   final void Function(String dialogueId)? onDialogueRequested;
@@ -306,6 +313,7 @@ class _RoomScreenState extends State<RoomScreen>
       initialLook: widget.initialLook,
       exitTransition: widget.exitTransition,
       startAtTown: widget.startAtTown,
+      freeWalk: widget.freeWalk,
       gameState: widget.gameState ?? GameState(userId: widget.userId),
       onPuzzleRequested: widget.onPuzzleRequested,
       onDialogueRequested: widget.onDialogueRequested,
@@ -462,13 +470,16 @@ class _RoomScreenState extends State<RoomScreen>
   Widget _minimapWithHideButton() => Stack(
     clipBehavior: Clip.none,
     children: [
-      ValueListenableBuilder<Offset?>(
-        valueListenable: _game.townPlayerPosition,
-        builder: (context, player, _) => TownMinimap(
-          snapshot: _minimap!,
-          player: player ?? _minimap!.player,
-          screenArea: _game.visibleWorldSize,
-          onOpen: _openTownMap,
+      // Its own layer, so the redraws while walking don't repaint the HUD.
+      RepaintBoundary(
+        child: ValueListenableBuilder<Offset?>(
+          valueListenable: _game.townPlayerPosition,
+          builder: (context, player, _) => TownMinimap(
+            snapshot: _minimap!,
+            player: player ?? _minimap!.player,
+            screenArea: _game.visibleWorldSize,
+            onOpen: _openTownMap,
+          ),
         ),
       ),
       Positioned(
@@ -719,7 +730,8 @@ class _RoomScreenState extends State<RoomScreen>
                       playerName: widget.playerName,
                       avatarImages: _game.avatarImages,
                       pauseMenuOpen: _game.pauseMenuOpen,
-                      onFinished: _game.finishEnding,
+                      onEnding: _game.reachEnding,
+                      onFinished: _leaveGame,
                     ),
                     'doorTransition': (context, game) => DoorTransition(
                       onFadeOut: _game.loadDoorDestination,
@@ -1181,6 +1193,7 @@ class _RoomScreenState extends State<RoomScreen>
                       MapObjectIds.hotelDoor ||
                       MapObjectIds.busStationDoor ||
                       MapObjectIds.airportTerminalDoor => 'ENTER',
+                      MapObjectIds.endingDoor => 'BOARD',
                       MapObjectIds.libraryExit ||
                       MapObjectIds.tutorialExit ||
                       MapObjectIds.miaExit ||
@@ -1593,6 +1606,7 @@ class RoomGame extends FlameGame with HasCollisionDetection {
     this.onExitTown,
     this.exitTransition,
     this.startAtTown = false,
+    this.freeWalk = false,
     this.gameState,
     this.onPuzzleRequested,
     this.onDialogueRequested,
@@ -1630,7 +1644,7 @@ class RoomGame extends FlameGame with HasCollisionDetection {
 
   /// The message for a locked story door, or null when it can be used.
   String? _lockedStoryDoor(String objectId) {
-    if (!enforceLevelOrder) return null;
+    if (!enforceLevelOrder || freeWalk) return null;
     if (_activeMapName != MapNames.town && _activeMapName != MapNames.airport) {
       return null;
     }
@@ -1753,10 +1767,20 @@ class RoomGame extends FlameGame with HasCollisionDetection {
         'tilesets/task_room_office.tsx',
     'Teacher fmale 04.tsx': 'tilesets/Teacher fmale 04.tsx',
   };
+  // The same picture under two names. A map drawn with both would pack it
+  // twice, which does not fit in one atlas (and the map would not open).
+  static const _sharedTilesetSourceAliases = <String, String>{
+    '[Base]BaseChip_pipo.tsx': 'tilesets/base_chip.tsx',
+  };
   static const _townTilesetSourceAliases = <String, String>{
     'town_tileset (1).tsx': 'tilesets/town_tileset_1.tsx',
   };
   static const _miaSpritePath = 'assets/maps/tilesets/Female 02-1.png';
+  /// The largest texture every phone can hold. Many cheaper phones' GPUs
+  /// stop at 4096 x 4096: a bigger map atlas would show black or not load.
+  /// Tileset pictures taller than this are rearranged by
+  /// tool/maps/reshape_tall_tilesets.py so every atlas fits.
+  static const double maxAtlasSize = 4096;
   static const townCameraTilesWide = 15;
   static const townCameraTilesHigh = 10;
   static const _baseLayerNames = {'floor', 'Tile Layer 2', 'design', 'wall'};
@@ -1767,6 +1791,10 @@ class RoomGame extends FlameGame with HasCollisionDetection {
   final VoidCallback? onExitTown;
   final MapTransitionConfig? exitTransition;
   final bool startAtTown;
+
+  /// Walking around after the game is finished: every door is open, people
+  /// chat, and there are no tasks, tests or markers.
+  final bool freeWalk;
   final GameState? gameState;
   final void Function(String puzzleId)? onPuzzleRequested;
   final void Function(String dialogueId)? onDialogueRequested;
@@ -2328,7 +2356,17 @@ class RoomGame extends FlameGame with HasCollisionDetection {
       }
     }
 
+    if (freeWalk && _freeWalkInteraction(trigger.action)) return;
+
     switch (trigger.action) {
+      case MapTriggerAction.endingDoor:
+        if (isLevelDone(storyLevels.last.number)) {
+          startEnding();
+        } else {
+          lockedDoorMessage.value = gateClosedMessage;
+          audio.play(Sfx.bump);
+        }
+        return;
       case MapTriggerAction.tutorialPc:
         pauseEngine();
         showOverlay('computer');
@@ -2428,6 +2466,12 @@ class RoomGame extends FlameGame with HasCollisionDetection {
           lockedDoorMessage.value = _finishClinicFirstMessage;
           return;
         }
+        if (objectId != _activeSchoolPc) {
+          lockedDoorMessage.value = _activeSchoolPc == MapObjectIds.schoolPc
+              ? 'This is Ms. Santos\u2019s computer. Use Mr. Cruz\u2019s computer.'
+              : 'This is Mr. Cruz\u2019s computer. Use Ms. Santos\u2019s computer.';
+          return;
+        }
         if (_levelTwoAttendanceTask5Progress.testCompleted) {
           if (!_levelFourGradesTask1Progress.completed) {
             if (!_levelFourGradesTask1Progress.introSeen) {
@@ -2520,6 +2564,57 @@ class RoomGame extends FlameGame with HasCollisionDetection {
         audio.play(Sfx.bump);
         return;
     }
+  }
+
+  /// What people, computers and the boarding gate do on a free walk. False
+  /// for doors, which work as always.
+  bool _freeWalkInteraction(MapTriggerAction action) {
+    switch (action) {
+      case MapTriggerAction.miaNpc:
+      case MapTriggerAction.schoolNpc:
+      case MapTriggerAction.clinicNpc:
+      case MapTriggerAction.buildingNpc:
+        final line = freeWalkTalk[_activeMapName];
+        if (line == null) return true;
+        final player = _player;
+        if (player != null) {
+          _miaCharacter?.facePosition(player.center);
+          _schoolTeacherCharacter?.facePosition(player.center);
+          _clinicDoctorCharacter?.facePosition(player.center);
+        }
+        _isFreeWalkTalk = true;
+        _activeDialogue = [line];
+        pauseEngine();
+        showOverlay('miaDialogue');
+        return true;
+      case MapTriggerAction.tutorialPc:
+      case MapTriggerAction.miaPc:
+      case MapTriggerAction.schoolPc:
+      case MapTriggerAction.clinicPc:
+      case MapTriggerAction.buildingPc:
+      case MapTriggerAction.idlePc:
+        lockedDoorMessage.value = freeWalkComputerMessage;
+        return true;
+      case MapTriggerAction.endingDoor:
+        lockedDoorMessage.value = freeWalkGateMessage;
+        return true;
+      case MapTriggerAction.tutorialExit:
+      case MapTriggerAction.townDoor:
+      case MapTriggerAction.lockedDoor:
+      case MapTriggerAction.miaExit:
+        return false;
+    }
+  }
+
+  bool _isFreeWalkTalk = false;
+
+  /// Ends a chat on a free walk; true if one was going on.
+  bool _endFreeWalkTalk() {
+    if (!_isFreeWalkTalk) return false;
+    _isFreeWalkTalk = false;
+    _activeDialogue = null;
+    _releaseTaskOverlay('miaDialogue');
+    return true;
   }
 
   void _leaveTutorial(MapTransitionConfig? transitionOverride) {
@@ -2727,7 +2822,7 @@ class RoomGame extends FlameGame with HasCollisionDetection {
   }
 
   Future<void> finishMiaDialogue() async {
-    if (_endTownspersonTalk()) return;
+    if (_endTownspersonTalk() || _endFreeWalkTalk()) return;
     final buildingDialogueLevel = _activeBuildingDialogueLevel;
     if (buildingDialogueLevel != null) {
       if (_isShowingBuildingFinalTestIntro) {
@@ -2742,8 +2837,10 @@ class RoomGame extends FlameGame with HasCollisionDetection {
         _isShowingBuildingFinaleClosingDialogue = false;
         _activeBuildingDialogueLevel = null;
         _activeDialogue = null;
+        // After the last level the player walks to the boarding gate
+        // themselves; the ending plays there.
+        _updateObjectiveHints();
         _releaseTaskOverlay('miaDialogue');
-        if (buildingDialogueLevel == storyLevels.last.number) startEnding();
         return;
       }
       final taskNumber = _activeBuildingDialogueTask;
@@ -3173,15 +3270,18 @@ class RoomGame extends FlameGame with HasCollisionDetection {
     showOverlay('endingCutscene');
   }
 
-  /// The player left the end card: back to the airport terminal.
-  Future<void> finishEnding({required bool watched}) async {
-    if (watched) {
-      await journey.watchedEnding();
-    } else {
-      await journey.flush();
-    }
-    _releaseTaskOverlay('endingCutscene');
+  /// The ending video is over (or was skipped): saves that the player saw
+  /// the ending and returns their results for the last screen.
+  Future<PlayerStats?> reachEnding() async {
+    await journey.reachedEnding();
+    return gameState?.stats();
   }
+
+  /// Level 10 is done but the player has not boarded their plane yet.
+  bool get needsBoarding =>
+      !freeWalk &&
+      isLevelDone(storyLevels.last.number) &&
+      !journey.current.endingWatched;
 
   void _beginL1Finale() {
     if (_l1FinaleStarted) return;
@@ -3319,7 +3419,7 @@ class RoomGame extends FlameGame with HasCollisionDetection {
   }
 
   void cancelMiaDialogue() {
-    if (_endTownspersonTalk()) return;
+    if (_endTownspersonTalk() || _endFreeWalkTalk()) return;
     _isShowingFinalTestIntro = false;
     _isShowingFinaleClosingDialogue = false;
     _isShowingL2FinalTestIntro = false;
@@ -3607,7 +3707,9 @@ class RoomGame extends FlameGame with HasCollisionDetection {
     if (currentIndex < 0) {
       final lastProgress = _buildingTaskProgress[level.tasks.last.puzzle.id]!;
       if (lastProgress.testCompleted) {
-        lockedDoorMessage.value = level.levelCompleteHint;
+        lockedDoorMessage.value = needsBoarding
+            ? boardingHintOn(_activeMapName)
+            : level.levelCompleteHint;
         return;
       }
       _activeBuildingDialogueLevel = level.number;
@@ -3638,7 +3740,9 @@ class RoomGame extends FlameGame with HasCollisionDetection {
     if (taskIndex < 0) {
       final lastProgress = _buildingTaskProgress[level.tasks.last.puzzle.id]!;
       lockedDoorMessage.value = lastProgress.testCompleted
-          ? level.levelCompleteHint
+          ? needsBoarding
+                ? boardingHintOn(_activeMapName)
+                : level.levelCompleteHint
           : level.finalTestHint;
       return;
     }
@@ -3811,6 +3915,77 @@ class RoomGame extends FlameGame with HasCollisionDetection {
   }
 
   void _updateObjectiveHints() {
+    _updateLevelHints();
+    final boarding = needsBoarding;
+    if (freeWalk) {
+      objectiveHint.value = freeWalkHint;
+      taskGuideEntries.value = const [
+        TaskGuideEntry(
+          title: freeWalkTitle,
+          description: freeWalkDescription,
+          status: TaskGuideStatus.complete,
+        ),
+      ];
+    } else if (boarding) {
+      final hint = boardingHintOn(_activeMapName);
+      objectiveHint.value = hint;
+      taskGuideEntries.value = [
+        TaskGuideEntry(
+          title: boardingGuideTitle,
+          description: hint,
+          status: TaskGuideStatus.active,
+        ),
+        ...taskGuideEntries.value,
+      ];
+    }
+    guideTrail?.visible = boarding;
+    for (final zone in _mapComponents.whereType<InteractZone>()) {
+      if (zone.action == MapObjectIds.endingDoor) {
+        zone.setTaskMarkerVisible(boarding);
+      }
+    }
+  }
+
+  /// The gold arrows on this map's floor; seen while [needsBoarding].
+  GuideTrail? get guideTrail =>
+      _mapComponents.whereType<GuideTrail>().firstOrNull;
+
+  GuideTrail? _guideTrailFor(
+    String mapName, {
+    required Vector2 mapSize,
+    required List<Rect> walls,
+    required List<InteractZone> zones,
+    required Player player,
+  }) {
+    final target = zones
+        .where((zone) => zone.action == boardingRoute[mapName])
+        .firstOrNull;
+    if (target == null) return null;
+    final area = target.toRect();
+    return GuideTrail(
+      playerFeet: () => player.footBounds,
+      route: () => WalkingRoute(
+        mapSize: Size(mapSize.x, mapSize.y),
+        walls: walls,
+        target: area,
+        feetSize: const Size(playerFootHitboxWidth, playerFootHitboxHeight),
+        reachable: Rect.fromLTRB(
+          playerFootHitboxX + playerFootHitboxWidth / 2,
+          playerFootHitboxY + playerFootHitboxHeight / 2,
+          mapSize.x -
+              _tileSize +
+              playerFootHitboxX +
+              playerFootHitboxWidth / 2,
+          mapSize.y -
+              _tileSize +
+              playerFootHitboxY +
+              playerFootHitboxHeight / 2,
+        ),
+      ),
+    );
+  }
+
+  void _updateLevelHints() {
     if (_activeMapName == _homeMapName) {
       hudLevel.value = 1;
       final choiceMade = _flowProgress.tutorialChoiceMade;
@@ -4022,6 +4197,7 @@ class RoomGame extends FlameGame with HasCollisionDetection {
         _showStoryJournal();
         for (final zone in _mapComponents.whereType<InteractZone>()) {
           if (zone.action == MapObjectIds.schoolPc ||
+              zone.action == MapObjectIds.schoolPcLevel4 ||
               zone.action == MapObjectIds.schoolTeacherLevel4Character) {
             zone.setTaskMarkerVisible(false);
           }
@@ -4177,7 +4353,7 @@ class RoomGame extends FlameGame with HasCollisionDetection {
                 : !levelTwoComplete
                 ? 'Complete Level 2 to unlock this task.'
                 : gradeTaskOne.introSeen
-                ? 'Go to the school computer to finish Task 1.'
+                ? 'Go to Ms. Santos’s computer to finish Task 1.'
                 : 'Talk to Ms. Santos to get started.',
             status: gradeTaskOne.completed
                 ? TaskGuideStatus.complete
@@ -4194,7 +4370,7 @@ class RoomGame extends FlameGame with HasCollisionDetection {
                 : !gradeTaskOne.completed
                 ? 'Complete Task 1 to unlock this task.'
                 : gradeTaskTwo.introSeen
-                ? 'Go to the school computer to finish Task 2.'
+                ? 'Go to Ms. Santos’s computer to finish Task 2.'
                 : 'Talk to Ms. Santos to get started.',
             status: gradeTaskTwo.completed
                 ? TaskGuideStatus.complete
@@ -4211,7 +4387,7 @@ class RoomGame extends FlameGame with HasCollisionDetection {
                 : !gradeTaskOne.completed || !gradeTaskTwo.completed
                 ? 'Complete Tasks 1 and 2 to unlock this task.'
                 : gradeTaskThree.introSeen
-                ? 'Go to the school computer to finish Task 3.'
+                ? 'Go to Ms. Santos’s computer to finish Task 3.'
                 : 'Talk to Ms. Santos to get started.',
             status: gradeTaskThree.completed
                 ? TaskGuideStatus.complete
@@ -4232,7 +4408,7 @@ class RoomGame extends FlameGame with HasCollisionDetection {
                       !gradeTaskThree.completed
                 ? 'Complete Tasks 1, 2, and 3 to unlock this task.'
                 : gradeTaskFour.introSeen
-                ? 'Go to the school computer to finish Task 4.'
+                ? 'Go to Ms. Santos’s computer to finish Task 4.'
                 : 'Talk to Ms. Santos to get started.',
             status: gradeTaskFour.completed
                 ? TaskGuideStatus.complete
@@ -4257,7 +4433,7 @@ class RoomGame extends FlameGame with HasCollisionDetection {
                       !gradeTaskFour.completed
                 ? 'Complete Tasks 1–4 to unlock this task.'
                 : gradeTaskFive.introSeen
-                ? 'Go to the school computer to finish Task 5.'
+                ? 'Go to Ms. Santos’s computer to finish Task 5.'
                 : 'Talk to Ms. Santos to get started.',
             status: gradeTaskFive.completed
                 ? TaskGuideStatus.complete
@@ -4272,8 +4448,11 @@ class RoomGame extends FlameGame with HasCollisionDetection {
         ],
       ];
       for (final zone in _mapComponents.whereType<InteractZone>()) {
-        if (zone.action == MapObjectIds.schoolPc) {
-          zone.setTaskMarkerVisible(taskPcMarkerVisible.value);
+        if (zone.action == MapObjectIds.schoolPc ||
+            zone.action == MapObjectIds.schoolPcLevel4) {
+          zone.setTaskMarkerVisible(
+            zone.action == _activeSchoolPc && taskPcMarkerVisible.value,
+          );
         } else if (zone.action == MapObjectIds.schoolTeacherLevel4Character) {
           zone.setTaskMarkerVisible(
             levelTwoComplete &&
@@ -4494,15 +4673,28 @@ class RoomGame extends FlameGame with HasCollisionDetection {
     return bounds;
   }
 
+  /// The spawn objects for [objectName]: the objects with that name, or
+  /// else what a `PLAYER_SPAWN_POINT` layer holds (its point needs no name).
+  static List<TiledObject> _spawnObjects(TiledMap map, String objectName) {
+    final groups = map.layers.whereType<ObjectGroup>();
+    final named = [
+      for (final layer in groups)
+        for (final object in layer.objects)
+          if (object.name == objectName) object,
+    ];
+    if (named.isNotEmpty) return named;
+    return [
+      for (final layer in groups)
+        if (layer.name.toLowerCase() == 'player_spawn_point') ...layer.objects,
+    ];
+  }
+
   static Vector2 playerSpawnFromMap(
     TiledMap map, {
     String objectName = MapObjectIds.townSpawn,
     String mapName = 'Tiled map',
   }) {
-    final spawn = map.layers
-        .whereType<ObjectGroup>()
-        .expand((layer) => layer.objects)
-        .where((object) => object.name == objectName);
+    final spawn = _spawnObjects(map, objectName);
     if (spawn.length != 1) {
       throw StateError(
         'Map "$mapName" must contain exactly one object named "$objectName"; '
@@ -4852,10 +5044,27 @@ class RoomGame extends FlameGame with HasCollisionDetection {
     );
   }
 
+  /// Moves a player whose spawn touches an exit just above it. Without this
+  /// they would leave the map the moment they enter it.
+  static void _keepOffExits(Player player, List<InteractZone> zones) {
+    for (final zone in zones) {
+      if (!zone.activateOnTouch) continue;
+      final exit = zone.toRect();
+      if (!exit.overlaps(player.footBounds)) continue;
+      player
+        ..position.y =
+            exit.top - playerFootHitboxY - playerFootHitboxHeight - 1
+        .._snapSpritePositionToPixelGrid();
+    }
+  }
+
   /// Moves a trigger that sits on or past the map edge (an exit door drawn
-  /// under the bottom wall, a road leaving the map) so at least
-  /// [_edgeTriggerDepth] of it is inside the map, where the player can
-  /// touch it.
+  /// under the bottom wall, a road leaving the map) so the player's feet can
+  /// go at least [_edgeTriggerDepth] into it.
+  ///
+  /// The whole player stays inside the map, so the feet never reach its top
+  /// [playerFootHitboxY] pixels or the strips along its sides: a road drawn
+  /// there (the airport's town_road) could otherwise never be touched.
   static Rect _insideMap(Rect rect, Size mapSize) {
     const depth = _edgeTriggerDepth;
     var left = rect.left;
@@ -4878,7 +5087,13 @@ class RoomGame extends FlameGame with HasCollisionDetection {
       left = 0;
       right = math.max(right, depth);
     }
-    return Rect.fromLTRB(left, top, right, bottom);
+    const sideGap = _tileSize - playerFootHitboxX - playerFootHitboxWidth;
+    return Rect.fromLTRB(
+      math.min(left, mapSize.width - sideGap - depth),
+      top,
+      math.max(right, playerFootHitboxX + depth),
+      math.max(bottom, playerFootHitboxY + depth),
+    );
   }
 
   static const _talkAndUseActions = <MapTriggerAction>{
@@ -4924,6 +5139,11 @@ class RoomGame extends FlameGame with HasCollisionDetection {
         final count = namedObjects
             .where((entry) => entry.object.name == objectId)
             .length;
+        if (count == 0 &&
+            objectId == mapDefinition.spawnObjectId &&
+            _spawnObjects(map, objectId).length == 1) {
+          continue;
+        }
         if (count == 0) {
           debugPrint(
             'Error: map "$mapFileName" is missing registered object '
@@ -5051,6 +5271,7 @@ class RoomGame extends FlameGame with HasCollisionDetection {
             MapTriggerAction.clinicPc ||
             MapTriggerAction.buildingPc ||
             MapTriggerAction.buildingNpc ||
+            MapTriggerAction.endingDoor ||
             MapTriggerAction.idlePc => true,
             _ => route.objectId == MapObjectIds.schoolTeacherLevel4Character,
           },
@@ -5076,6 +5297,7 @@ class RoomGame extends FlameGame with HasCollisionDetection {
                                   !_levelOneProgress.completed) ||
                     normalizedMapName == MapNames.schoolInterior &&
                         route.action == MapTriggerAction.schoolPc &&
+                        route.objectId == _activeSchoolPc &&
                         (attendanceMarkerVisible ||
                             (_levelTwoAttendanceTask5Progress.testCompleted &&
                                 (!_levelFourGradesTask1Progress.completed
@@ -5207,7 +5429,9 @@ class RoomGame extends FlameGame with HasCollisionDetection {
       player.position.y + player.size.y / 2,
     );
     final previous = townPlayerPosition.value;
-    if (previous == null || (previous - center).distanceSquared > 0.25) {
+    // 2 world px is under one minimap pixel on a phone: redrawing for less
+    // only costs frames.
+    if (previous == null || (previous - center).distanceSquared > 4) {
       townPlayerPosition.value = center;
     }
   }
@@ -5222,7 +5446,8 @@ class RoomGame extends FlameGame with HasCollisionDetection {
     final feet = player.footBounds;
     for (final zone in _mapComponents.whereType<InteractZone>()) {
       if (zone.activateOnTouch) continue;
-      final near = zone.toRect().overlaps(feet);
+      final near =
+          !_isAbsentTeacher(zone.action) && zone.toRect().overlaps(feet);
       if (near == zone.isNearPlayer) continue;
       zone.isNearPlayer = near;
       if (near) lockedDoorMessage.value = null;
@@ -5243,6 +5468,19 @@ class RoomGame extends FlameGame with HasCollisionDetection {
       if (nearZone.value != closest.action) nearZone.value = closest.action;
     }
   }
+
+  /// Mr. Cruz teaches Level 2 and Ms. Santos Level 4; only one of them is in
+  /// the school at a time, and each has their own computer.
+  bool get _msSantosTeaches => _levelTwoAttendanceTask5Progress.testCompleted;
+
+  String get _activeSchoolPc =>
+      _msSantosTeaches ? MapObjectIds.schoolPcLevel4 : MapObjectIds.schoolPc;
+
+  bool _isAbsentTeacher(String action) =>
+      action ==
+      (_msSantosTeaches
+          ? MapObjectIds.schoolTeacherCharacter
+          : MapObjectIds.schoolTeacherLevel4Character);
 
   void _onInteractionZoneChanged(InteractZone zone, bool active) {
     if (active) {
@@ -5277,9 +5515,14 @@ class RoomGame extends FlameGame with HasCollisionDetection {
                 (worldPosition.y - camera.viewfinder.position.y) *
                     camera.viewfinder.zoom,
           );
+    // Whole pixels: the button looks the same, and the HUD isn't rebuilt
+    // for every fraction of a pixel the camera moves.
     final nextOffset = nextPosition == null
         ? null
-        : Offset(nextPosition.x, nextPosition.y);
+        : Offset(
+            nextPosition.x.roundToDouble(),
+            nextPosition.y.roundToDouble(),
+          );
     if (interactionButtonPosition.value != nextOffset) {
       interactionButtonPosition.value = nextOffset;
     }
@@ -5314,15 +5557,15 @@ class RoomGame extends FlameGame with HasCollisionDetection {
           '$_imageDirectory$normalizedName.tmx',
         );
         final map = await TiledMap.fromString(
-          source,
+          _normalizeTilesetSources(source, _sharedTilesetSourceAliases),
           (path) => FlameTsxProvider.parse(path, rootBundle, _imageDirectory),
         );
         final used = _usedTilesets(map);
         final renderableMap = await RenderableTiledMap.fromTiledMap(
           map,
           Vector2.all(_tileSize),
-          atlasMaxX: 2048,
-          atlasMaxY: normalizedName == MapNames.hotel ? 16384 : 8192,
+          atlasMaxX: maxAtlasSize,
+          atlasMaxY: maxAtlasSize,
           images: _mapImages,
           layerPaintFactory: _tiledLayerPaint,
           // Only pack the tilesets the tile layers draw from: maps often
@@ -5353,8 +5596,8 @@ class RoomGame extends FlameGame with HasCollisionDetection {
       final renderableMap = await RenderableTiledMap.fromTiledMap(
         map,
         Vector2.all(_tileSize),
-        atlasMaxX: 2048,
-        atlasMaxY: 8192,
+        atlasMaxX: maxAtlasSize,
+        atlasMaxY: maxAtlasSize,
         images: _mapImages,
         layerPaintFactory: _tiledLayerPaint,
       );
@@ -5400,13 +5643,14 @@ class RoomGame extends FlameGame with HasCollisionDetection {
     );
     for (final layer in map.layers) {
       if (layer is ObjectGroup) {
-        layer.visible = mapName == _schoolMapName && layer.name == 'player';
+        layer.visible = false;
       }
     }
     final renderableMap = await RenderableTiledMap.fromTiledMap(
       map,
       Vector2.all(_tileSize),
-      atlasMaxY: 8192,
+      atlasMaxX: maxAtlasSize,
+      atlasMaxY: maxAtlasSize,
       images: _mapImages,
       layerPaintFactory: _tiledLayerPaint,
     );
@@ -5562,12 +5806,12 @@ class RoomGame extends FlameGame with HasCollisionDetection {
     }
     if (normalizedName == _schoolMapName) {
       final playerLayerIndex = map.layers.indexWhere(
-        (layer) => layer is ObjectGroup && layer.name == 'player',
+        (layer) => layer.name.toLowerCase() == 'player',
       );
       if (playerLayerIndex < 0) {
         throw StateError(
-          'Map "${tiledMapFileName(normalizedName)}" must contain a "player" '
-          'object layer.',
+          'Map "${tiledMapFileName(normalizedName)}" must contain a "PLAYER" '
+          'layer: the layers above it are drawn over the player.',
         );
       }
       final backgroundLayers = map.layers
@@ -5580,7 +5824,7 @@ class RoomGame extends FlameGame with HasCollisionDetection {
           .where((layer) => layer is! ObjectGroup)
           .map((layer) => layer.name)
           .toSet();
-      _setVisibleLayers(lowerMap, {...backgroundLayers, 'player'});
+      _setVisibleLayers(lowerMap, backgroundLayers);
       upperMap!
         ..debugMode = false
         ..priority = 2;
@@ -5658,11 +5902,21 @@ class RoomGame extends FlameGame with HasCollisionDetection {
         ..cameraZoom = (() => camera.viewfinder.zoom);
     }
 
+    final interactZones = interactZonesFromMap(map, mapName: normalizedName);
+    if (spawnPoint == null) _keepOffExits(newPlayer, interactZones);
+
     final nextComponents = <Component>[
       lowerMap,
+      ?_guideTrailFor(
+        normalizedName,
+        mapSize: nextMapSize,
+        walls: nextCollisionBounds,
+        zones: interactZones,
+        player: newPlayer,
+      ),
       if (upperMap is FadingForegroundMap) upperMap.behindPass,
       ...nextCollisionBounds.map((bounds) => StaticObstacle(bounds: bounds)),
-      ...interactZonesFromMap(map, mapName: normalizedName),
+      ...interactZones,
       ...townsfolkZones,
       ?crowd,
       newPlayer,
@@ -6338,13 +6592,25 @@ class FadingForegroundMap extends TiledComponent {
       super.renderTree(canvas);
       return;
     }
-    canvas.saveLayer(null, Paint());
-    super.renderTree(canvas);
-    // Cut a soft see-through circle out of the foreground around the player.
     final center = Offset(
       target.position.x + target.size.x / 2,
       target.position.y + target.size.y / 2 - 2,
     );
+    // Only the circle needs an offscreen layer: a full-screen one is slow on
+    // cheap phone GPUs. Everything outside it is drawn straight away.
+    final bounds = Rect.fromCircle(center: center, radius: _radius);
+    canvas
+      ..save()
+      ..clipRect(bounds, clipOp: ui.ClipOp.difference, doAntiAlias: false);
+    super.renderTree(canvas);
+    // The same rect as an exact clip, so no pixel is drawn twice.
+    canvas
+      ..restore()
+      ..save()
+      ..clipRect(bounds, doAntiAlias: false)
+      ..saveLayer(bounds, Paint());
+    super.renderTree(canvas);
+    // Cut a soft see-through circle out of the foreground around the player.
     final strength = (1 - fadedOpacity) * _fade;
     final solid = Color.fromRGBO(0, 0, 0, strength);
     canvas.drawCircle(
@@ -6359,7 +6625,9 @@ class FadingForegroundMap extends TiledComponent {
           const [0, 0.6, 1],
         ),
     );
-    canvas.restore();
+    canvas
+      ..restore() // the layer
+      ..restore(); // the clip
   }
 }
 

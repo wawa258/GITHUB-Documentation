@@ -71,7 +71,7 @@ class PuzzleScreen<P extends PuzzleProgress<P>> extends StatefulWidget {
 class _PuzzleScreenState<P extends PuzzleProgress<P>>
     extends State<PuzzleScreen<P>> {
   final _focusNode = FocusNode(debugLabel: 'C puzzle');
-  late final List<String?> _answers;
+  late List<String?> _answers;
   Set<int> _wrongBlanks = {};
   Set<int> _lockedBlanks = {};
   bool _checked = false;
@@ -116,11 +116,37 @@ class _PuzzleScreenState<P extends PuzzleProgress<P>>
   @override
   void initState() {
     super.initState();
+    _start();
+  }
+
+  /// Starts [data] from its saved progress.
+  void _start() {
     _answers = List<String?>.filled(data.blanks.length, null);
     _score = widget.progress.score;
     _attempts = widget.progress.attempts;
     _wrongClicks = widget.progress.wrongClicks;
     _completed = widget.progress.completed;
+  }
+
+  @override
+  void didUpdateWidget(covariant PuzzleScreen<P> oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    // Another puzzle in the same place: start it fresh (its own blanks,
+    // choices and saved tries), not with the previous puzzle's answers.
+    if (oldWidget.data.id != widget.data.id) {
+      _wrongBlanks = {};
+      _lockedBlanks = {};
+      _checked = false;
+      _checking = false;
+      _hintShown = false;
+      _selectedChoice = null;
+      _wrongChoice = false;
+      _bugFound = false;
+      _lastWrongLine = null;
+      _bugFeedback = null;
+      _saveError = null;
+      _start();
+    }
   }
 
   @override

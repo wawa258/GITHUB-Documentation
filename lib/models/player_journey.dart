@@ -45,7 +45,9 @@ class PlayerJourney {
   /// When Level 10 (the last level) was finished.
   final DateTime? gameFinishedAt;
 
-  /// Whether the ending video was watched to the end.
+  /// Whether the player boarded the plane and saw the ending (also when the
+  /// video was skipped). From then on the lobby offers to play again or to
+  /// walk around freely.
   final bool endingWatched;
 
   bool get gameFinished => gameFinishedAt != null;

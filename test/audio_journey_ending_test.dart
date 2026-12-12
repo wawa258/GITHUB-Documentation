@@ -251,7 +251,7 @@ void main() {
       expect(saved!.tilesWalked, 4, reason: 'nothing counted twice');
 
       await tracker.finishGame();
-      await tracker.watchedEnding();
+      await tracker.reachedEnding();
       expect(saved!.gameFinishedAt, now);
       expect(saved!.endingWatched, isTrue);
     });
@@ -372,27 +372,53 @@ void main() {
       );
     });
 
-    testWidgets('without the video it shows The End and continues', (
+    testWidgets('after the video it shows the results and continues', (
       tester,
     ) async {
-      bool? result;
+      tester.view.physicalSize = const Size(800, 360);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      var saved = 0;
+      var left = false;
       await tester.pumpWidget(
         MaterialApp(
           home: EndingCutsceneOverlay(
             playerName: 'Ana',
             avatarImages: ValueNotifier(null),
             videoPath: 'assets/videos/missing.mp4',
-            onFinished: ({required bool watched}) async => result = watched,
+            onEnding: () async {
+              saved++;
+              return const PlayerStats(
+                levelsDone: {1, 2, 3, 4, 5, 6, 7, 8, 9, 10},
+                rows: [],
+                journey: PlayerJourney(
+                  playSeconds: 7500,
+                  tilesWalked: 4321,
+                  doorsEntered: 37,
+                  peopleTalkedTo: 58,
+                ),
+                flow: GameFlowProgress(tutorialCompleted: true),
+              );
+            },
+            onFinished: () async => left = true,
           ),
         ),
       );
       await tester.pump(const Duration(seconds: 2));
       expect(find.byKey(const ValueKey('ending-the-end')), findsOneWidget);
       expect(find.textContaining('never stop coding'), findsOneWidget);
-      expect(find.text('- Ana'), findsOneWidget);
+      expect(find.text('Ana'), findsOneWidget);
+      expect(find.textContaining('1,100'), findsOneWidget);
+      expect(find.text('10 / 10'), findsOneWidget);
+      expect(find.text('2h 05m'), findsOneWidget);
+      expect(find.text('4,321 tiles'), findsOneWidget);
+      expect(find.text('Level 10'), findsOneWidget);
       await tester.tap(find.byKey(const ValueKey('ending-continue')));
       await tester.pump();
-      expect(result, isFalse, reason: 'skipped, not watched');
+      expect(saved, 1);
+      expect(left, isTrue);
+      expect(tester.takeException(), isNull);
     });
   });
 }

@@ -128,14 +128,89 @@ void returnBook() {
   String _activeTab = FinalTestFrame.terminalTab;
   _LibraryInput _inputMode = _LibraryInput.none;
   String _draftTitle = '';
-  bool _added = false;
+  final List<_LibraryBook> _books = [];
   bool _viewed = false;
   bool _borrowedOnce = false;
   bool _secondBorrowRejected = false;
-  bool _returned = false;
-  bool _bookAvailable = true;
+  bool _returnedOnce = false;
   bool _hasRun = false;
   bool _hasExited = false;
+
+  bool get _added => _books.isNotEmpty;
+
+  /// The ID of a book that is out right now, or null.
+  int? get _borrowedId {
+    final index = _books.indexWhere((book) => !book.available);
+    return index < 0 ? null : index + 1;
+  }
+
+  /// A borrowed book came back and no book is out anymore.
+  bool get _returned => _returnedOnce && _borrowedId == null;
+
+  _LibraryBook? _bookWithId(String text) {
+    final id = int.tryParse(text);
+    return id == null || id < 1 || id > _books.length ? null : _books[id - 1];
+  }
+
+  FinalTestGuide? get _guide {
+    final borrowed = _borrowedId;
+    switch (_inputMode) {
+      case _LibraryInput.choice:
+        if (!_added) {
+          return const FinalTestGuide('1', 'Choice 1 adds a book.');
+        }
+        if (!_viewed) {
+          return const FinalTestGuide(
+            '2',
+            'Choice 2 shows the books. Yours must be on the list.',
+          );
+        }
+        if (!_secondBorrowRejected) {
+          return borrowed == null
+              ? const FinalTestGuide('3', 'Choice 3 borrows a book.')
+              : const FinalTestGuide(
+                  '3',
+                  'Try to borrow the same book again. The program must say no.',
+                );
+        }
+        if (!_returned) {
+          return const FinalTestGuide(
+            '4',
+            'Choice 4 returns the borrowed book.',
+          );
+        }
+        return const FinalTestGuide(
+          '5',
+          'Everything works! Choice 5 closes the program and ends the test.',
+        );
+      case _LibraryInput.title:
+        return const FinalTestGuide(
+          'C Basics',
+          'The title of the book. You can also type your own.',
+        );
+      case _LibraryInput.author:
+        return const FinalTestGuide(
+          'Mrs. Garcia',
+          'Who wrote the book. You can also type your own.',
+        );
+      case _LibraryInput.borrowId:
+        return borrowed == null
+            ? const FinalTestGuide('1', 'The ID of your first book is 1.')
+            : FinalTestGuide(
+                '$borrowed',
+                'Book $borrowed is already out, so this must be refused.',
+              );
+      case _LibraryInput.returnId:
+        return borrowed == null
+            ? const FinalTestGuide(
+                '0',
+                'No book is out yet. 0 goes back to the menu.',
+              )
+            : FinalTestGuide('$borrowed', 'Book $borrowed is the one to return.');
+      case _LibraryInput.none:
+        return null;
+    }
+  }
 
   bool get _testPassed =>
       _added &&
@@ -178,12 +253,11 @@ void returnBook() {
       _terminalLines.clear();
       _inputController.clear();
       _draftTitle = '';
-      _added = false;
+      _books.clear();
       _viewed = false;
       _borrowedOnce = false;
       _secondBorrowRejected = false;
-      _returned = false;
-      _bookAvailable = true;
+      _returnedOnce = false;
       _hasRun = true;
       _hasExited = false;
       _inputMode = _LibraryInput.none;
@@ -207,12 +281,17 @@ void returnBook() {
               _append('Title:');
               _inputMode = _LibraryInput.title;
             case '2':
-              _viewed = true;
-              _append(
-                _added
-                    ? '1. $_draftTitle - ${_bookAvailable ? 'Available' : 'Borrowed'}'
-                    : 'No books.',
-              );
+              if (_added) {
+                _viewed = true;
+              } else {
+                _append('No books.');
+              }
+              for (final (index, book) in _books.indexed) {
+                _append(
+                  '${index + 1}. ${book.title} - '
+                  '${book.available ? 'Available' : 'Borrowed'}',
+                );
+              }
               _showMenu();
             case '3':
               _append('Book ID:');
@@ -233,15 +312,14 @@ void returnBook() {
           _append('Author:');
           _inputMode = _LibraryInput.author;
         case _LibraryInput.author:
-          _added = true;
+          _books.add(_LibraryBook(_draftTitle));
           _append('Book added');
           _showMenu();
-          _inputMode = _LibraryInput.choice;
         case _LibraryInput.borrowId:
-          if (_added && text == '1') {
-            if (_bookAvailable) {
+          if (_bookWithId(text) case final book?) {
+            if (book.available) {
               _borrowedOnce = true;
-              _bookAvailable = false;
+              book.available = false;
               _append('Book borrowed');
             } else {
               _secondBorrowRejected = true;
@@ -252,9 +330,9 @@ void returnBook() {
           }
           _showMenu();
         case _LibraryInput.returnId:
-          if (_added && text == '1') {
-            _returned = true;
-            _bookAvailable = true;
+          if (_bookWithId(text) case final book?) {
+            if (!book.available) _returnedOnce = true;
+            book.available = true;
             _append('Book returned');
           } else {
             _append('Book not found.');
@@ -274,14 +352,16 @@ void returnBook() {
           ? _testPassed
                 ? 'Test result: Add Book, View Books, Borrow and Return all work. The second student is told the book is not available, and after the return the book is back on the shelf.'
                 : 'Test incomplete. Run the program and try again.'
-          : 'Run the menu and test the full borrow and return cycle.',
+          : 'Follow the yellow box: it always shows the next step, even after a '
+            'mistake.',
+      guide: _guide,
       items: [
-        ('Add a book', _added),
-        ('View the book list', _viewed),
-        ('Borrow once', _borrowedOnce),
-        ('Reject a second borrow', _secondBorrowRejected),
-        ('Return the book', _returned),
-        ('Exit the menu', _hasExited),
+        ('Add a book (choice 1)', _added),
+        ('View the book list (choice 2)', _viewed),
+        ('Borrow the book (choice 3)', _borrowedOnce),
+        ('Borrow it again: refused', _secondBorrowRejected),
+        ('Return the book (choice 4)', _returned),
+        ('Exit with choice 5', _hasExited),
       ],
       passed: _testPassed,
       continueKey: const ValueKey('library-final-test-continue'),
@@ -304,7 +384,10 @@ void returnBook() {
       inputController: _inputController,
       inputKey: const ValueKey('library-final-test-input'),
       enterKey: const ValueKey('library-final-test-enter'),
-      inputEnabled: _hasRun && _inputMode != _LibraryInput.none,
+      inputEnabled:
+          _activeTab == FinalTestFrame.terminalTab &&
+          _hasRun &&
+          _inputMode != _LibraryInput.none,
       inputHint: switch (_inputMode) {
         _LibraryInput.choice => 'Enter 1-5',
         _LibraryInput.title => 'Enter a title',
@@ -322,3 +405,10 @@ void returnBook() {
 }
 
 enum _LibraryInput { none, choice, title, author, borrowId, returnId }
+
+class _LibraryBook {
+  _LibraryBook(this.title);
+
+  final String title;
+  bool available = true;
+}

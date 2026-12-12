@@ -1,3 +1,6 @@
+import 'dart:async';
+import 'dart:math' as math;
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_svg/flutter_svg.dart';
@@ -11,6 +14,30 @@ const _background = 'assets/images/task_ui/test_system_background.svg';
 const _designWidth = 844.0;
 const _designHeight = 390.0;
 
+/// The phone keyboard for a final test prompt: a number pad when the
+/// program asks for a number (menu choice, room, quantity, price...), the
+/// normal keyboard for names, titles, dates and "row seat" pairs.
+TextInputType finalTestKeyboardFor(String hint) {
+  final text = hint.toLowerCase();
+  if (text.contains('e.g.')) return TextInputType.text;
+  const numeric = [
+    'menu choice',
+    'enter 1-',
+    'number',
+    'quantity',
+    'age',
+    'reading',
+    'price',
+    'grade',
+    'change',
+    ' id',
+  ];
+  if (numeric.any(text.contains)) {
+    return const TextInputType.numberWithOptions(signed: true, decimal: true);
+  }
+  return TextInputType.text;
+}
+
 /// One line printed in the program terminal.
 class FinalTestLine {
   const FinalTestLine(this.text, {this.input = false});
@@ -22,10 +49,24 @@ class FinalTestLine {
   final bool input;
 }
 
+/// What the player should type right now to get through the test, and why.
+/// Worked out from what they did so far, so it also leads back on track
+/// after a wrong answer.
+class FinalTestGuide {
+  const FinalTestGuide(this.type, this.why);
+
+  /// Exactly what to type in the answer box.
+  final String type;
+
+  /// What it does, in one short sentence.
+  final String why;
+}
+
 /// The test checklist shown on the right side of a level's final test.
 class FinalTestChecklist {
   const FinalTestChecklist({
     required this.description,
+    required this.guide,
     required this.items,
     required this.passed,
     required this.continueKey,
@@ -33,6 +74,9 @@ class FinalTestChecklist {
   });
 
   final String description;
+
+  /// The next thing to type; null when the program isn't asking anything.
+  final FinalTestGuide? guide;
   final List<(String, bool)> items;
   final bool passed;
   final Key continueKey;
@@ -93,6 +137,12 @@ class FinalTestFrame extends StatelessWidget {
   final bool finished;
   final FinalTestChecklist? checklist;
 
+  /// Keeps one typing row while the screen changes between its full and its
+  /// typing layout. A new row would open the keyboard again every time the
+  /// player closes it.
+  GlobalObjectKey<_FinalTestInputRowState> get _inputRowKey =>
+      GlobalObjectKey<_FinalTestInputRowState>(inputController);
+
   String get _status {
     if (!hasRun) return 'READY';
     if (!finished) return 'RUNNING';
@@ -123,6 +173,10 @@ class FinalTestFrame extends StatelessWidget {
               final canvas = aspect >= _designWidth / _designHeight
                   ? Size(_designHeight * aspect, _designHeight)
                   : Size(_designWidth, _designWidth / aspect);
+              final keyboard = MediaQuery.viewInsetsOf(context).bottom;
+              if (keyboard > 0 && inputEnabled) {
+                return _typingView(constraints, canvas, keyboard);
+              }
               return FittedBox(
                 fit: BoxFit.fill,
                 child: SizedBox.fromSize(size: canvas, child: _canvas()),
@@ -133,6 +187,52 @@ class FinalTestFrame extends StatelessWidget {
       ),
     );
   }
+
+  /// While the phone keyboard is open (it covers half of a landscape
+  /// screen): the program output, the answer box and the checklist, at the
+  /// same size, in the space above the keyboard.
+  Widget _typingView(BoxConstraints constraints, Size canvas, double keyboard) {
+    final scale = constraints.maxHeight / canvas.height;
+    final visible = math.max(0.0, constraints.maxHeight - keyboard);
+    // Never smaller than this (very tall keyboards): the top is cut off
+    // instead, the answer box stays just above the keyboard.
+    final height = math.max(visible / scale, _typingMinHeight);
+    // Show the newest output, right above the answer box.
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      final terminal = terminalScrollController;
+      if (terminal.hasClients) {
+        terminal.jumpTo(terminal.position.maxScrollExtent);
+      }
+    });
+    return Stack(
+      clipBehavior: Clip.hardEdge,
+      children: [
+        Positioned(
+          key: const ValueKey('final-test-typing-view'),
+          left: 0,
+          right: 0,
+          top: visible - height * scale,
+          height: height * scale,
+          child: FittedBox(
+            fit: BoxFit.fill,
+            child: SizedBox(
+              width: canvas.width,
+              height: height,
+              child: ColoredBox(
+                color: TaskUiColors.outer,
+                child: Padding(
+                  padding: const EdgeInsets.fromLTRB(26.5, 8, 26.5, 8),
+                  child: _body(),
+                ),
+              ),
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+
+  static const _typingMinHeight = 150.0;
 
   Widget _canvas() => Stack(
     children: [
@@ -219,6 +319,7 @@ class FinalTestFrame extends StatelessWidget {
           onPressed: () {
             GameAudio.instance.play(Sfx.confirm);
             onRun();
+            _inputRowKey.currentState?.openKeyboard();
           },
           style: ElevatedButton.styleFrom(
             backgroundColor: TaskUiColors.yellow,
@@ -261,11 +362,13 @@ class FinalTestFrame extends StatelessWidget {
         SizedBox(
           height: 39,
           child: _FinalTestInputRow(
+            key: _inputRowKey,
             inputKey: inputKey,
             enterKey: enterKey,
             inputController: inputController,
             inputEnabled: inputEnabled,
             inputHint: inputHint,
+            keyboardType: finalTestKeyboardFor(inputHint),
             onSubmit: onSubmit,
           ),
         ),
@@ -400,6 +503,86 @@ class FinalTestFrame extends StatelessWidget {
     );
   }
 
+  /// The yellow box that always says what to do next.
+  Widget _guideBox(FinalTestChecklist checklist) {
+    final guide = hasRun && !finished && activeTab == terminalTab
+        ? checklist.guide
+        : null;
+    final text = guide != null
+        ? guide.why
+        : !hasRun
+        ? 'Tap the yellow "Run program" button at the top to start the test.'
+        : finished
+        ? 'The program closed too early. Still missing: '
+              '${_missing(checklist)}. Tap "Run program" to start again and '
+              'follow this box.'
+        : 'Tap the "$terminalTab" tab to go back to the running program.';
+    return Container(
+      key: const ValueKey('final-test-guide'),
+      padding: const EdgeInsets.fromLTRB(9, 7, 9, 8),
+      decoration: BoxDecoration(
+        color: TaskUiColors.yellow.withValues(alpha: 0.1),
+        border: Border.all(color: TaskUiColors.yellow, width: 1.5),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Text(
+            'DO THIS NOW',
+            style: taskMono(
+              9,
+              TaskUiColors.yellow,
+              weight: FontWeight.w700,
+              spacing: 0.8,
+            ),
+          ),
+          const SizedBox(height: 5),
+          if (guide != null) ...[
+            Wrap(
+              crossAxisAlignment: WrapCrossAlignment.center,
+              spacing: 6,
+              runSpacing: 4,
+              children: [
+                Text('Type', style: taskBody(11, TaskUiColors.text)),
+                Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 8,
+                    vertical: 2,
+                  ),
+                  color: TaskUiColors.yellow,
+                  child: Text(
+                    guide.type,
+                    key: const ValueKey('final-test-guide-type'),
+                    style: taskMono(
+                      12,
+                      TaskUiColors.onYellow,
+                      weight: FontWeight.w700,
+                    ),
+                  ),
+                ),
+                Text('and tap Enter', style: taskBody(11, TaskUiColors.text)),
+              ],
+            ),
+            const SizedBox(height: 4),
+          ],
+          Text(
+            text,
+            key: const ValueKey('final-test-guide-text'),
+            style: taskBody(10, TaskUiColors.text, height: 1.3),
+          ),
+        ],
+      ),
+    );
+  }
+
+  static String _missing(FinalTestChecklist checklist) {
+    for (final (label, done) in checklist.items) {
+      if (!done) return label;
+    }
+    return 'one of the steps';
+  }
+
   Widget _checklist(FinalTestChecklist checklist) => Container(
     padding: const EdgeInsets.all(12),
     decoration: BoxDecoration(
@@ -409,16 +592,35 @@ class FinalTestFrame extends StatelessWidget {
     child: Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        Text(
-          'TEST CHECKLIST',
-          style: taskMono(
-            10.5,
-            TaskUiColors.yellow,
-            weight: FontWeight.w700,
-            spacing: 0.8,
-          ),
+        if (!checklist.passed) ...[
+          _guideBox(checklist),
+          const SizedBox(height: 8),
+        ],
+        Row(
+          children: [
+            Expanded(
+              child: Text(
+                'TEST CHECKLIST',
+                style: taskMono(
+                  10.5,
+                  TaskUiColors.yellow,
+                  weight: FontWeight.w700,
+                  spacing: 0.8,
+                ),
+              ),
+            ),
+            Text(
+              '${checklist.items.where((item) => item.$2).length}'
+              '/${checklist.items.length}',
+              style: taskMono(
+                10.5,
+                TaskUiColors.yellow,
+                weight: FontWeight.w700,
+              ),
+            ),
+          ],
         ),
-        const SizedBox(height: 8),
+        const SizedBox(height: 6),
         Expanded(
           child: SingleChildScrollView(
             child: Column(
@@ -539,15 +741,18 @@ class FinalTestFrame extends StatelessWidget {
 }
 
 /// The typing row of a final test. The box takes the cursor (and the phone
-/// shows its keyboard) as soon as typing is possible, and keeps it after
-/// each Enter while the program still waits for input.
+/// shows its keyboard) when the program starts, and keeps it after each
+/// Enter while the program still waits for input. Once the player closes the
+/// keyboard it stays closed until they tap the box or run the program again.
 class _FinalTestInputRow extends StatefulWidget {
   const _FinalTestInputRow({
+    super.key,
     required this.inputKey,
     required this.enterKey,
     required this.inputController,
     required this.inputEnabled,
     required this.inputHint,
+    required this.keyboardType,
     required this.onSubmit,
   });
 
@@ -556,6 +761,7 @@ class _FinalTestInputRow extends StatefulWidget {
   final TextEditingController inputController;
   final bool inputEnabled;
   final String inputHint;
+  final TextInputType keyboardType;
   final ValueChanged<String> onSubmit;
 
   @override
@@ -563,7 +769,14 @@ class _FinalTestInputRow extends StatefulWidget {
 }
 
 class _FinalTestInputRowState extends State<_FinalTestInputRow> {
+  /// A keyboard changing from numbers to letters can be gone for a moment;
+  /// only one that stays away this long was closed by the player.
+  static const _closedAfter = Duration(milliseconds: 300);
+
   final FocusNode _focus = FocusNode(debugLabel: 'final-test-input');
+  bool _keyboardWanted = true;
+  double _keyboardHeight = 0;
+  Timer? _closedTimer;
 
   Key get inputKey => widget.inputKey;
   Key get enterKey => widget.enterKey;
@@ -574,7 +787,34 @@ class _FinalTestInputRowState extends State<_FinalTestInputRow> {
   @override
   void initState() {
     super.initState();
+    _focus.addListener(() {
+      if (_focus.hasFocus) _keyboardWanted = true;
+    });
     if (inputEnabled) _focusSoon();
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final height = MediaQuery.viewInsetsOf(context).bottom;
+    if (height > 0) {
+      _closedTimer?.cancel();
+    } else if (_keyboardHeight > 0 && inputEnabled) {
+      _closedTimer?.cancel();
+      _closedTimer = Timer(_closedAfter, _closeKeyboard);
+    }
+    _keyboardHeight = height;
+  }
+
+  /// The program was started: typing begins again.
+  void openKeyboard() {
+    _keyboardWanted = true;
+    _focusSoon();
+  }
+
+  void _closeKeyboard() {
+    _keyboardWanted = false;
+    _focus.unfocus();
   }
 
   @override
@@ -585,7 +825,9 @@ class _FinalTestInputRowState extends State<_FinalTestInputRow> {
 
   void _focusSoon() {
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (mounted && widget.inputEnabled) _focus.requestFocus();
+      if (mounted && widget.inputEnabled && _keyboardWanted) {
+        _focus.requestFocus();
+      }
     });
   }
 
@@ -596,6 +838,7 @@ class _FinalTestInputRowState extends State<_FinalTestInputRow> {
 
   @override
   void dispose() {
+    _closedTimer?.cancel();
     _focus.dispose();
     super.dispose();
   }
@@ -632,8 +875,15 @@ class _FinalTestInputRowState extends State<_FinalTestInputRow> {
                   // done/return key and closing the keyboard just hide it
                   // and keep the typed text in the box.
                   textInputAction: TextInputAction.done,
-                  onEditingComplete: () =>
-                      FocusManager.instance.primaryFocus?.unfocus(),
+                  keyboardType: widget.keyboardType,
+                  // Program input: no autocorrect, suggestions or capitals
+                  // changing what the player typed (phone keyboards differ).
+                  autocorrect: false,
+                  enableSuggestions: false,
+                  textCapitalization: TextCapitalization.none,
+                  smartDashesType: SmartDashesType.disabled,
+                  smartQuotesType: SmartQuotesType.disabled,
+                  onEditingComplete: _closeKeyboard,
                   cursorColor: TaskUiColors.yellow,
                   style: taskMono(12.5, TaskUiColors.text),
                   decoration: InputDecoration(

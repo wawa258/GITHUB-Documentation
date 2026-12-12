@@ -169,72 +169,74 @@
 0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0
 </data>
  </layer>
- <objectgroup id="8" name="objects">
-   <object id="1" name="spawn_point" x="480" y="544"><point/></object>
-   <object id="2" name="exit_school" x="448" y="608" width="64" height="32"/>
-   <object id="3" name="school_npc_teacher_1" x="96" y="96" width="160" height="96"/>
-   <object id="4" name="school_npc_teacher_2" x="704" y="96" width="160" height="96"/>
-   <object id="5" name="school_npc_principal" x="448" y="128" width="64" height="64"/>
-   <object id="6" name="school_npc_receptionist" x="416" y="480" width="128" height="32"/>
+ <objectgroup id="8" name="objects" visible="0">
+  <object id="1" name="spawn_point" x="480" y="544">
+   <point/>
+  </object>
+  <object id="2" name="exit_school" x="448" y="608" width="64" height="32"/>
+  <object id="3" name="school_npc_teacher_1" x="96" y="96" width="160" height="96"/>
+  <object id="4" name="school_npc_teacher_2" x="704" y="96" width="160" height="96"/>
+  <object id="5" name="school_npc_principal" x="448" y="128" width="64" height="64"/>
+  <object id="6" name="school_npc_receptionist" x="416" y="480" width="128" height="32"/>
  </objectgroup>
- <objectgroup id="9" name="collision">
-   <object id="7" name="wall_top" x="0" y="0" width="960" height="96"/>
-   <object id="8" name="wall_left" x="0" y="96" width="32" height="544"/>
-   <object id="9" name="wall_right" x="928" y="96" width="32" height="544"/>
-   <object id="10" name="wall_bottom_left" x="0" y="608" width="448" height="32"/>
-   <object id="11" name="wall_bottom_right" x="512" y="608" width="448" height="32"/>
-   <object id="12" name="wall_row_a" x="32" y="320" width="96" height="32"/>
-   <object id="13" name="wall_row_b" x="192" y="320" width="256" height="32"/>
-   <object id="14" name="wall_row_c" x="512" y="320" width="224" height="32"/>
-   <object id="15" name="wall_row_d" x="800" y="320" width="128" height="32"/>
-   <object id="16" name="wall_partition_1" x="320" y="96" width="32" height="224"/>
-   <object id="17" name="wall_partition_2" x="608" y="96" width="32" height="224"/>
-   <object id="18" name="class1_teacher_desk_col" x="128" y="128" width="96" height="32"/>
-   <object id="19" name="class1_student_desk_1_col" x="64" y="192" width="64" height="32"/>
-   <object id="20" name="class1_student_desk_2_col" x="192" y="192" width="64" height="32"/>
-   <object id="21" name="class1_student_desk_3_col" x="64" y="256" width="64" height="32"/>
-   <object id="22" name="class1_student_desk_4_col" x="192" y="256" width="64" height="32"/>
-   <object id="23" name="class1_bookshelf_col" x="256" y="96" width="64" height="32"/>
-   <object id="24" name="class1_plant_col" x="32" y="96" width="32" height="32"/>
-   <object id="25" name="class1_bin_col" x="288" y="288" width="32" height="32"/>
-   <object id="26" name="class1_chair_1_col" x="64" y="224" width="32" height="32"/>
-   <object id="27" name="class1_chair_2_col" x="192" y="224" width="32" height="32"/>
-   <object id="28" name="class1_chair_3_col" x="64" y="288" width="32" height="32"/>
-   <object id="29" name="class1_chair_4_col" x="192" y="288" width="32" height="32"/>
-   <object id="30" name="class2_teacher_desk_col" x="736" y="128" width="96" height="32"/>
-   <object id="31" name="class2_student_desk_1_col" x="672" y="192" width="64" height="32"/>
-   <object id="32" name="class2_student_desk_2_col" x="800" y="192" width="64" height="32"/>
-   <object id="33" name="class2_student_desk_3_col" x="672" y="256" width="64" height="32"/>
-   <object id="34" name="class2_student_desk_4_col" x="800" y="256" width="64" height="32"/>
-   <object id="35" name="class2_bookshelf_col" x="864" y="96" width="64" height="32"/>
-   <object id="36" name="class2_plant_col" x="640" y="96" width="32" height="32"/>
-   <object id="37" name="class2_bin_col" x="896" y="288" width="32" height="32"/>
-   <object id="38" name="class2_chair_1_col" x="672" y="224" width="32" height="32"/>
-   <object id="39" name="class2_chair_2_col" x="800" y="224" width="32" height="32"/>
-   <object id="40" name="class2_chair_3_col" x="672" y="288" width="32" height="32"/>
-   <object id="41" name="class2_chair_4_col" x="800" y="288" width="32" height="32"/>
-   <object id="42" name="office_desk_1_col" x="384" y="128" width="64" height="32"/>
-   <object id="43" name="office_desk_2_col" x="512" y="128" width="64" height="32"/>
-   <object id="44" name="office_desk_3_col" x="384" y="224" width="64" height="32"/>
-   <object id="45" name="office_desk_4_col" x="512" y="224" width="64" height="32"/>
-   <object id="46" name="office_bookshelf_col" x="512" y="96" width="96" height="32"/>
-   <object id="47" name="office_cabinet_col" x="352" y="96" width="64" height="32"/>
-   <object id="48" name="office_sofa_col" x="352" y="256" width="64" height="64"/>
-   <object id="49" name="office_water_cooler_col" x="576" y="192" width="32" height="32"/>
-   <object id="50" name="office_chair_1_col" x="416" y="160" width="32" height="32"/>
-   <object id="51" name="office_chair_2_col" x="512" y="160" width="32" height="32"/>
-   <object id="52" name="office_chair_3_col" x="416" y="256" width="32" height="32"/>
-   <object id="53" name="office_chair_4_col" x="512" y="256" width="32" height="32"/>
-   <object id="54" name="hall_lockers_a_col" x="32" y="352" width="96" height="32"/>
-   <object id="55" name="hall_lockers_b_col" x="192" y="352" width="224" height="32"/>
-   <object id="56" name="hall_lockers_c_col" x="544" y="352" width="160" height="32"/>
-   <object id="57" name="hall_lockers_d_col" x="832" y="352" width="64" height="32"/>
-   <object id="58" name="hall_vending_machine_col" x="896" y="352" width="32" height="32"/>
-   <object id="59" name="lobby_reception_desk_col" x="416" y="448" width="128" height="32"/>
-   <object id="60" name="lobby_bench_left_col" x="64" y="480" width="96" height="32"/>
-   <object id="61" name="lobby_bench_right_col" x="800" y="480" width="96" height="32"/>
-   <object id="62" name="lobby_trophy_case_col" x="64" y="576" width="96" height="32"/>
-   <object id="63" name="lobby_plant_left_col" x="32" y="576" width="32" height="32"/>
-   <object id="64" name="lobby_plant_right_col" x="896" y="576" width="32" height="32"/>
+ <objectgroup id="9" name="collision" visible="0">
+  <object id="7" name="wall_top" x="0" y="0" width="960" height="96"/>
+  <object id="8" name="wall_left" x="0" y="96" width="32" height="544"/>
+  <object id="9" name="wall_right" x="928" y="96" width="32" height="544"/>
+  <object id="10" name="wall_bottom_left" x="0" y="608" width="448" height="32"/>
+  <object id="11" name="wall_bottom_right" x="512" y="608" width="448" height="32"/>
+  <object id="12" name="wall_row_a" x="32" y="320" width="96" height="32"/>
+  <object id="13" name="wall_row_b" x="192" y="320" width="256" height="32"/>
+  <object id="14" name="wall_row_c" x="512" y="320" width="224" height="32"/>
+  <object id="15" name="wall_row_d" x="800" y="320" width="128" height="32"/>
+  <object id="16" name="wall_partition_1" x="320" y="96" width="32" height="224"/>
+  <object id="17" name="wall_partition_2" x="608" y="96" width="32" height="224"/>
+  <object id="18" name="class1_teacher_desk_col" x="128" y="128" width="96" height="32"/>
+  <object id="19" name="class1_student_desk_1_col" x="64" y="192" width="64" height="32"/>
+  <object id="20" name="class1_student_desk_2_col" x="192" y="192" width="64" height="32"/>
+  <object id="21" name="class1_student_desk_3_col" x="64" y="256" width="64" height="32"/>
+  <object id="22" name="class1_student_desk_4_col" x="192" y="256" width="64" height="32"/>
+  <object id="23" name="class1_bookshelf_col" x="256" y="96" width="64" height="32"/>
+  <object id="24" name="class1_plant_col" x="32" y="96" width="32" height="32"/>
+  <object id="25" name="class1_bin_col" x="288" y="288" width="32" height="32"/>
+  <object id="26" name="class1_chair_1_col" x="64" y="224" width="32" height="32"/>
+  <object id="27" name="class1_chair_2_col" x="192" y="224" width="32" height="32"/>
+  <object id="28" name="class1_chair_3_col" x="64" y="288" width="32" height="32"/>
+  <object id="29" name="class1_chair_4_col" x="192" y="288" width="32" height="32"/>
+  <object id="30" name="class2_teacher_desk_col" x="736" y="128" width="96" height="32"/>
+  <object id="31" name="class2_student_desk_1_col" x="672" y="192" width="64" height="32"/>
+  <object id="32" name="class2_student_desk_2_col" x="800" y="192" width="64" height="32"/>
+  <object id="33" name="class2_student_desk_3_col" x="672" y="256" width="64" height="32"/>
+  <object id="34" name="class2_student_desk_4_col" x="800" y="256" width="64" height="32"/>
+  <object id="35" name="class2_bookshelf_col" x="864" y="96" width="64" height="32"/>
+  <object id="36" name="class2_plant_col" x="640" y="96" width="32" height="32"/>
+  <object id="37" name="class2_bin_col" x="896" y="288" width="32" height="32"/>
+  <object id="38" name="class2_chair_1_col" x="672" y="224" width="32" height="32"/>
+  <object id="39" name="class2_chair_2_col" x="800" y="224" width="32" height="32"/>
+  <object id="40" name="class2_chair_3_col" x="672" y="288" width="32" height="32"/>
+  <object id="41" name="class2_chair_4_col" x="800" y="288" width="32" height="32"/>
+  <object id="42" name="office_desk_1_col" x="384" y="128" width="64" height="32"/>
+  <object id="43" name="office_desk_2_col" x="512" y="128" width="64" height="32"/>
+  <object id="44" name="office_desk_3_col" x="384" y="224" width="64" height="32"/>
+  <object id="45" name="office_desk_4_col" x="512" y="224" width="64" height="32"/>
+  <object id="46" name="office_bookshelf_col" x="512" y="96" width="96" height="32"/>
+  <object id="47" name="office_cabinet_col" x="352" y="96" width="64" height="32"/>
+  <object id="48" name="office_sofa_col" x="352" y="256" width="64" height="64"/>
+  <object id="49" name="office_water_cooler_col" x="576" y="192" width="32" height="32"/>
+  <object id="50" name="office_chair_1_col" x="416" y="160" width="32" height="32"/>
+  <object id="51" name="office_chair_2_col" x="512" y="160" width="32" height="32"/>
+  <object id="52" name="office_chair_3_col" x="416" y="256" width="32" height="32"/>
+  <object id="53" name="office_chair_4_col" x="512" y="256" width="32" height="32"/>
+  <object id="54" name="hall_lockers_a_col" x="32" y="352" width="96" height="32"/>
+  <object id="55" name="hall_lockers_b_col" x="192" y="352" width="224" height="32"/>
+  <object id="56" name="hall_lockers_c_col" x="544" y="352" width="160" height="32"/>
+  <object id="57" name="hall_lockers_d_col" x="832" y="352" width="64" height="32"/>
+  <object id="58" name="hall_vending_machine_col" x="896" y="352" width="32" height="32"/>
+  <object id="59" name="lobby_reception_desk_col" x="416" y="448" width="128" height="32"/>
+  <object id="60" name="lobby_bench_left_col" x="64" y="480" width="96" height="32"/>
+  <object id="61" name="lobby_bench_right_col" x="800" y="480" width="96" height="32"/>
+  <object id="62" name="lobby_trophy_case_col" x="64" y="576" width="96" height="32"/>
+  <object id="63" name="lobby_plant_left_col" x="32" y="576" width="32" height="32"/>
+  <object id="64" name="lobby_plant_right_col" x="896" y="576" width="32" height="32"/>
  </objectgroup>
 </map>

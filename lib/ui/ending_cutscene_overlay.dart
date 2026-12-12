@@ -8,19 +8,22 @@ import 'package:flutter/services.dart';
 import 'package:video_player/video_player.dart';
 
 import '../data/ending_cutscene_data.dart';
+import '../services/player_stats_service.dart';
+import 'game_results_frame.dart';
 import 'map_transition_overlay.dart' show FullScreenVideo;
 
 /// The font of the ending captions (bundled: assets/fonts/PixelifySans.ttf).
 const endingFontFamily = 'PixelifySans';
 
 /// The ending cutscene: the airplane video with the player's character
-/// talking on top of it, then "The End".
+/// talking on top of it, then "The End" with all of the player's results.
 class EndingCutsceneOverlay extends StatefulWidget {
   const EndingCutsceneOverlay({
     super.key,
     required this.playerName,
     required this.avatarImages,
     required this.onFinished,
+    this.onEnding,
     this.pauseMenuOpen,
     this.videoPath = endingVideoPath,
   });
@@ -30,9 +33,12 @@ class EndingCutsceneOverlay extends StatefulWidget {
   /// The player's character (body, hair...) as drawn in the HUD.
   final ValueListenable<List<ui.Image>?> avatarImages;
 
-  /// Called when the player leaves the end card. [watched] is true when
-  /// the video played to the end (not skipped).
-  final Future<void> Function({required bool watched}) onFinished;
+  /// Called once when the video is over or skipped, before the player can
+  /// leave: saves the ending and returns their results to show.
+  final Future<PlayerStats?> Function()? onEnding;
+
+  /// Called when the player leaves the results.
+  final Future<void> Function() onFinished;
   final ValueListenable<bool>? pauseMenuOpen;
   final String videoPath;
 
@@ -46,7 +52,10 @@ class _EndingCutsceneOverlayState extends State<EndingCutsceneOverlay>
   late final Ticker _ticker;
   bool _ready = false;
   bool _showEndCard = false;
-  bool _watched = false;
+  PlayerStats? _results;
+
+  /// The ending is being saved: leaving waits for it.
+  Future<void>? _saving;
   bool _leaving = false;
 
   /// The video position, estimated between the player's (coarse) updates
@@ -76,7 +85,7 @@ class _EndingCutsceneOverlayState extends State<EndingCutsceneOverlay>
     } on Object catch (error) {
       debugPrint('Ending video unavailable: $error');
       // No video (e.g. tests): go straight to the end card.
-      if (mounted) setState(() => _showEndCard = true);
+      if (mounted) _finishVideo();
     }
   }
 
@@ -85,10 +94,7 @@ class _EndingCutsceneOverlayState extends State<EndingCutsceneOverlay>
     if (value == null) return;
     _reported = value.position;
     _reportedAt = DateTime.now();
-    if (value.isCompleted && !_showEndCard) {
-      _watched = true;
-      _finishVideo();
-    }
+    if (value.isCompleted) _finishVideo();
   }
 
   void _pauseChanged() {
@@ -116,14 +122,25 @@ class _EndingCutsceneOverlayState extends State<EndingCutsceneOverlay>
   void _finishVideo() {
     if (_showEndCard) return;
     setState(() => _showEndCard = true);
+    _saving = _loadResults();
     final controller = _controller;
-    if (controller != null) unawaited(controller.pause());
+    if (controller != null && _ready) unawaited(controller.pause());
+  }
+
+  Future<void> _loadResults() async {
+    try {
+      final results = await widget.onEnding?.call();
+      if (mounted && results != null) setState(() => _results = results);
+    } on Object catch (error) {
+      debugPrint('Could not show the results: $error');
+    }
   }
 
   Future<void> _continue() async {
     if (_leaving) return;
     setState(() => _leaving = true);
-    await widget.onFinished(watched: _watched);
+    await _saving;
+    await widget.onFinished();
   }
 
   @override
@@ -214,10 +231,18 @@ class _EndingCutsceneOverlayState extends State<EndingCutsceneOverlay>
                 ),
               ),
             if (_showEndCard)
-              _EndCard(
-                name: widget.playerName,
-                leaving: _leaving,
-                onContinue: _continue,
+              TweenAnimationBuilder<double>(
+                tween: Tween(begin: 0, end: 1),
+                duration: const Duration(milliseconds: 900),
+                curve: Curves.easeOut,
+                builder: (context, opacity, child) =>
+                    Opacity(opacity: opacity, child: child),
+                child: GameResultsFrame(
+                  name: widget.playerName,
+                  avatar: _Avatar(images: widget.avatarImages, size: 60),
+                  stats: _results,
+                  onContinue: _leaving ? null : _continue,
+                ),
               ),
           ],
         ),
@@ -380,138 +405,4 @@ class _FacePainter extends CustomPainter {
   @override
   bool shouldRepaint(covariant _FacePainter oldDelegate) =>
       !identical(oldDelegate.layers, layers);
-}
-
-class _EndCard extends StatefulWidget {
-  const _EndCard({
-    required this.name,
-    required this.leaving,
-    required this.onContinue,
-  });
-
-  final String name;
-  final bool leaving;
-  final VoidCallback onContinue;
-
-  @override
-  State<_EndCard> createState() => _EndCardState();
-}
-
-class _EndCardState extends State<_EndCard>
-    with SingleTickerProviderStateMixin {
-  late final AnimationController _fade = AnimationController(
-    vsync: this,
-    duration: const Duration(milliseconds: 1400),
-  )..forward();
-
-  @override
-  void dispose() {
-    _fade.dispose();
-    super.dispose();
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final compact = MediaQuery.sizeOf(context).height < 420;
-    return FadeTransition(
-      opacity: CurvedAnimation(parent: _fade, curve: Curves.easeOut),
-      child: DecoratedBox(
-        decoration: const BoxDecoration(
-          gradient: RadialGradient(
-            radius: 1.1,
-            colors: [Color(0xFF241250), Color(0xFF07041A)],
-          ),
-        ),
-        child: SafeArea(
-          child: Center(
-            child: SingleChildScrollView(
-              padding: const EdgeInsets.all(24),
-              child: ConstrainedBox(
-                constraints: const BoxConstraints(maxWidth: 640),
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Text(
-                      'THE END',
-                      key: const ValueKey('ending-the-end'),
-                      style: TextStyle(
-                        fontFamily: endingFontFamily,
-                        fontSize: compact ? 44 : 60,
-                        letterSpacing: 6,
-                        color: _gold,
-                        fontVariations: const [FontVariation('wght', 700)],
-                        shadows: const [
-                          Shadow(color: Color(0xAAFF9A3C), blurRadius: 24),
-                          Shadow(
-                            color: Color(0xFF7A3E00),
-                            offset: Offset(0, 4),
-                          ),
-                        ],
-                      ),
-                    ),
-                    SizedBox(height: compact ? 14 : 22),
-                    Text(
-                      '"$endingLastWords"',
-                      textAlign: TextAlign.center,
-                      style: TextStyle(
-                        fontFamily: endingFontFamily,
-                        fontSize: compact ? 19 : 23,
-                        height: 1.4,
-                        color: Colors.white,
-                        shadows: const [
-                          Shadow(color: Color(0x888F6BFF), blurRadius: 14),
-                        ],
-                      ),
-                    ),
-                    const SizedBox(height: 8),
-                    Text(
-                      '- ${widget.name}',
-                      style: const TextStyle(
-                        fontFamily: endingFontFamily,
-                        fontSize: 17,
-                        color: _lavender,
-                      ),
-                    ),
-                    SizedBox(height: compact ? 16 : 26),
-                    Text(
-                      'Thank you for playing CODENECT!',
-                      textAlign: TextAlign.center,
-                      style: TextStyle(
-                        fontFamily: endingFontFamily,
-                        fontSize: compact ? 16 : 18,
-                        color: const Color(0xFFE7E4F2),
-                      ),
-                    ),
-                    SizedBox(height: compact ? 16 : 24),
-                    FilledButton(
-                      key: const ValueKey('ending-continue'),
-                      onPressed: widget.leaving ? null : widget.onContinue,
-                      style: FilledButton.styleFrom(
-                        backgroundColor: _gold,
-                        foregroundColor: const Color(0xFF150B34),
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 28,
-                          vertical: 14,
-                        ),
-                        shape: const RoundedRectangleBorder(),
-                      ),
-                      child: const Text(
-                        'CONTINUE',
-                        style: TextStyle(
-                          fontFamily: endingFontFamily,
-                          fontSize: 18,
-                          letterSpacing: 2,
-                          fontVariations: [FontVariation('wght', 700)],
-                        ),
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-            ),
-          ),
-        ),
-      ),
-    );
-  }
 }

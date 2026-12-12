@@ -15,6 +15,8 @@ import 'account_pages.dart';
 import 'leaderboard_page.dart';
 import 'lobby_section_page.dart';
 import '../services/connection_status.dart';
+import '../services/offline_game_progress_store.dart';
+import '../ui/play_again_dialog.dart';
 import '../ui/offline_badge.dart';
 
 /// The lobby is drawn with native widgets on a 844x390 landscape stage.
@@ -205,7 +207,39 @@ class _LobbyScreenState extends State<LobbyScreen> {
     }
   }
 
+  /// Opens the game; a player who finished it first chooses between walking
+  /// around and playing again.
   Future<void> _openGame() async {
+    if (!_stats.finishedGame) return _enterGame();
+    final replayId = replayUserId(widget.userId);
+    PlayerStats replay;
+    try {
+      replay = await PlayerStatsService().load(replayId);
+    } on Object catch (error) {
+      debugPrint('Could not load second-game progress: $error');
+      _showProgressMessage(
+        'Could not load your second-game progress. Please try again.',
+      );
+      return;
+    }
+    if (!mounted) return;
+    final choice = await showPlayAgainDialog(
+      context,
+      replayLevel: replay.started && !replay.finishedGame ? replay.level : null,
+    );
+    if (!mounted || choice == null) return;
+    switch (choice) {
+      case AfterGameChoice.explore:
+        return _enterGame(freeWalk: true);
+      case AfterGameChoice.continuePlaying:
+        return _enterGame(userId: replayId);
+      case AfterGameChoice.playAgain:
+        await OfflineGameProgressStore.instance.clear(replayId);
+        if (mounted) await _enterGame(userId: replayId);
+    }
+  }
+
+  Future<void> _enterGame({String? userId, bool freeWalk = false}) async {
     final reset = await Navigator.of(context).push<bool>(
       MaterialPageRoute(
         builder: (_) => RoomScreen(
@@ -214,12 +248,14 @@ class _LobbyScreenState extends State<LobbyScreen> {
               ? PlayerOutfit.male
               : PlayerOutfit.female,
           initialLook: PlayerLook.of(widget.player),
-          userId: widget.userId,
-          resetProgressOnReturn: widget.resetProgressOnReturn,
+          userId: userId ?? widget.userId,
+          startAtTown: freeWalk,
+          freeWalk: freeWalk,
+          resetProgressOnReturn: widget.resetProgressOnReturn && !freeWalk,
         ),
       ),
     );
-    widget.onReturnFromGame?.call();
+    if (userId == null) widget.onReturnFromGame?.call();
     await _loadStats();
     if (reset == true && mounted) await _loadProgress();
   }

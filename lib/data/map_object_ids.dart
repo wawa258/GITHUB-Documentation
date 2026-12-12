@@ -33,6 +33,7 @@ class MapObjectIds {
   static const schoolTeacher2 = 'school_npc_teacher_2';
   static const schoolPrincipal = 'school_npc_principal';
   static const schoolPc = 'Mr. Cruz PC';
+  static const schoolPcLevel4 = 'Ms. Santos PC';
   static const schoolTeacherCharacter = 'Mr. Cruz';
   static const schoolTeacherLevel4Character = 'Ms. Santos';
   static const door1 = 'door_1';
@@ -72,6 +73,10 @@ class MapObjectIds {
   static const busStationNpc = 'Mang Rodel';
   static const airportTerminalPc = 'PC_interact_area';
   static const airportTerminalNpc = 'Captain Lim';
+
+  /// The boarding gate in the terminal: after the last level the player
+  /// walks into it and the ending plays.
+  static const endingDoor = 'DOOR-for the ending';
 }
 
 /// Computers whose task is not connected yet. They show a short message.
@@ -91,6 +96,9 @@ enum MapTriggerAction {
   townDoor,
   lockedDoor,
   miaExit,
+
+  /// The boarding gate that ends the game ([MapObjectIds.endingDoor]).
+  endingDoor,
 
   /// A computer without a task yet: shows [MapTriggerDefinition.lockedMessage].
   idlePc,
@@ -150,6 +158,7 @@ const mapObjectMaps = <String, MapObjectMapDefinition>{
       MapObjectIds.schoolSpawn,
       MapObjectIds.schoolExit,
       MapObjectIds.schoolPc,
+      MapObjectIds.schoolPcLevel4,
       MapObjectIds.schoolTeacherCharacter,
       MapObjectIds.schoolTeacherLevel4Character,
     },
@@ -218,6 +227,7 @@ const mapObjectMaps = <String, MapObjectMapDefinition>{
       MapObjectIds.interiorExit,
       MapObjectIds.airportTerminalPc,
       MapObjectIds.airportTerminalNpc,
+      MapObjectIds.endingDoor,
     },
   ),
   MapNames.airport: MapObjectMapDefinition(
@@ -340,6 +350,11 @@ const mapTriggerRegistry = <MapTriggerDefinition>[
     action: MapTriggerAction.townDoor,
     targetMap: MapNames.airport,
     targetDoorId: MapObjectIds.airportTerminalDoor,
+  ),
+  MapTriggerDefinition(
+    mapName: MapNames.airportTerminal,
+    objectId: MapObjectIds.endingDoor,
+    action: MapTriggerAction.endingDoor,
   ),
   MapTriggerDefinition(
     mapName: MapNames.airportTerminal,
@@ -483,6 +498,11 @@ const mapTriggerRegistry = <MapTriggerDefinition>[
   MapTriggerDefinition(
     mapName: MapNames.schoolInterior,
     objectId: MapObjectIds.schoolPc,
+    action: MapTriggerAction.schoolPc,
+  ),
+  MapTriggerDefinition(
+    mapName: MapNames.schoolInterior,
+    objectId: MapObjectIds.schoolPcLevel4,
     action: MapTriggerAction.schoolPc,
   ),
   MapTriggerDefinition(

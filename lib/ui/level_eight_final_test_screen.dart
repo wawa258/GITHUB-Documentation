@@ -274,6 +274,84 @@ void checkOut() {
     });
   }
 
+  FinalTestGuide? get _guide {
+    final room = _rooms.firstWhere((room) => room.number == 101);
+    switch (_inputMode) {
+      case _HotelInput.choice:
+        if (!_viewedRooms) {
+          return const FinalTestGuide(
+            '1',
+            'Choice 1 shows the rooms. Room 101 must be available.',
+          );
+        }
+        if (!_reservationSucceeded || !_secondReservationRejected) {
+          if (room.occupied && !_reservationSucceeded) {
+            return const FinalTestGuide(
+              '3',
+              'Room 101 is booked for the wrong number of nights. Check it out '
+                  'first.',
+            );
+          }
+          return room.occupied
+              ? const FinalTestGuide(
+                  '2',
+                  'Try to reserve room 101 again. The program must say no.',
+                )
+              : const FinalTestGuide(
+                  '2',
+                  'Choice 2 reserves a room. Reserve room 101 for 3 nights.',
+                );
+        }
+        if (!_checkoutCompleted) {
+          return room.occupied
+              ? const FinalTestGuide(
+                  '3',
+                  'Choice 3 checks a guest out and shows the bill.',
+                )
+              : const FinalTestGuide(
+                  '2',
+                  'Reserve room 101 for 3 nights, so its bill can be checked.',
+                );
+        }
+        if (!_viewedRoomAvailableAfterCheckout) {
+          return room.occupied
+              ? const FinalTestGuide(
+                  '3',
+                  'Check room 101 out again, so that it is free.',
+                )
+              : const FinalTestGuide(
+                  '1',
+                  'Look at the rooms again. Room 101 must be available.',
+                );
+        }
+        return const FinalTestGuide(
+          '4',
+          'Everything works! Choice 4 closes the program and ends the test.',
+        );
+      case _HotelInput.reserveRoomNumber:
+        return FinalTestGuide(
+          '101',
+          room.occupied
+              ? 'Room 101 is taken, so the program must refuse it.'
+              : 'This is the number of the room to reserve.',
+        );
+      case _HotelInput.nights:
+        return const FinalTestGuide(
+          '3',
+          'The guest stays 3 nights: 3 x 1000 = 3000.',
+        );
+      case _HotelInput.checkoutRoomNumber:
+        return FinalTestGuide(
+          '101',
+          room.occupied
+              ? 'The guest in room 101 is leaving.'
+              : 'Nobody is in room 101, so this goes back to the menu.',
+        );
+      case _HotelInput.none:
+        return null;
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final checklist = FinalTestChecklist(
@@ -281,14 +359,16 @@ void checkOut() {
           ? _testPassed
                 ? 'Test result: View Rooms, Reserve Room and Check Out all work. The second booking of room 101 is refused, the bill is 3 × 1000 = 3000.00, and the room is free again after check-out.'
                 : 'Test incomplete. View rooms, reserve room 101 for 3 nights, try reserving it again, check it out, view its free status, then exit.'
-          : 'View rooms, reserve room 101 twice, check out, and verify it is available again.',
+          : 'Follow the yellow box: it always shows the next step, even after a '
+                'mistake.',
+      guide: _guide,
       items: [
-        ('View the room list', _viewedRooms),
-        ('Reserve room 101 for 3 nights', _reservationSucceeded),
-        ('Reject the duplicate reservation', _secondReservationRejected),
-        ('Calculate the 3000.00 bill', _checkoutCompleted),
-        ('Show room 101 available again', _viewedRoomAvailableAfterCheckout),
-        ('Exit the menu', _hasExited),
+        ('View the rooms (choice 1)', _viewedRooms),
+        ('Reserve 101 for 3 nights (choice 2)', _reservationSucceeded),
+        ('Reserve 101 again: refused', _secondReservationRejected),
+        ('Check out 101: 3000 (choice 3)', _checkoutCompleted),
+        ('View again: 101 is available', _viewedRoomAvailableAfterCheckout),
+        ('Exit with choice 4', _hasExited),
       ],
       passed: _testPassed,
       continueKey: const ValueKey('hotel-final-test-continue'),

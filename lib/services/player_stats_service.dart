@@ -89,6 +89,14 @@ class PlayerStats {
       levelTasksTotal == 0 ? 0 : levelTasksDone / levelTasksTotal;
 
   bool isDone(int number) => levelsDone.contains(number);
+
+  /// The last level is done and the player flew off: nothing is left to do
+  /// but play again or walk around.
+  bool get finishedGame =>
+      isDone(storyLevels.last.number) && journey.endingWatched;
+
+  /// A game was started: the player has been somewhere or done something.
+  bool get started => flow.lastMapName != null || tasksDone > 0;
 }
 
 /// Reads [PlayerStats] from the progress saved on the phone (works offline).

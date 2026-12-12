@@ -253,7 +253,9 @@ void cancelSeat() {
         row > _seats.length ||
         column < 1 ||
         column > _seats.first.length) {
-      if (!reserve && row == 15) _invalidRowRejected = true;
+      if (row == null || row < 1 || row > _seats.length) {
+        _invalidRowRejected = true;
+      }
       _append('Invalid seat.');
       _pendingRow = null;
       _showMenu();
@@ -280,6 +282,89 @@ void cancelSeat() {
     _showMenu();
   }
 
+  /// Row 2, seat 3 is booked right now.
+  bool get _targetTaken => _seats[1][2];
+
+  bool get _mustReserve =>
+      !_targetTaken &&
+      (!_reservedTargetSeat || !_viewedReservedSeat || !_cancelledTargetSeat);
+
+  bool get _mustCancel =>
+      _targetTaken &&
+      _viewedReservedSeat &&
+      (!_cancelledTargetSeat || !_viewedCancelledSeat);
+
+  FinalTestGuide? get _guide {
+    switch (_inputMode) {
+      case _BusInput.choice:
+        if (!_viewedSeats) {
+          return const FinalTestGuide(
+            '1',
+            'Choice 1 shows the seats. 0 is free and X is taken.',
+          );
+        }
+        if (_mustReserve) {
+          return const FinalTestGuide(
+            '2',
+            'Choice 2 reserves a seat. Reserve row 2, seat 3.',
+          );
+        }
+        if (!_viewedReservedSeat) {
+          return const FinalTestGuide(
+            '1',
+            'Look at the seats. Row 2, seat 3 must be an X.',
+          );
+        }
+        if (_mustCancel) {
+          return const FinalTestGuide(
+            '3',
+            'Choice 3 cancels a seat. Cancel row 2, seat 3.',
+          );
+        }
+        if (!_viewedCancelledSeat) {
+          return const FinalTestGuide(
+            '1',
+            'Look at the seats again. Row 2, seat 3 must be a 0.',
+          );
+        }
+        if (!_invalidRowRejected) {
+          return const FinalTestGuide(
+            '2',
+            'Now try a row that does not exist. The program must say no.',
+          );
+        }
+        return const FinalTestGuide(
+          '4',
+          'Everything works! Choice 4 closes the program and ends the test.',
+        );
+      case _BusInput.reserveRow when _mustReserve:
+        return const FinalTestGuide('2', 'The row of the seat to reserve.');
+      case _BusInput.cancelRow when _mustCancel:
+        return const FinalTestGuide('2', 'The row of the seat to cancel.');
+      case _BusInput.reserveRow:
+      case _BusInput.cancelRow:
+        return const FinalTestGuide(
+          '15',
+          'The bus has only 10 rows, so row 15 must be refused.',
+        );
+      case _BusInput.reserveCol when _pendingRow == 2 && _mustReserve:
+      case _BusInput.cancelCol when _pendingRow == 2 && _mustCancel:
+        return const FinalTestGuide('3', 'The seat in row 2.');
+      case _BusInput.reserveCol:
+      case _BusInput.cancelCol:
+        final row = _pendingRow;
+        return row == null || row < 1 || row > _seats.length
+            ? const FinalTestGuide('1', 'Any seat. The row is already wrong.')
+            : FinalTestGuide(
+                '9',
+                'Row $row is not needed now. There is no seat 9, so nothing '
+                    'changes.',
+              );
+      case _BusInput.none:
+        return null;
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final checklist = FinalTestChecklist(
@@ -287,15 +372,17 @@ void cancelSeat() {
           ? _testPassed
                 ? 'Test result: Show Seats, Reserve Seat and Cancel Seat all work. Row 2, seat 3 shows as X, then opens again after the cancel, and row 15 is rejected as an invalid seat.'
                 : 'Test incomplete. Show the map, reserve and view row 2 seat 3, cancel and view it again, try row 15, then exit.'
-          : 'Reserve and cancel row 2, seat 3, then test invalid row 15.',
+          : 'Follow the yellow box: it always shows the next step, even after a '
+                'mistake.',
+      guide: _guide,
       items: [
-        ('Show the seat map', _viewedSeats),
-        ('Reserve row 2, seat 3', _reservedTargetSeat),
-        ('Show the reserved seat as X', _viewedReservedSeat),
-        ('Cancel row 2, seat 3', _cancelledTargetSeat),
-        ('Show the seat as free again', _viewedCancelledSeat),
-        ('Reject invalid row 15', _invalidRowRejected),
-        ('Exit the menu', _hasExited),
+        ('Show the seats (choice 1)', _viewedSeats),
+        ('Reserve row 2, seat 3 (choice 2)', _reservedTargetSeat),
+        ('Show the seats: it is an X', _viewedReservedSeat),
+        ('Cancel row 2, seat 3 (choice 3)', _cancelledTargetSeat),
+        ('Show the seats: it is free again', _viewedCancelledSeat),
+        ('Try row 15: it is refused', _invalidRowRejected),
+        ('Exit with choice 4', _hasExited),
       ],
       passed: _testPassed,
       continueKey: const ValueKey('bus-final-test-continue'),

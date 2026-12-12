@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="facebook_app_id" translatable="false">1463787699258167</string>
+    <!-- Facebook dashboard > App settings > ADVANCED > Security > Client token.
+         It ships inside the app. This is NOT the App Secret (App settings >
+         Basic); never put that here, anyone can read it out of the APK.
+         If it is empty, the Facebook button says sign-in is not ready. -->
+    <string name="facebook_client_token" translatable="false">96f20250b14ae5ad7c92851a397ac67b</string>
+</resources>

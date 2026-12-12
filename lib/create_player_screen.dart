@@ -2,6 +2,9 @@ import 'dart:async';
 import 'dart:ui' as ui;
 
 import 'package:flutter/material.dart';
+
+import 'ui/keyboard_lift.dart';
+
 import 'package:flutter/services.dart';
 import 'package:google_fonts/google_fonts.dart';
 
@@ -344,48 +347,55 @@ class _CreatePlayerScreenState extends State<CreatePlayerScreen> {
     final ready = _male != null && _female != null;
     return Scaffold(
       backgroundColor: const Color(0xFF07031A),
-      body: Center(
-        child: FittedBox(
-          fit: BoxFit.contain,
-          child: SizedBox(
-            width: 1280,
-            height: 720,
-            child: Stack(
-              fit: StackFit.expand,
-              children: [
-                const AnimatedCodenectBackground(),
-                const DecoratedBox(
-                  decoration: BoxDecoration(
-                    gradient: RadialGradient(
-                      center: Alignment(0, -0.2),
-                      radius: 0.75,
-                      colors: [
-                        Color(0x554B2A9C),
-                        Color(0x661F1052),
-                        Color(0x990D0620),
-                      ],
-                      stops: [0, 0.55, 1],
-                    ),
-                  ),
-                ),
-                const CustomPaint(painter: _GridPainter()),
-                if (_sheetLoadError != null)
-                  Center(
-                    child: Padding(
-                      padding: const EdgeInsets.all(32),
-                      child: Text(
-                        'Could not load the characters. Please restart the '
-                        'game.',
-                        textAlign: TextAlign.center,
-                        style: inter(14, Colors.white),
+      // The keyboard does not squeeze the screen: it slides up instead so
+      // the name box stays visible.
+      resizeToAvoidBottomInset: false,
+      body: KeyboardLift(
+        child: Center(
+          child: FittedBox(
+            fit: BoxFit.contain,
+            child: SizedBox(
+              width: 1280,
+              height: 720,
+              child: Stack(
+                fit: StackFit.expand,
+                children: [
+                  const AnimatedCodenectBackground(),
+                  const DecoratedBox(
+                    decoration: BoxDecoration(
+                      gradient: RadialGradient(
+                        center: Alignment(0, -0.2),
+                        radius: 0.75,
+                        colors: [
+                          Color(0x554B2A9C),
+                          Color(0x661F1052),
+                          Color(0x990D0620),
+                        ],
+                        stops: [0, 0.55, 1],
                       ),
                     ),
-                  )
-                else if (ready)
-                  _content()
-                else
-                  const Center(child: CircularProgressIndicator(color: cGold)),
-              ],
+                  ),
+                  const CustomPaint(painter: _GridPainter()),
+                  if (_sheetLoadError != null)
+                    Center(
+                      child: Padding(
+                        padding: const EdgeInsets.all(32),
+                        child: Text(
+                          'Could not load the characters. Please restart the '
+                          'game.',
+                          textAlign: TextAlign.center,
+                          style: inter(14, Colors.white),
+                        ),
+                      ),
+                    )
+                  else if (ready)
+                    _content()
+                  else
+                    const Center(
+                      child: CircularProgressIndicator(color: cGold),
+                    ),
+                ],
+              ),
             ),
           ),
         ),

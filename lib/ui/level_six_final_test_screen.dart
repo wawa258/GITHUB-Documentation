@@ -104,25 +104,91 @@ void viewBills() {
   _WaterInput _inputMode = _WaterInput.none;
   final List<_WaterCustomer> _customers = [];
   String _draftName = '';
-  bool _computed = false;
   bool _viewedCorrectBills = false;
   bool _hasRun = false;
   bool _hasExited = false;
 
-  bool get _testPassed =>
-      _customers.length == 3 &&
-      _computed &&
-      _viewedCorrectBills &&
-      _hasExited &&
-      _customers.any(
-        (customer) => customer.name == 'Rosa' && customer.usage == 8,
-      ) &&
-      _customers.any(
-        (customer) => customer.name == 'Pedro' && customer.usage == 18,
-      ) &&
-      _customers.any(
-        (customer) => customer.name == 'Lito' && customer.usage == 25,
-      );
+  /// The customers to test, with the units each one used: one for every
+  /// price.
+  static const _wanted = [('Rosa', 8.0), ('Pedro', 18.0), ('Lito', 25.0)];
+
+  static bool _named(String name, String first) =>
+      name.toLowerCase().split(RegExp(r'\s+')).contains(first.toLowerCase());
+
+  /// The customer called [name] with the right units. One typed in with a
+  /// wrong reading can simply be added again.
+  _WaterCustomer? _added((String, double) wanted) => _customers
+      .where(
+        (customer) =>
+            _named(customer.name, wanted.$1) &&
+            (customer.usage - wanted.$2).abs() < 0.001,
+      )
+      .firstOrNull;
+
+  bool get _allAdded => _wanted.every((wanted) => _added(wanted) != null);
+
+  bool get _computed =>
+      _allAdded && _wanted.every((wanted) => _added(wanted)!.bill != null);
+
+  bool get _testPassed => _computed && _viewedCorrectBills && _hasExited;
+
+  static String _short(double value) => value == value.roundToDouble()
+      ? value.toStringAsFixed(0)
+      : value.toStringAsFixed(3);
+
+  FinalTestGuide? get _guide {
+    final missing = _wanted
+        .where((wanted) => _added(wanted) == null)
+        .firstOrNull;
+    switch (_inputMode) {
+      case _WaterInput.choice:
+        if (missing != null) {
+          return FinalTestGuide(
+            '1',
+            'Choice 1 adds a customer. Add ${missing.$1}, who used '
+                '${_short(missing.$2)} units.',
+          );
+        }
+        if (!_computed) {
+          return const FinalTestGuide(
+            '2',
+            'Choice 2 computes the bill of every customer.',
+          );
+        }
+        if (!_viewedCorrectBills) {
+          return const FinalTestGuide(
+            '3',
+            'Choice 3 shows the bills: Rosa 120, Pedro 360 and Lito 750.',
+          );
+        }
+        return const FinalTestGuide(
+          '4',
+          'Everything works! Choice 4 closes the program and ends the test.',
+        );
+      case _WaterInput.name:
+        return FinalTestGuide(
+          missing?.$1 ?? 'Carla',
+          'This is the customer\u2019s name.',
+        );
+      case _WaterInput.previous:
+        return const FinalTestGuide(
+          '100',
+          'The number on the water meter last month.',
+        );
+      case _WaterInput.current:
+        final wanted = _wanted
+            .where((wanted) => _named(_draftName, wanted.$1))
+            .firstOrNull;
+        final units = wanted?.$2 ?? 10;
+        return FinalTestGuide(
+          _short(_draftPrevious + units),
+          'The number this month: ${_short(_draftPrevious)} + '
+              '${_short(units)} units used.',
+        );
+      case _WaterInput.none:
+        return null;
+    }
+  }
 
   @override
   void dispose() {
@@ -157,7 +223,6 @@ void viewBills() {
       _inputController.clear();
       _customers.clear();
       _draftName = '';
-      _computed = false;
       _viewedCorrectBills = false;
       _hasRun = true;
       _hasExited = false;
@@ -181,32 +246,18 @@ void viewBills() {
               _append('Name:');
               _inputMode = _WaterInput.name;
             case '2':
-              _computed = true;
+              for (final customer in _customers) {
+                customer.bill = _bill(customer.usage);
+              }
               _append('Bills computed');
               _showMenu();
             case '3':
+              if (_customers.isEmpty) _append('No customers yet.');
               for (final customer in _customers) {
-                final bill = _bill(customer.usage);
+                final bill = customer.bill ?? 0;
                 _append('${customer.name}: ${bill.toStringAsFixed(2)}');
               }
-              if (_customers.length == 3) {
-                _viewedCorrectBills =
-                    _customers.any(
-                      (customer) =>
-                          customer.name == 'Pedro' &&
-                          _bill(customer.usage) == 360,
-                    ) &&
-                    _customers.any(
-                      (customer) =>
-                          customer.name == 'Rosa' &&
-                          _bill(customer.usage) == 120,
-                    ) &&
-                    _customers.any(
-                      (customer) =>
-                          customer.name == 'Lito' &&
-                          _bill(customer.usage) == 750,
-                    );
-              }
+              if (_computed) _viewedCorrectBills = true;
               _showMenu();
             case '4':
               _append('Goodbye');
@@ -262,29 +313,18 @@ void viewBills() {
           ? _testPassed
                 ? 'Test result: Add Customer, Compute Bill and View Bills all work. Rosa pays the low rate, Pedro the medium rate, and Lito’s 25 units now get the highest rate.'
                 : 'Test incomplete. Add Rosa, Pedro and Lito with the required usage, then compute, view and exit.'
-          : 'Add three customers, compute bills, view them, then exit.',
+          : 'Follow the yellow box: it always shows the next step, even after a '
+                'mistake.',
+      guide: _guide,
       items: [
-        (
-          'Rosa at 8 units',
-          _customers.any(
-            (customer) => customer.name == 'Rosa' && customer.usage == 8,
+        for (final wanted in _wanted)
+          (
+            'Add ${wanted.$1}: ${_short(wanted.$2)} units (choice 1)',
+            _added(wanted) != null,
           ),
-        ),
-        (
-          'Pedro at 18 units',
-          _customers.any(
-            (customer) => customer.name == 'Pedro' && customer.usage == 18,
-          ),
-        ),
-        (
-          'Lito at 25 units',
-          _customers.any(
-            (customer) => customer.name == 'Lito' && customer.usage == 25,
-          ),
-        ),
-        ('Compute all bills', _computed),
-        ('View correct bills', _viewedCorrectBills),
-        ('Exit the menu', _hasExited),
+        ('Compute the bills (choice 2)', _computed),
+        ('View the bills (choice 3)', _viewedCorrectBills),
+        ('Exit with choice 4', _hasExited),
       ],
       passed: _testPassed,
       continueKey: const ValueKey('water-final-test-continue'),
@@ -333,8 +373,11 @@ void viewBills() {
 enum _WaterInput { none, choice, name, previous, current }
 
 class _WaterCustomer {
-  const _WaterCustomer({required this.name, required this.usage});
+  _WaterCustomer({required this.name, required this.usage});
 
   final String name;
   final double usage;
+
+  /// Null until the bills are computed.
+  double? bill;
 }

@@ -206,9 +206,8 @@ void viewReport();
               _inputMode = _ProgramInput.none;
               _hasExited = true;
               _testPassed =
-                  _students.length == 3 &&
-                  _attendance.length == 3 &&
-                  _attendance.where((status) => status == 'P').length == 2 &&
+                  _students.length >= 3 &&
+                  _presentCount == 2 &&
                   _hasRejectedX &&
                   _usedAddStudent &&
                   _usedMarkAttendance &&
@@ -259,6 +258,64 @@ void viewReport();
     _inputMode = _ProgramInput.attendance;
   }
 
+  int get _presentCount =>
+      _attendance.where((status) => status == 'P').length;
+
+  bool get _marked => _usedMarkAttendance && _presentCount == 2;
+
+  static const _exampleStudents = ['Maria Santos', 'Juan Cruz', 'Ana Diaz'];
+
+  FinalTestGuide? get _guide {
+    switch (_inputMode) {
+      case _ProgramInput.choice:
+        if (_students.length < 3) {
+          return FinalTestGuide(
+            '1',
+            'Choice 1 adds a student. You need three '
+                '(${_students.length} so far).',
+          );
+        }
+        if (!_marked || !_hasRejectedX) {
+          return const FinalTestGuide(
+            '2',
+            'Choice 2 asks who is present (P) and who is absent (A).',
+          );
+        }
+        if (!_reportShowsTwoPresent) {
+          return const FinalTestGuide(
+            '3',
+            'Choice 3 shows the report. It must say 2 students are present.',
+          );
+        }
+        return const FinalTestGuide(
+          '4',
+          'Everything works! Choice 4 closes the program and ends the test.',
+        );
+      case _ProgramInput.studentName:
+        return FinalTestGuide(
+          _exampleStudents[_students.length % _exampleStudents.length],
+          'This is the student\u2019s name. You can also type your own.',
+        );
+      case _ProgramInput.attendance:
+        final name = _students[_studentToMark];
+        if (!_hasRejectedX) {
+          return const FinalTestGuide(
+            'X',
+            'X is wrong on purpose. The program must refuse it and ask again.',
+          );
+        }
+        final present = _attendance
+            .take(_studentToMark)
+            .where((status) => status == 'P')
+            .length;
+        return present < 2
+            ? FinalTestGuide('P', '$name is present. Mark two students P.')
+            : FinalTestGuide('A', '$name is absent. Two are already present.');
+      case _ProgramInput.none:
+        return null;
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final inputEnabled =
@@ -297,15 +354,13 @@ void viewReport();
       finished: _hasExited,
       checklist: FinalTestChecklist(
         description:
-            'Use each menu choice. Enter X once during attendance, then valid '
-            'P/A marks that leave exactly two students present.',
+            'Follow the yellow box: it always shows the next step, even after a '
+            'mistake.',
+        guide: _guide,
         items: [
-          ('Add three students (choice 1)', _students.length == 3),
-          (
-            'Mark all three (choice 2)',
-            _usedMarkAttendance && _attendance.length == 3,
-          ),
-          ('Reject X and ask again', _hasRejectedX),
+          ('Add three students (choice 1)', _students.length >= 3),
+          ('Mark two of them present (choice 2)', _marked),
+          ('Type X once: it must be refused', _hasRejectedX),
           ('View report: Present: 2 (choice 3)', _reportShowsTwoPresent),
           ('Exit with choice 4', _hasExited && _testPassed),
         ],

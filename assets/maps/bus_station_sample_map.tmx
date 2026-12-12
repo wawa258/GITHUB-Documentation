@@ -2,7 +2,7 @@
 <map version="1.10" tiledversion="1.12.2" orientation="orthogonal" renderorder="right-down" width="24" height="17" tilewidth="32" tileheight="32" infinite="0" nextlayerid="13" nextobjectid="45">
  <tileset firstgid="1" source="bus_station_tileset.tsx"/>
  <tileset firstgid="121" source="tilesets/task_room_office.tsx"/>
- <tileset firstgid="1185" source="Male 11-1.tsx"/>
+ <tileset firstgid="1193" source="Male 11-1.tsx"/>
  <layer id="1" name="floor_walls" width="24" height="17">
   <data encoding="csv">
 12,17,13,13,13,13,13,13,13,13,13,13,13,13,13,13,13,13,13,13,13,13,18,12,
@@ -87,8 +87,11 @@
 0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0
 </data>
  </layer>
+ <objectgroup id="6" name="NPC">
+  <object id="38" name="Mang Rodel" gid="1194" x="671.029" y="121.895" width="32" height="32"/>
+ </objectgroup>
  <objectgroup id="8" name="player">
-  <object id="42" name="spawn_point" x="283.249" y="132.584">
+  <object id="42" name="spawn_point" x="287.479" y="127.251">
    <point/>
   </object>
  </objectgroup>
@@ -184,9 +187,9 @@
   <object id="26" x="74.9016" y="460.602" width="11.1922" height="13.775"/>
   <object id="27" x="288.414" y="426.164" width="61.9876" height="17.2188"/>
   <object id="28" x="291.858" y="354.707" width="117.949" height="24.9672"/>
-  <object id="29" x="519.146" y="388.283" width="17.2188" height="57.6829"/>
+  <object id="29" x="519.146" y="416.283" width="17.2188" height="29.6829"/>
   <object id="30" x="581.994" y="421.86" width="23.2453" height="20.6625"/>
-  <object id="31" x="610.405" y="390.005" width="59.4047" height="54.2391"/>
+  <object id="31" x="610.405" y="417.505" width="59.4047" height="25.7391"/>
   <object id="32" x="674.976" y="422.721" width="26.6891" height="21.5235"/>
   <object id="33" x="674.115" y="321.13" width="25.8281" height="25.8281"/>
   <object id="34" x="495.04" y="260.864" width="0.860938" height="118.809"/>
@@ -197,9 +200,6 @@
  </objectgroup>
  <objectgroup id="9" name="EXIT">
   <object id="44" name="exit _door" x="260.003" y="76.6235" width="55.1001" height="16.3578"/>
- </objectgroup>
- <objectgroup id="6" name="NPC">
-  <object id="38" name="Mang Rodel" gid="1186" x="671.029" y="121.895" width="32" height="32"/>
  </objectgroup>
  <objectgroup id="7" name="interact">
   <object id="39" name="PC_interact_area" x="482.986" y="93.8423" width="57.6829" height="47.3516"/>

@@ -59,6 +59,8 @@ const l10FinaleDialogue = [
   ),
   DialogueLine(
     speaker: 'Captain Lim',
-    text: 'Then let us get this plane in the air.',
+    text:
+        'Your plane is waiting at the boarding gate. Follow the gold arrows '
+        'and walk in when you are ready to fly.',
   ),
 ];

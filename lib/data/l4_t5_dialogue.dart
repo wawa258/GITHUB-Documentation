@@ -1,7 +1,7 @@
 import 'l1_t1_dialogue.dart';
 
 const l4T5TalkToTeacherHint = 'Talk to Ms. Santos to start Task 5';
-const l4T5GoToComputerHint = 'Go to the school computer to finish Task 5';
+const l4T5GoToComputerHint = 'Go to Ms. Santos’s computer to finish Task 5';
 const l4T5TaskCompleteHint = 'Level 4 Task 5 complete';
 const l4T5TalkToTeacherFirstMessage = 'Talk to Ms. Santos to start Task 5.';
 const l4T5TaskAlreadyCompletedMessage = 'Level 4 Task 5 already completed.';

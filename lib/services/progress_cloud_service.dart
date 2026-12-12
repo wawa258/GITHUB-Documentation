@@ -79,6 +79,85 @@ Map<String, Object?> progressDocument(PlayerStats stats) {
   };
 }
 
+/// True when uploading [local] would remove progress already visible to the
+/// admin. This protects a cloud record when a phone has been reinstalled and
+/// no full cloud save was available to restore its local database.
+bool cloudProgressIsAheadOfLocal(
+  PlayerStats local,
+  Map<String, dynamic> cloud,
+) {
+  int number(Object? value) => value is num ? value.toInt() : 0;
+
+  if (number(cloud['level']) > local.level ||
+      number(cloud['tasksDone']) > local.tasksDone) {
+    return true;
+  }
+  final cloudLevels = cloud['levelsDone'];
+  if (cloudLevels is List &&
+      cloudLevels.any(
+        (level) => level is num && !local.isDone(level.toInt()),
+      )) {
+    return true;
+  }
+
+  final cloudStory = cloud['story'];
+  if (cloudStory is Map) {
+    if ((cloudStory['tutorialCompleted'] == true &&
+            !local.flow.tutorialCompleted) ||
+        (cloudStory['tutorialSkipped'] == true &&
+            !local.flow.tutorialSkipped) ||
+        (cloudStory['busRideSeen'] == true && !local.flow.busVideoSeen) ||
+        (cloudStory['metMia'] == true && !local.flow.introDialogueSeen) ||
+        (cloudStory['lastMap'] is String && local.flow.lastMapName == null)) {
+      return true;
+    }
+  }
+
+  final cloudJourney = cloud['journey'];
+  if (cloudJourney is Map) {
+    final counters = {
+      'playSeconds': local.journey.playSeconds,
+      'sessions': local.journey.sessions,
+      'tilesWalked': local.journey.tilesWalked,
+      'doorsEntered': local.journey.doorsEntered,
+      'peopleTalkedTo': local.journey.peopleTalkedTo,
+      'puzzlesOpened': local.journey.puzzlesOpened,
+    };
+    for (final entry in counters.entries) {
+      if (number(cloudJourney[entry.key]) > entry.value) return true;
+    }
+    if ((cloudJourney['gameFinished'] == true && !local.journey.gameFinished) ||
+        (cloudJourney['endingWatched'] == true &&
+            !local.journey.endingWatched)) {
+      return true;
+    }
+  }
+
+  final cloudTasks = cloud['tasks'];
+  if (cloudTasks is List) {
+    for (final task in cloudTasks.whereType<Map>()) {
+      final level = task['level'];
+      final taskNumber = task['task'];
+      if (level is! num || taskNumber is! num) continue;
+      ReportRow? localTask;
+      for (final row in local.rows) {
+        if (row.level == level.toInt() && row.task == taskNumber.toInt()) {
+          localTask = row;
+          break;
+        }
+      }
+      if (localTask == null) continue;
+      if ((task['done'] == true && localTask.status != TaskStatus.done) ||
+          number(task['attempts']) > localTask.attempts ||
+          number(task['wrongAnswers']) > localTask.wrongAnswers) {
+        return true;
+      }
+    }
+  }
+
+  return false;
+}
+
 /// Reads a student from their `users/{uid}` document (what the phone
 /// uploads with [progressDocument]).
 StudentSummary studentFromUserDoc(String uid, Map<String, dynamic> data) {

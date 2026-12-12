@@ -209,12 +209,8 @@ void showSummary() {
         for (final student in _students) {
           _append('${student.name}: ${student.average.toStringAsFixed(2)}');
         }
-        _viewedCorrectGrades =
-            _students.length == 2 &&
-            _students[0].name.toLowerCase() == 'ana' &&
-            _students[1].name.toLowerCase() == 'ben' &&
-            _students[0].average == 85 &&
-            _students[1].average == 75;
+        if (_students.isEmpty) _append('No students yet.');
+        _viewedCorrectGrades |= _anaAdded && _benAdded;
         _showMenu();
       case '3':
         if (_students.isEmpty) {
@@ -228,8 +224,7 @@ void showSummary() {
           _append('Class average: ${classAverage.toStringAsFixed(2)}');
           _append('Highest: ${highest.toStringAsFixed(2)}');
           _append('Lowest: ${lowest.toStringAsFixed(2)}');
-          _viewedCorrectSummary =
-              classAverage == 80 && highest == 85 && lowest == 75;
+          _viewedCorrectSummary |= _anaAdded && _benAdded;
         }
         _showMenu();
       case '4':
@@ -237,13 +232,10 @@ void showSummary() {
         _inputMode = _GradeInput.none;
         _hasExited = true;
         _testPassed =
+            _anaAdded &&
+            _benAdded &&
             _viewedCorrectGrades &&
-            _viewedCorrectSummary &&
-            _students.length == 2 &&
-            _students[0].name.toLowerCase() == 'ana' &&
-            _students[1].name.toLowerCase() == 'ben' &&
-            _students[0].average == 85 &&
-            _students[1].average == 75;
+            _viewedCorrectSummary;
         _append(
           _testPassed
               ? 'Test result: Add Grades, View Grades and Class Summary all work. The averages match the hand calculation, and the highest grade is now correct.'
@@ -274,6 +266,83 @@ void showSummary() {
     _draftName = null;
     _draftGrades.clear();
     _showMenu();
+  }
+
+  static bool _named(String name, String first) =>
+      name.toLowerCase().split(RegExp(r'\s+')).contains(first);
+
+  /// Whether [first] was added with the average worked out by hand. A
+  /// student typed in with wrong grades can simply be added again.
+  bool _added(String first, double average) => _students.any(
+    (student) =>
+        _named(student.name, first) && (student.average - average).abs() < 0.01,
+  );
+
+  bool get _anaAdded => _added('ana', 85);
+  bool get _benAdded => _added('ben', 75);
+
+  FinalTestGuide? get _guide {
+    switch (_inputMode) {
+      case _GradeInput.choice:
+        if (!_anaAdded) {
+          return const FinalTestGuide(
+            '1',
+            'Choice 1 adds a student. Add Ana with 80, 85 and 90.',
+          );
+        }
+        if (!_benAdded) {
+          return const FinalTestGuide(
+            '1',
+            'Choice 1 again. Add Ben with 70, 75 and 80.',
+          );
+        }
+        if (!_viewedCorrectGrades) {
+          return const FinalTestGuide(
+            '2',
+            'Choice 2 shows the averages: Ana 85.00 and Ben 75.00.',
+          );
+        }
+        if (!_viewedCorrectSummary) {
+          return const FinalTestGuide(
+            '3',
+            'Choice 3 shows the class average, the highest and the lowest.',
+          );
+        }
+        return const FinalTestGuide(
+          '4',
+          'Everything works! Choice 4 closes the program and ends the test.',
+        );
+      case _GradeInput.name:
+        return FinalTestGuide(
+          !_anaAdded
+              ? 'Ana'
+              : !_benAdded
+              ? 'Ben'
+              : 'Carl',
+          'This is the student\u2019s name.',
+        );
+      case _GradeInput.grade:
+        final name = _draftName ?? '';
+        final ben = _named(name, 'ben');
+        final grades = ben ? const [70, 75, 80] : const [80, 85, 90];
+        final index = _draftGrades.length;
+        final average = ben ? 75 : 85;
+        // The last grade makes up for a different first or second one, so
+        // the average still comes out right.
+        final grade = index < 2
+            ? grades[index].toDouble()
+            : average * 3 - _draftGrades.fold<double>(0, (a, b) => a + b);
+        return FinalTestGuide(
+          grade == grade.roundToDouble()
+              ? grade.toStringAsFixed(0)
+              : grade.toStringAsFixed(2),
+          index < 2
+              ? 'Grade ${index + 1} of 3 for $name.'
+              : 'The last grade for $name. The average becomes $average.',
+        );
+      case _GradeInput.none:
+        return null;
+    }
   }
 
   @override
@@ -314,20 +383,15 @@ void showSummary() {
       finished: _hasExited,
       checklist: FinalTestChecklist(
         description:
-            'Type 1, Ana, 80, 85, 90; then 1, Ben, 70, 75, 80; finish with '
-            '2, 3, 4.',
+            'Follow the yellow box: it always shows the next step, even after a '
+            'mistake.',
+        guide: _guide,
         items: [
-          (
-            'Add Ana (average 85)',
-            _students.any((student) => student.name.toLowerCase() == 'ana'),
-          ),
-          (
-            'Add Ben (average 75)',
-            _students.any((student) => student.name.toLowerCase() == 'ben'),
-          ),
-          ('View both averages', _viewedCorrectGrades),
-          ('Check class summary', _viewedCorrectSummary),
-          ('Exit (4)', _hasExited && _testPassed),
+          ('Add Ana: 80, 85, 90 (average 85)', _anaAdded),
+          ('Add Ben: 70, 75, 80 (average 75)', _benAdded),
+          ('View both averages (choice 2)', _viewedCorrectGrades),
+          ('View the class summary (choice 3)', _viewedCorrectSummary),
+          ('Exit with choice 4', _hasExited && _testPassed),
         ],
         passed: _testPassed,
         continueKey: const ValueKey('grade-final-test-continue'),

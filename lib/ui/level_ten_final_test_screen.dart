@@ -150,8 +150,112 @@ void saveFlight() {
       _cancelledTicket &&
       _viewedUpdatedMap &&
       _savedFlight &&
-      _savedTicketCount == 1 &&
+      _savedTicketCount > 0 &&
       _hasExited;
+
+  bool _hasClass(String seatClass) =>
+      _tickets.any((ticket) => ticket.seatClass == seatClass);
+
+  /// The class to book next, or null when nothing has to be booked.
+  String? get _toBook {
+    if (!_viewedBookedMap) {
+      if (!_hasClass('B')) return 'B';
+      if (!_hasClass('E')) return 'E';
+    }
+    // One ticket is cancelled and at least one has to stay on the flight.
+    return _tickets.length < (_cancelledTicket ? 1 : 2) ? 'E' : null;
+  }
+
+  /// A free seat, if possible not the one that was just cancelled.
+  String? get _freeSeat {
+    String? cancelled;
+    for (var row = 1; row <= _seats.length; row++) {
+      for (var column = 1; column <= _seats.first.length; column++) {
+        if (_seats[row - 1][column - 1]) continue;
+        if (row != _cancelRow || column != _cancelColumn) return '$row $column';
+        cancelled = '$row $column';
+      }
+    }
+    return cancelled;
+  }
+
+  /// A ticket has to be cancelled now: for the test, or to make room on a
+  /// full plane.
+  bool get _mustCancel => _toBook != null
+      ? _freeSeat == null
+      : _viewedBookedMap && !_cancelledTicket;
+
+  FinalTestGuide? get _guide {
+    final booking = _toBook;
+    final fare = booking == 'B' ? 'business' : 'economy';
+    switch (_inputMode) {
+      case _AirlineInput.choice:
+        if (_mustCancel) {
+          return const FinalTestGuide('3', 'Choice 3 cancels a ticket.');
+        }
+        if (booking != null) {
+          return FinalTestGuide(
+            '2',
+            'Choice 2 books a ticket. Book one in $fare class.',
+          );
+        }
+        if (!_viewedBookedMap) {
+          return const FinalTestGuide(
+            '1',
+            'Choice 1 shows the seats. The booked ones are an X.',
+          );
+        }
+        if (!_viewedUpdatedMap) {
+          return const FinalTestGuide(
+            '1',
+            'Look at the seats again. The cancelled one must be free.',
+          );
+        }
+        if (!_savedFlight) {
+          return const FinalTestGuide(
+            '4',
+            'Choice 4 saves the flight to a file.',
+          );
+        }
+        return const FinalTestGuide(
+          '5',
+          'Everything works! Choice 5 closes the program and ends the test.',
+        );
+      case _AirlineInput.name:
+        return FinalTestGuide(
+          booking == 'B' ? 'Ana Cruz' : 'Ben Reyes',
+          'This is the passenger\u2019s name. You can also type your own.',
+        );
+      case _AirlineInput.bookSeat:
+        final seat = _freeSeat ?? '1 1';
+        return FinalTestGuide(
+          seat,
+          'The row, a space, then the seat. Row ${seat.split(' ').first}, '
+              'seat ${seat.split(' ').last} is free.',
+        );
+      case _AirlineInput.seatClass:
+        return FinalTestGuide(
+          booking ?? 'E',
+          booking == 'B'
+              ? 'B is business class (5000).'
+              : 'E is economy class (2000).',
+        );
+      case _AirlineInput.cancelSeat:
+        if (!_mustCancel || _tickets.isEmpty) {
+          return const FinalTestGuide(
+            '9 9',
+            'Nothing to cancel now. There is no seat 9 9, so nothing changes.',
+          );
+        }
+        final ticket = _tickets.last;
+        return FinalTestGuide(
+          '${ticket.row} ${ticket.col}',
+          'The row, a space, then the seat of ${ticket.name}.',
+        );
+      case _AirlineInput.none:
+        return null;
+    }
+  }
 
   @override
   void dispose() {
@@ -194,7 +298,8 @@ void saveFlight() {
       _viewedBookedMap = true;
     }
     if (_cancelledTicket &&
-        _tickets.length == 1 &&
+        _viewedBookedMap &&
+        _tickets.isNotEmpty &&
         _cancelRow != null &&
         _cancelColumn != null &&
         !_seats[_cancelRow! - 1][_cancelColumn! - 1] &&
@@ -268,7 +373,7 @@ void saveFlight() {
           _append('Row and seat:');
           _inputMode = _AirlineInput.bookSeat;
         case _AirlineInput.bookSeat:
-          final values = text.split(RegExp(r'\s+'));
+          final values = text.split(RegExp(r'[\s,]+'));
           if (values.length != 2) {
             _append('Enter a row and seat number:');
             return;
@@ -297,6 +402,10 @@ void saveFlight() {
           final column = _draftColumn!;
           final classCode = seatClass;
           _seats[row - 1][column - 1] = true;
+          // Booking the cancelled seat again: nothing is cancelled anymore.
+          if (row == _cancelRow && column == _cancelColumn) {
+            _cancelledTicket = false;
+          }
           _tickets.add(
             _FlightTicket(
               name: _draftName,
@@ -312,7 +421,7 @@ void saveFlight() {
           _append('Ticket booked.');
           _showMenu();
         case _AirlineInput.cancelSeat:
-          final values = text.split(RegExp(r'\s+'));
+          final values = text.split(RegExp(r'[\s,]+'));
           if (values.length != 2) {
             _append('Enter a row and seat number:');
             return;
@@ -361,15 +470,17 @@ void saveFlight() {
           ? _testPassed
                 ? 'Test result: Show Seat Map, Book Ticket, Cancel Ticket and Save Flight all work. The map shows the booked seats, the cancelled seat is freed, and the flight is saved. The whole airport system passes.'
                 : 'Test incomplete. Book a business and economy ticket, view the map, cancel one, view it again, save the flight, then exit.'
-          : 'Book both fare classes, cancel one ticket, view the updated map, and save.',
+          : 'Follow the yellow box: it always shows the next step, even after a '
+                'mistake.',
+      guide: _guide,
       items: [
-        ('Book business ticket', _bookedBusiness),
-        ('Book economy ticket', _bookedEconomy),
-        ('View booked seats', _viewedBookedMap),
-        ('Cancel a ticket', _cancelledTicket),
-        ('View the freed seat', _viewedUpdatedMap),
-        ('Save the flight', _savedFlight && _savedTicketCount == 1),
-        ('Exit the menu', _hasExited),
+        ('Book a business ticket (choice 2)', _bookedBusiness),
+        ('Book an economy ticket (choice 2)', _bookedEconomy),
+        ('Show the seats (choice 1)', _viewedBookedMap),
+        ('Cancel a ticket (choice 3)', _cancelledTicket),
+        ('Show the seats: one is free again', _viewedUpdatedMap),
+        ('Save the flight (choice 4)', _savedFlight && _savedTicketCount > 0),
+        ('Exit with choice 5', _hasExited),
       ],
       passed: _testPassed,
       continueKey: const ValueKey('airplane-final-test-continue'),
