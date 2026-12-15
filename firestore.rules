@@ -6,13 +6,19 @@ rules_version = '2';
 // - The administrator (an account listed in admins/, made in the Firebase
 //   console) sees every player's progress on the admin website, can edit a
 //   player's name and section, remove a player, and make or restore backups.
-// - Activity history can be added to by its owner but never edited, so it
-//   stays a trustworthy record of sign-ins, score and profile changes.
+// - Activity history can be added to by its owner but never edited, back-
+//   dated or deleted (except together with the whole account), so it stays a
+//   trustworthy record of sign-ins, score and profile changes.
+// - What players write is checked for type and size, so a broken record
+//   cannot stop the admin website or the ranks from loading.
+// - Removing a player needs a password check in the last few minutes, and
+//   admin actions are kept in adminLog/, which nobody can change.
 // - A player removed by the administrator (removedAccounts/) can no longer
 //   write anything.
 // - Problem and security reports can be sent by any signed-in player and
 //   read only by the administrator.
 //
+// Test with:    cd tool/rules_test && npm install && npm test
 // Deploy with:  firebase deploy --only firestore:rules
 service cloud.firestore {
   match /databases/{database}/documents {
@@ -30,6 +36,17 @@ service cloud.firestore {
         && exists(/databases/$(database)/documents/admins/$(request.auth.uid));
     }
 
+    // An administrator who typed their password in the last 10 minutes, so an
+    // unlocked computer or an old session is not enough.
+    function isAdminConfirmed() {
+      return isAdmin()
+        && request.time.toMillis() - request.auth.token.auth_time * 1000 < 600000;
+    }
+
+    function isText(value, max) {
+      return value is string && value.size() <= max;
+    }
+
     function isRemoved(uid) {
       return exists(/databases/$(database)/documents/removedAccounts/$(uid));
     }
@@ -39,19 +56,42 @@ service cloud.firestore {
       return isOwner(uid) && !isRemoved(uid);
     }
 
+    // The fields the admin website reads have the right type and a sane size.
+    // Absent fields are fine: sign-in saves the profile before the character.
+    function validProfile(d) {
+      return isText(d.get('playerName', ''), 40)
+        && isText(d.get('email', ''), 320)
+        && d.get('player', {}) is map
+        && isText(d.get(['player', 'name'], ''), 40)
+        && isText(d.get(['player', 'fullName'], ''), 120)
+        && isText(d.get(['player', 'section'], ''), 80)
+        && d.get('progress', {}) is map
+        && d.get(['progress', 'level'], 1) is int
+        && d.get(['progress', 'level'], 1) >= 1
+        && d.get(['progress', 'level'], 1) <= 10
+        && d.get(['progress', 'tasks'], []) is list
+        && d.get(['progress', 'tasks'], []).size() <= 200
+        && d.get(['progress', 'levelsDone'], []) is list
+        && d.get(['progress', 'levelsDone'], []).size() <= 10
+        && d.get(['progress', 'journey'], {}) is map
+        && d.get(['progress', 'story'], {}) is map;
+    }
+
     // Player profile and readable progress (level, points, every task).
     match /users/{uid} {
       allow read: if isOwner(uid) || isAdmin();
       allow create, update: if (ownerCanWrite(uid)
-          && !('role' in request.resource.data))
+          && !('role' in request.resource.data)
+          && validProfile(request.resource.data))
         || isAdmin();
-      allow delete: if isOwner(uid) || isAdmin();
+      allow delete: if isOwner(uid) || isAdminConfirmed();
 
-      // The phone's full save (backup of its SQLite progress).
+      // The phone's full save (its SQLite progress as JSON text).
       match /gameSave/{doc} {
         allow read, delete: if isOwner(uid) || isAdmin();
         allow create, update: if (ownerCanWrite(uid)
-            && request.resource.data.data is map)
+            && request.resource.data.data is string
+            && isText(request.resource.data.hash, 100))
           || isAdmin();
       }
 
@@ -60,16 +100,22 @@ service cloud.firestore {
         allow create, update: if ownerCanWrite(uid) || isAdmin();
       }
 
-      // Activity history: append-only for the owner.
+      // Activity history: append-only for the owner, dated by the server. The
+      // owner can only delete it along with the account itself.
       match /activity/{eventId} {
         allow read: if isOwner(uid) || isAdmin();
         allow create: if (ownerCanWrite(uid)
             && request.resource.data.keys().hasOnly(['type', 'title', 'detail', 'platform', 'createdAt'])
-            && request.resource.data.title is string
-            && request.resource.data.title.size() <= 120)
+            && isText(request.resource.data.type, 40)
+            && isText(request.resource.data.title, 120)
+            && isText(request.resource.data.get('detail', ''), 500)
+            && isText(request.resource.data.get('platform', ''), 40)
+            && request.resource.data.createdAt == request.time)
           || isAdmin();
         allow update: if isAdmin();
-        allow delete: if isOwner(uid) || isAdmin();
+        allow delete: if isAdmin()
+          || (isOwner(uid)
+            && !existsAfter(/databases/$(database)/documents/users/$(uid)));
       }
     }
 
@@ -91,8 +137,10 @@ service cloud.firestore {
           && request.resource.data.tasksDone is int
           && request.resource.data.tasksDone >= 0
           && request.resource.data.tasksDone <= 200
-          && request.resource.data.characterName is string
-          && request.resource.data.characterName.size() <= 40)
+          && isText(request.resource.data.characterName, 40)
+          && isText(request.resource.data.get('section', ''), 80)
+          && request.resource.data.get('wrongAnswers', 0) is int
+          && request.resource.data.get('pointsReachedAt', 0) is int)
         || isAdmin();
       allow delete: if isOwner(uid) || isAdmin();
     }
@@ -100,16 +148,21 @@ service cloud.firestore {
     // Accounts removed by the administrator.
     match /removedAccounts/{uid} {
       allow read: if isOwner(uid) || isAdmin();
-      allow write: if isAdmin();
+      allow write: if isAdminConfirmed();
     }
 
     // Problem / security incident reports.
     match /reports/{reportId} {
       allow create: if (signedIn()
+          && request.resource.data.keys().hasOnly(['userId', 'email', 'category', 'message', 'platform', 'status', 'createdAt'])
           && request.resource.data.userId == request.auth.uid
-          && request.resource.data.message is string
+          && isText(request.resource.data.message, 1000)
           && request.resource.data.message.size() >= 10
-          && request.resource.data.message.size() <= 1000)
+          && isText(request.resource.data.category, 60)
+          && isText(request.resource.data.get('email', ''), 320)
+          && isText(request.resource.data.get('platform', ''), 40)
+          && request.resource.data.status == 'new'
+          && request.resource.data.createdAt == request.time)
         || isAdmin();
       allow read: if isAdmin();
       allow update: if isAdmin()
@@ -121,6 +174,17 @@ service cloud.firestore {
     // Administrator bookkeeping, e.g. when the last backup was made.
     match /adminMeta/{doc} {
       allow read, write: if isAdmin();
+    }
+
+    // What administrators did, by whom and when. Nobody can change it.
+    match /adminLog/{entryId} {
+      allow read: if isAdmin();
+      allow create: if isAdmin()
+        && request.resource.data.keys().hasOnly(['adminUid', 'adminEmail', 'action', 'targetUid', 'detail', 'at'])
+        && request.resource.data.adminUid == request.auth.uid
+        && isText(request.resource.data.action, 40)
+        && request.resource.data.at == request.time;
+      allow update, delete: if false;
     }
 
     // Administrator list: each admin can only check their own entry.

@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
 
 import '../create_player_screen.dart' show px;
@@ -10,6 +11,7 @@ import '../services/admin_repository.dart';
 import '../ui/animated_codenect_background.dart';
 import '../ui/pixel_wordmark.dart';
 import 'admin_panel.dart';
+import 'idle_sign_out.dart';
 import 'web_ui.dart';
 
 /// A signed-in website user.
@@ -27,6 +29,9 @@ abstract interface class AdminWebBackend {
   Future<void> sendPasswordReset(String email);
   Future<void> signOut();
 
+  /// Signs the current admin in again with [password]; throws when wrong.
+  Future<void> confirmPassword(String password);
+
   /// Whether [user] is the Codenect administrator.
   Future<bool> isAdmin(WebUser user);
   AdminRepository get admin;
@@ -41,7 +46,13 @@ class FirebaseAdminWebBackend implements AdminWebBackend {
   final FirebaseFirestore _db;
 
   @override
-  late final AdminRepository admin = FirestoreAdminRepository(firestore: _db);
+  late final AdminRepository admin = FirestoreAdminRepository(
+    firestore: _db,
+    currentAdmin: () {
+      final user = _auth.currentUser;
+      return (uid: user?.uid ?? '', email: user?.email ?? '');
+    },
+  );
 
   @override
   Stream<WebUser?> userChanges() => _auth.authStateChanges().map(
@@ -50,8 +61,25 @@ class FirebaseAdminWebBackend implements AdminWebBackend {
   );
 
   @override
-  Future<void> signIn(String email, String password) =>
-      _auth.signInWithEmailAndPassword(email: email, password: password);
+  Future<void> signIn(String email, String password) async {
+    // The sign-in ends when the browser tab is closed.
+    if (kIsWeb) await _auth.setPersistence(Persistence.SESSION);
+    await _auth.signInWithEmailAndPassword(email: email, password: password);
+  }
+
+  @override
+  Future<void> confirmPassword(String password) async {
+    final user = _auth.currentUser;
+    final email = user?.email;
+    if (user == null || email == null) {
+      throw FirebaseAuthException(code: 'requires-recent-login');
+    }
+    await user.reauthenticateWithCredential(
+      EmailAuthProvider.credential(email: email, password: password),
+    );
+    // The Firestore rules read the new sign-in time from a fresh token.
+    await user.getIdToken(true);
+  }
 
   @override
   Future<void> sendPasswordReset(String email) =>
@@ -106,6 +134,9 @@ class _AdminWebGateState extends State<AdminWebGate> {
   StreamSubscription<WebUser?>? _sub;
   WebUser? _user;
   bool _authKnown = false;
+
+  /// Shown on the sign-in page after an idle sign-out.
+  String? _notice;
   Future<bool>? _admin;
 
   @override
@@ -116,6 +147,7 @@ class _AdminWebGateState extends State<AdminWebGate> {
       setState(() {
         _authKnown = true;
         _user = user;
+        if (user != null) _notice = null;
         _admin = user == null ? null : widget.backend.isAdmin(user);
       });
     });
@@ -125,6 +157,17 @@ class _AdminWebGateState extends State<AdminWebGate> {
   void dispose() {
     _sub?.cancel();
     super.dispose();
+  }
+
+  Future<void> _idle() async {
+    // Close any open dialog too: it may show a student's details.
+    Navigator.of(context).popUntil((route) => route.isFirst);
+    setState(
+      () => _notice =
+          'You were signed out after ${adminIdleLimit.inMinutes} minutes '
+          'without activity.',
+    );
+    await widget.backend.signOut();
   }
 
   void _retry() {
@@ -139,7 +182,9 @@ class _AdminWebGateState extends State<AdminWebGate> {
   Widget build(BuildContext context) {
     if (!_authKnown) return const _Loading();
     final user = _user;
-    if (user == null) return AdminSignInPage(backend: widget.backend);
+    if (user == null) {
+      return AdminSignInPage(backend: widget.backend, notice: _notice);
+    }
     return FutureBuilder<bool>(
       future: _admin,
       builder: (context, snap) {
@@ -178,10 +223,15 @@ class _AdminWebGateState extends State<AdminWebGate> {
             ],
           );
         }
-        return AdminPanel(
-          adminEmail: user.email,
-          repository: widget.backend.admin,
-          onSignOut: widget.backend.signOut,
+        return IdleSignOut(
+          limit: adminIdleLimit,
+          onIdle: _idle,
+          child: AdminPanel(
+            adminEmail: user.email,
+            repository: widget.backend.admin,
+            onSignOut: widget.backend.signOut,
+            confirmPassword: widget.backend.confirmPassword,
+          ),
         );
       },
     );
@@ -355,9 +405,12 @@ class _MessagePage extends StatelessWidget {
 
 /// The admin's email and password sign-in.
 class AdminSignInPage extends StatefulWidget {
-  const AdminSignInPage({super.key, required this.backend});
+  const AdminSignInPage({super.key, required this.backend, this.notice});
 
   final AdminWebBackend backend;
+
+  /// Why the admin sees this page again, if there is a reason.
+  final String? notice;
 
   @override
   State<AdminSignInPage> createState() => _AdminSignInPageState();
@@ -369,7 +422,7 @@ class _AdminSignInPageState extends State<AdminSignInPage> {
   bool _busy = false;
   bool _showPassword = false;
   String? _error;
-  String? _info;
+  late String? _info = widget.notice;
 
   @override
   void dispose() {

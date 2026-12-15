@@ -123,11 +123,12 @@ The admin website shows `story` and `journey` in the **Journey** panel of each s
 |---|---|---|
 | `users/{uid}` (profile + `progress`) | owner, admin | owner (cannot set a `role`), admin |
 | `users/{uid}/gameSave`, `gameProgress` | owner, admin | owner, admin |
-| `users/{uid}/activity` | owner, admin (also across all players) | owner can add only (no edits), admin |
+| `users/{uid}/activity` | owner, admin (also across all players) | owner can add only, dated by the server (no edits; deleted only with the whole account), admin |
 | `leaderboard/{uid}` | any signed-in player | owner, within limits (points 0–100000, level 1–10, tasks 0–200), admin |
-| `removedAccounts/{uid}` | that player, admin | admin only |
+| `removedAccounts/{uid}` | that player, admin | admin only, within 10 minutes of typing the password |
 | `reports` | admin | any signed-in player can create. The admin can only change `status`. Nobody can delete. |
 | `adminMeta/backup` | admin | admin |
+| `adminLog/{auto}` | admin | admin can add only, under their own account. Nobody can edit or delete. |
 | `admins/{uid}` | that admin | nobody (Firebase console only) |
 | anything else | nobody | nobody |
 

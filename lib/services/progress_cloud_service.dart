@@ -3,6 +3,7 @@ import 'package:cloud_firestore/cloud_firestore.dart';
 import '../create_player_screen.dart' show PlayerConfig;
 import '../data/story_progress.dart';
 import '../models/player_journey.dart';
+import '../models/record_fields.dart';
 import '../models/student_models.dart';
 import 'player_stats_service.dart';
 import 'progress_report_service.dart';
@@ -170,17 +171,13 @@ StudentSummary studentFromUserDoc(String uid, Map<String, dynamic> data) {
   final updated = progress['updatedAt'];
   return StudentSummary(
     userId: uid,
-    characterName:
-        (player['name'] as String?) ?? (data['playerName'] as String?) ?? '',
-    fullName: (player['fullName'] as String?) ?? '',
-    section: (player['section'] as String?) ?? '',
-    email: (data['email'] as String?) ?? '',
-    reportedLevel: (progress['level'] as num?)?.toInt(),
+    characterName: textField(player['name'], or: textField(data['playerName'])),
+    fullName: textField(player['fullName']),
+    section: textField(player['section']),
+    email: textField(data['email']),
+    reportedLevel: intField(progress['level']),
     updatedAt: updated is Timestamp ? updated.toDate() : null,
-    tasks: [
-      for (final t in (progress['tasks'] as List?) ?? const [])
-        if (t is Map) TaskResult.fromMap(Map<String, dynamic>.from(t)),
-    ],
+    tasks: TaskResult.listFrom(progress['tasks']),
     levelsDone: levelNumbers(progress['levelsDone']),
     journey: progress['journey'] is Map
         ? PlayerJourney.fromMap(

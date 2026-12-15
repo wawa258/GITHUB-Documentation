@@ -223,12 +223,23 @@ class AccountService {
     try {
       final userDoc = _firestore.collection('users').doc(userId);
       final activity = await userDoc.collection('activity').get();
-      for (final doc in activity.docs) {
-        await doc.reference.delete();
+      // The profile goes in the first batch: the rules only let a player
+      // delete activity together with the whole account.
+      final docs = [
+        userDoc,
+        userDoc.collection('gameProgress').doc('current'),
+        userDoc.collection('gameSave').doc('current'),
+        // Ranks: a deleted player must not stay on the leaderboard.
+        _firestore.collection('leaderboard').doc(userId),
+        for (final doc in activity.docs) doc.reference,
+      ];
+      for (var i = 0; i < docs.length; i += 400) {
+        final batch = _firestore.batch();
+        for (final doc in docs.skip(i).take(400)) {
+          batch.delete(doc);
+        }
+        await batch.commit();
       }
-      await userDoc.collection('gameProgress').doc('current').delete();
-      await userDoc.collection('gameSave').doc('current').delete();
-      await userDoc.delete();
       await _store.deleteUserData(userId);
       await user.delete();
       return null;

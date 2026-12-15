@@ -11,7 +11,10 @@ import 'package:codenect_project/services/progress_cloud_service.dart';
 import 'package:codenect_project/services/progress_report_service.dart';
 import 'package:codenect_project/web/admin_panel.dart';
 import 'package:codenect_project/web/admin_web_app.dart';
+import 'package:codenect_project/web/idle_sign_out.dart';
+import 'package:firebase_auth/firebase_auth.dart' show FirebaseAuthException;
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'test_helpers.dart';
@@ -32,6 +35,7 @@ class FakeAdminRepository implements AdminRepository {
   final activity = <String, List<ActivityEntry>>{};
   final reportList = <ProblemReport>[];
   final removed = <String>{};
+  final log = <AdminLogEntry>[];
   Map<String, Object?>? restored;
 
   @override
@@ -66,11 +70,23 @@ class FakeAdminRepository implements AdminRepository {
   }
 
   @override
-  Future<void> removeStudent(String uid) async {
+  Future<void> removeStudent(String uid, {String name = ''}) async {
     removed.add(uid);
+    log.insert(
+      0,
+      AdminLogEntry(
+        admin: 'admin@school.ph',
+        action: AdminAction.removeStudent,
+        detail: name,
+        at: DateTime(2026, 12, 14, 9, 5),
+      ),
+    );
     students_.remove(uid);
     activity.remove(uid);
   }
+
+  @override
+  Future<List<AdminLogEntry>> adminLog() async => List.of(log);
 
   @override
   Future<List<ProblemReport>> reports() async => List.of(reportList);
@@ -148,10 +164,56 @@ class FakeAdminBackend implements AdminWebBackend {
   Future<void> sendPasswordReset(String email) async {}
 
   @override
+  Future<void> confirmPassword(String password) => checkPassword(password);
+
+  @override
   Future<void> signOut() async => _users.add(null);
 
   @override
   Future<bool> isAdmin(WebUser user) async => admins.contains(user.uid);
+}
+
+/// The admin's password in these tests is 'secret12'.
+Future<void> checkPassword(String password) async {
+  if (password != 'secret12') {
+    throw FirebaseAuthException(code: 'invalid-credential');
+  }
+}
+
+/// Types the password in the open dialog and presses [confirmKey].
+Future<void> confirmWith(
+  WidgetTester tester,
+  String password,
+  String confirmKey,
+) async {
+  await tester.enterText(
+    find.byKey(const ValueKey('confirm-password')),
+    password,
+  );
+  await tester.tap(find.byKey(ValueKey(confirmKey)));
+  await frames(tester);
+}
+
+Future<FakeAdminBackend> signInAsAdmin(WidgetTester tester) async {
+  setScreen(tester, const Size(1440, 900));
+  final backend = FakeAdminBackend()
+    ..passwords['admin@school.ph'] = 'secret12'
+    ..admins.add('admin');
+  backend.admin.students_.addAll(sampleRepo().students_);
+  await tester.pumpWidget(AdminWebApp(backend: backend));
+  await frames(tester);
+  await tester.enterText(
+    find.byKey(const ValueKey('web-email')),
+    'admin@school.ph',
+  );
+  await tester.enterText(
+    find.byKey(const ValueKey('web-password')),
+    'secret12',
+  );
+  await tester.tap(find.byKey(const ValueKey('web-submit')));
+  await frames(tester);
+  expect(find.byType(AdminPanel), findsOneWidget);
+  return backend;
 }
 
 FakeAdminRepository sampleRepo() {
@@ -225,6 +287,7 @@ Widget panel(
     adminEmail: 'admin@school.ph',
     repository: repo,
     onSignOut: () {},
+    confirmPassword: checkPassword,
     downloadFile: download ?? (_, _) async {},
     pickFile: pick ?? () async => null,
   ),
@@ -278,6 +341,44 @@ void main() {
       await frames(tester);
       expect(find.text('Admin only'), findsOneWidget);
       expect(find.byType(AdminPanel), findsNothing);
+    });
+  });
+
+  group('idle sign-out', () {
+    testWidgets('signs out and closes an open dialog', (tester) async {
+      await signInAsAdmin(tester);
+      await tester.tap(find.byKey(const ValueKey('nav-students')));
+      await frames(tester);
+      await tester.tap(find.byKey(const ValueKey('student-ben')));
+      await frames(tester);
+      await tester.tap(find.byKey(const ValueKey('student-remove')));
+      await frames(tester);
+      expect(find.byType(AlertDialog), findsOneWidget);
+
+      await tester.pump(adminIdleLimit);
+      await frames(tester, 12);
+      expect(find.byType(AlertDialog), findsNothing);
+      expect(find.byType(AdminPanel), findsNothing);
+      expect(find.byType(AdminSignInPage), findsOneWidget);
+      expect(
+        find.text('You were signed out after 15 minutes without activity.'),
+        findsOneWidget,
+      );
+      expect(tester.takeException(), isNull);
+    });
+
+    testWidgets('mouse and keys keep the admin signed in', (tester) async {
+      await signInAsAdmin(tester);
+      final almost = adminIdleLimit - const Duration(minutes: 1);
+      await tester.pump(almost);
+      await tester.tapAt(const Offset(700, 5));
+      await tester.pump(almost);
+      await tester.sendKeyEvent(LogicalKeyboardKey.shiftLeft);
+      await tester.pump(almost);
+      expect(find.byType(AdminPanel), findsOneWidget);
+      await tester.pump(const Duration(minutes: 1));
+      await frames(tester);
+      expect(find.byType(AdminSignInPage), findsOneWidget);
     });
   });
 
@@ -370,10 +471,40 @@ void main() {
 
       await tester.tap(find.byKey(const ValueKey('student-remove')));
       await frames(tester);
-      await tester.tap(find.byKey(const ValueKey('remove-student-confirm')));
-      await frames(tester);
+      // Nothing happens without the right password.
+      await confirmWith(tester, '', 'remove-student-confirm');
+      expect(find.text('Enter your password.'), findsOneWidget);
+      await confirmWith(tester, 'guess', 'remove-student-confirm');
+      expect(find.text('That password is not correct.'), findsOneWidget);
+      expect(repo.removed, isEmpty);
+      await confirmWith(tester, 'secret12', 'remove-student-confirm');
       expect(repo.removed, {'ben'});
       expect(find.byKey(const ValueKey('student-ben')), findsNothing);
+      expect(tester.takeException(), isNull);
+    });
+
+    testWidgets('shows which admin did what', (tester) async {
+      setScreen(tester, const Size(1440, 900));
+      final repo = sampleRepo();
+      await repo.removeStudent('ben', name: 'Ben Cruz');
+      await tester.pumpWidget(panel(repo));
+      await frames(tester);
+      await tester.tap(find.byKey(const ValueKey('nav-activity')));
+      await frames(tester);
+      await tester.tap(find.byKey(const ValueKey('activity-admin')));
+      await frames(tester);
+      final row = find.byKey(const ValueKey('admin-log-0'));
+      for (final text in [
+        'admin@school.ph',
+        'Removed a student',
+        'Ben Cruz',
+        '09:05',
+      ]) {
+        expect(
+          find.descendant(of: row, matching: find.text(text)),
+          findsOneWidget,
+        );
+      }
       expect(tester.takeException(), isNull);
     });
 
@@ -425,8 +556,9 @@ void main() {
 
       await tester.tap(find.byKey(const ValueKey('backup-restore')));
       await frames(tester);
-      await tester.tap(find.byKey(const ValueKey('restore-confirm')));
-      await frames(tester);
+      await confirmWith(tester, 'guess', 'restore-confirm');
+      expect(repo.restored, isNull);
+      await confirmWith(tester, 'secret12', 'restore-confirm');
       expect(repo.restored?['format'], backupFormat);
       expect(tester.takeException(), isNull);
     });
@@ -477,6 +609,129 @@ void main() {
       await tester.tap(find.byKey(const ValueKey('nav-students')));
       await frames(tester);
       expect(find.byKey(const ValueKey('student-ana')), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    });
+  });
+
+  group('broken records from a modified app', () {
+    final junk = <Object?>[
+      'text',
+      7,
+      double.nan,
+      double.infinity,
+      true,
+      const ['x'],
+      const {'a': 1},
+      null,
+    ];
+
+    test('never stop students, activity, reports or ranks', () {
+      final good = {
+        'player': {'name': 'Ana', 'fullName': 'Ana Santos', 'section': 'A'},
+        'playerName': 'Ana',
+        'email': 'ana@school.ph',
+        'progress': {
+          'level': 2,
+          'tasks': [
+            {'level': 1, 'task': 1, 'done': true},
+          ],
+          'levelsDone': [1],
+          'journey': {'playSeconds': 5, 'lastPlayedAt': '2026-12-01'},
+          'story': {'lastMap': 'town'},
+          'updatedAt': Timestamp.now(),
+        },
+      };
+      for (final bad in junk) {
+        for (final key in good.keys) {
+          final s = studentFromUserDoc('u', {...good, key: bad});
+          expect([s.level, s.totalScore, s.currentPlace], hasLength(3));
+        }
+        for (final group in ['player', 'progress']) {
+          final fields = good[group] as Map<String, Object>;
+          for (final key in fields.keys) {
+            final s = studentFromUserDoc('u', {
+              ...good,
+              group: {...fields, key: bad},
+            });
+            expect([s.level, s.totalScore, s.displayName], hasLength(3));
+          }
+        }
+        final allBad = {
+          for (final key in [
+            'level', 'task', 'place', 'score', 'attempts', 'wrongAnswers', //
+            'playSeconds', 'sessions', 'lastMap', 'firstPlayedAt',
+            'userId', 'email', 'category', 'message', 'platform', 'status',
+            'type', 'title', 'detail', 'createdAt', 'characterName', 'section',
+            'points', 'tasksDone', 'pointsReachedAt',
+          ])
+            key: bad,
+        };
+        studentFromUserDoc('u', {
+          'player': allBad,
+          'progress': {
+            'tasks': [allBad, bad],
+            'levelsDone': [bad],
+            'journey': allBad,
+            'story': allBad,
+          },
+        });
+        ActivityEntry.fromMap('u', allBad);
+        ProblemReport.fromMap('r', allBad);
+        LeaderboardEntry.fromMap('u', allBad);
+        // Backups hold them too.
+        jsonEncode(toBackupValue(allBad));
+      }
+      expect(
+        LeaderboardEntry.fromMap('u', {
+          'pointsReachedAt': 9e17,
+        }).pointsReachedAt,
+        isNull,
+      );
+    });
+
+    test('values JSON cannot hold do not stop a backup', () {
+      final text = jsonEncode(
+        toBackupValue({
+          'blob': Blob(Uint8List(3)),
+          'nan': double.nan,
+          'name': 'Ana',
+        }),
+      );
+      expect(jsonDecode(text), containsPair('name', 'Ana'));
+      // Look-alikes of the backup format's own markers.
+      for (final fake in [
+        {'__time': 'never'},
+        {
+          '__geo': ['x'],
+        },
+        {
+          '__geo': [900, 900],
+        },
+      ]) {
+        expect(fromBackupValue(fake), fake);
+      }
+    });
+
+    testWidgets('a student with the same task twice still opens', (
+      tester,
+    ) async {
+      setScreen(tester, const Size(1440, 900));
+      final repo = sampleRepo();
+      const t = {'level': 1, 'task': 1, 'done': true};
+      repo.students_['bad'] = studentFromUserDoc('bad', {
+        'player': {'name': 'Bad', 'fullName': 5},
+        'progress': {
+          'level': 'two',
+          'tasks': [t, t, 'x'],
+        },
+      });
+      await tester.pumpWidget(panel(repo));
+      await frames(tester);
+      await tester.tap(find.byKey(const ValueKey('nav-students')));
+      await frames(tester);
+      await tester.tap(find.byKey(const ValueKey('student-bad')));
+      await frames(tester);
+      expect(find.byKey(const ValueKey('task-1-1')), findsOneWidget);
       expect(tester.takeException(), isNull);
     });
   });

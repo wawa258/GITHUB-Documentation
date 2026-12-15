@@ -70,6 +70,6 @@ const l3T4Puzzle = PuzzleData(
   reward: 1000,
   wrongAnswerPenalty: 30,
   hintPenalty: 0,
-  levelTaskCount: 5,
+  levelTaskCount: 6,
   completedMessage: 'searchAppointment() can now find active appointments from a full or partial name.',
 );

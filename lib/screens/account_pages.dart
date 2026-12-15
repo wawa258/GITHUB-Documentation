@@ -212,12 +212,13 @@ Future<bool> showPrivacySecurityDialog(
   return agreed ?? false;
 }
 
-/// Edits the character name, full name and section.
-Future<void> showEditProfileDialog(
+/// Edits the character name, full name and section. Returns the saved
+/// player, or null when nothing was saved.
+Future<PlayerConfig?> showEditProfileDialog(
   BuildContext context, {
   required PlayerConfig player,
   required LobbyAccount account,
-}) => showDialog<void>(
+}) => showDialog<PlayerConfig>(
   context: context,
   builder: (context) => _EditProfileDialog(player: player, account: account),
 );
@@ -284,7 +285,7 @@ class _EditProfileDialogState extends State<_EditProfileDialog> {
       });
       return;
     }
-    Navigator.of(context).pop();
+    Navigator.of(context).pop(updated);
     widget.account.onProfileSaved(updated);
   }
 

@@ -61,7 +61,7 @@ class PlayerStats {
   /// level minus 10 per wrong answer in it (wrong answers in the level being
   /// played already count).
   int get points => PointsRules.total(
-    tutorialDone: flow.tutorialCompleted,
+    tutorialDone: flow.tutorialCompleted && !flow.tutorialSkipped,
     levelsDone: levelsDone,
     wrongByLevel: wrongByLevel,
   );

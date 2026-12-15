@@ -61,6 +61,6 @@ const l3T2Puzzle = PuzzleData(
   reward: 1000,
   wrongAnswerPenalty: 30,
   hintPenalty: 0,
-  levelTaskCount: 5,
+  levelTaskCount: 6,
   completedMessage: 'bookAppointment() now creates an active record, reads the patient details, and advances the appointment count.',
 );

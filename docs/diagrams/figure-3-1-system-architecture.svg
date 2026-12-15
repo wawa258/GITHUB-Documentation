@@ -1,0 +1,88 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="760" viewBox="0 0 1200 760" role="img" aria-labelledby="title desc">
+  <title id="title">Figure 3.1. CodeNect System Architecture</title>
+  <desc id="desc">Player uses the Android game, which checks bundled C puzzles on-device, saves progress locally, and synchronizes progress with Firebase. Authorized administrators use a separate website.</desc>
+  <defs>
+    <marker id="arrow" markerWidth="10" markerHeight="8" refX="9" refY="4" orient="auto"><path d="M0,0 L10,4 L0,8 Z" fill="#365b86"/></marker>
+    <marker id="arrowBoth" markerWidth="10" markerHeight="8" refX="9" refY="4" orient="auto-start-reverse"><path d="M0,0 L10,4 L0,8 Z" fill="#365b86"/></marker>
+    <style>
+      .title{font:700 28px Arial,sans-serif;fill:#172b4d}.sub{font:15px Arial,sans-serif;fill:#52647a}
+      .box{fill:#fff;stroke:#365b86;stroke-width:2}.app{fill:#f1f6fc;stroke:#365b86;stroke-width:2.5}
+      .cloud{fill:#fff8ec;stroke:#a36a19;stroke-width:2}.head{font:700 17px Arial,sans-serif;fill:#172b4d}
+      .txt{font:14px Arial,sans-serif;fill:#26384d}.small{font:12px Arial,sans-serif;fill:#52647a}
+      .edge{stroke:#365b86;stroke-width:2;fill:none;marker-end:url(#arrow)}
+      .both{stroke:#365b86;stroke-width:2;fill:none;marker-start:url(#arrow);marker-end:url(#arrow)}
+      .dash{stroke:#7588a0;stroke-width:1.6;stroke-dasharray:6 5;fill:none;marker-end:url(#arrow)}
+    </style>
+  </defs>
+  <rect width="1200" height="760" fill="#ffffff"/>
+  <text x="36" y="46" class="title">Figure 3.1. CodeNect System Architecture</text>
+  <text x="36" y="72" class="sub">On-device gameplay and progress storage connect to Firebase when online.</text>
+
+  <rect x="235" y="105" width="620" height="550" rx="18" class="app"/>
+  <text x="545" y="137" text-anchor="middle" class="head">CodeNect Android Game (Flutter / Dart)</text>
+
+  <rect x="270" y="170" width="255" height="105" rx="12" class="box"/>
+  <text x="397" y="199" text-anchor="middle" class="head">Game Interface</text>
+  <text x="397" y="222" text-anchor="middle" class="txt">Town map, NPC dialogue, quest log</text>
+  <text x="397" y="244" text-anchor="middle" class="txt">points, EXP, and rankings</text>
+
+  <rect x="565" y="170" width="255" height="105" rx="12" class="box"/>
+  <text x="692" y="199" text-anchor="middle" class="head">On-device Task Engine</text>
+  <text x="692" y="222" text-anchor="middle" class="txt">Drag, predict output, find the bug</text>
+  <text x="692" y="244" text-anchor="middle" class="txt">checks answers and shows feedback</text>
+
+  <rect x="270" y="320" width="255" height="105" rx="12" class="box"/>
+  <text x="397" y="350" text-anchor="middle" class="head">Bundled Game Content</text>
+  <text x="397" y="373" text-anchor="middle" class="txt">Levels, tasks, NPCs, answer keys</text>
+  <text x="397" y="395" text-anchor="middle" class="small">Packaged with the app; not fetched from Firestore</text>
+
+  <rect x="565" y="320" width="255" height="105" rx="12" class="box"/>
+  <text x="692" y="350" text-anchor="middle" class="head">Local SQLite Save</text>
+  <text x="692" y="373" text-anchor="middle" class="txt">Profile, task progress, and game state</text>
+  <text x="692" y="395" text-anchor="middle" class="txt">preserved while offline</text>
+
+  <rect x="418" y="480" width="270" height="105" rx="12" class="box"/>
+  <text x="553" y="510" text-anchor="middle" class="head">Progress Sync Service</text>
+  <text x="553" y="533" text-anchor="middle" class="txt">Uploads task-level progress when online</text>
+  <text x="553" y="555" text-anchor="middle" class="txt">and retries pending syncs</text>
+
+  <rect x="35" y="225" width="155" height="120" rx="14" class="box"/>
+  <text x="112" y="267" text-anchor="middle" class="head">Player</text>
+  <text x="112" y="291" text-anchor="middle" class="txt">Student</text>
+  <text x="112" y="315" text-anchor="middle" class="small">plays on Android</text>
+
+  <rect x="900" y="112" width="265" height="340" rx="18" class="cloud"/>
+  <text x="1032" y="145" text-anchor="middle" class="head">Firebase Services</text>
+  <rect x="930" y="170" width="205" height="105" rx="10" class="box"/>
+  <text x="1032" y="198" text-anchor="middle" class="head">Firebase Authentication</text>
+  <text x="1032" y="221" text-anchor="middle" class="txt">Player: email/password,</text>
+  <text x="1032" y="242" text-anchor="middle" class="txt">Google, or Facebook*</text>
+  <rect x="930" y="305" width="205" height="120" rx="10" class="box"/>
+  <text x="1032" y="333" text-anchor="middle" class="head">Cloud Firestore</text>
+  <text x="1032" y="356" text-anchor="middle" class="txt">Profiles, synced progress,</text>
+  <text x="1032" y="377" text-anchor="middle" class="txt">rankings, activity, reports,</text>
+  <text x="1032" y="398" text-anchor="middle" class="txt">and admin access records</text>
+
+  <rect x="900" y="505" width="265" height="145" rx="14" class="box"/>
+  <text x="1032" y="535" text-anchor="middle" class="head">Administrator Website</text>
+  <text x="1032" y="558" text-anchor="middle" class="txt">Overview and student progress</text>
+  <text x="1032" y="580" text-anchor="middle" class="txt">Search/filter, activity, reports,</text>
+  <text x="1032" y="602" text-anchor="middle" class="txt">profile management, backups</text>
+  <text x="1032" y="625" text-anchor="middle" class="small">Access restricted to authorized admins</text>
+
+  <path d="M190 285 L270 225" class="edge"/>
+  <path d="M525 222 L565 222" class="both"/>
+  <path d="M692 275 L692 320" class="edge"/>
+  <path d="M565 373 L525 373" class="dash"/>
+  <path d="M692 425 L615 480" class="edge"/>
+  <path d="M688 532 C780 532 790 390 930 365" class="both"/>
+  <path d="M820 196 C870 196 880 220 930 220" class="both"/>
+  <path d="M1032 452 L1032 505" class="both"/>
+
+  <rect x="292" y="286" width="215" height="24" rx="5" fill="#fff"/>
+  <text x="399" y="303" text-anchor="middle" class="small">load local content</text>
+  <rect x="708" y="438" width="152" height="28" rx="5" fill="#fff"/>
+  <text x="784" y="456" text-anchor="middle" class="small">save / queue sync</text>
+  <text x="865" y="497" class="small">HTTPS when online</text>
+  <text x="42" y="704" class="small">*Provider sign-in depends on Firebase provider configuration. Admin website access uses an authorized account.</text>
+</svg>

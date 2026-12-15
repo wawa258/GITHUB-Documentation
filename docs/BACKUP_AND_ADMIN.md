@@ -12,6 +12,14 @@ The rules in `firestore.rules` protect every collection. Publish them after any 
 firebase deploy --only firestore:rules,firestore:indexes --project codenect-mobile
 ```
 
+Test them first. This runs in the Firebase emulators on your computer and never touches the live project (it needs Node.js and Java):
+
+```sh
+cd tool/rules_test
+npm install
+npm test
+```
+
 To check that they are published, open Firebase console → Firestore Database → Rules. The rules should start with `rules_version = '2';` and include the `match /removedAccounts/{uid}` block.
 
 ## 2. The admin website
@@ -27,11 +35,17 @@ The administrator uses a website, not the phone app. If the admin account signs 
 |---|---|
 | Overview | number of players, players per level, top players, open reports, and a reminder when a backup is due |
 | Students | every player, with search and a section filter. Opening a player shows their level, points, EXP, progress for each level, every task (status, score, attempts) and their activity history. **Edit** changes the character name, full name and section. **Remove** deletes the player's data and blocks the account. |
-| Activity | sign-ins, progress and account changes from all players |
+| Activity | sign-ins, progress and account changes from all players. The **Admin** filter shows what each administrator did. |
 | Reports | problem and security reports from players; **Mark done** / **Reopen** |
 | Backup | download a full backup file, or restore one |
 
-**Build and publish the website** (Firebase Hosting):
+**Sign-in protection:**
+
+- The sign-in ends when the browser tab is closed, and after 15 minutes without mouse, touch or keyboard activity.
+- Removing a student and restoring a backup ask for the password again. For removals the Firestore rules check this too: the password must have been typed in the last 10 minutes.
+- Every edit, removal, backup download and restore is saved in `adminLog/` with the administrator's email and the time. Nobody can change or delete an entry.
+
+**Build and publish the website** (Firebase Hosting). When both the rules and the website changed, publish the rules first (step 1), then the website straight after:
 
 ```sh
 flutter build web -t lib/main_admin_web.dart -o build/admin_web --release
@@ -123,13 +137,14 @@ In Firebase console → Authentication → Sign-in method:
 
 ## 7. Review activity and reports
 
-- **Score changes, level ups, sign-ins, profile changes**: admin website → Activity, or Firestore → `users/{uid}/activity`. Players can add entries but never edit them, so they work as an audit log.
+- **Score changes, level ups, sign-ins, profile changes**: admin website → Activity, or Firestore → `users/{uid}/activity`. Players can add entries but never edit, backdate or delete them (except by deleting their whole account). An entry is still what the player's app reported: points are worked out on the phone, so a modified app can report false progress.
 - **Problem reports from players**: admin website → Reports, or Firestore → `reports`.
 
 ## 8. Security checklist before a release
 
 - [ ] `flutter pub outdated`, then update packages that have security fixes.
 - [ ] `flutter analyze` and `flutter test` pass.
+- [ ] Rules tests pass (`npm test` in `tool/rules_test`).
 - [ ] Rules deployed (step 1) and website deployed (step 2).
 - [ ] A fresh backup downloaded (step 3).
 - [ ] App Check chart checked (step 5); enforce only if the conditions there are met.

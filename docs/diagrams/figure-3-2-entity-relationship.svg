@@ -1,0 +1,87 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="820" viewBox="0 0 1200 820" role="img" aria-labelledby="title desc">
+  <title id="title">Figure 3.2. CodeNect Conceptual Data Relationships</title>
+  <desc id="desc">User profiles connect to task-level progress and leaderboard entries. Bundled levels contain tasks and NPCs. Progress stores aggregate attempts and wrong-answer counts, not individual answer records.</desc>
+  <defs>
+    <marker id="arrow" markerWidth="10" markerHeight="8" refX="9" refY="4" orient="auto"><path d="M0,0 L10,4 L0,8 Z" fill="#365b86"/></marker>
+    <style>
+      .title{font:700 27px Arial,sans-serif;fill:#172b4d}.sub{font:14px Arial,sans-serif;fill:#52647a}
+      .group{fill:#f6f9fd;stroke:#a5b4c6;stroke-width:1.5;stroke-dasharray:7 5}
+      .cloud{fill:#fff8ec;stroke:#c18a3d;stroke-width:1.5;stroke-dasharray:7 5}
+      .entity{fill:#fff;stroke:#365b86;stroke-width:2}.head{font:700 16px Arial,sans-serif;fill:#172b4d}
+      .txt{font:13px Arial,sans-serif;fill:#26384d}.small{font:12px Arial,sans-serif;fill:#52647a}
+      .edge{stroke:#365b86;stroke-width:2;fill:none;marker-end:url(#arrow)}
+      .card{font:700 13px Arial,sans-serif;fill:#ab4f32}
+    </style>
+  </defs>
+  <rect width="1200" height="820" fill="#fff"/>
+  <text x="35" y="45" class="title">Figure 3.2. CodeNect Conceptual Data Relationships</text>
+  <text x="35" y="70" class="sub">Shows profile, progress, ranking, and bundled game-content concepts—not a relational database schema.</text>
+
+  <rect x="28" y="105" width="735" height="650" rx="18" class="cloud"/>
+  <text x="55" y="135" class="head">Firebase / cloud records</text>
+  <rect x="790" y="105" width="382" height="650" rx="18" class="group"/>
+  <text x="817" y="135" class="head">Content bundled with the app</text>
+
+  <rect x="65" y="190" width="260" height="205" rx="10" class="entity"/>
+  <text x="195" y="220" text-anchor="middle" class="head">USER PROFILE</text>
+  <text x="85" y="252" class="txt">PK  user_id (Firebase UID)</text>
+  <text x="85" y="277" class="txt">email</text>
+  <text x="85" y="302" class="txt">IGN / character_name</text>
+  <text x="85" y="327" class="txt">full_name, section</text>
+  <text x="85" y="352" class="txt">character appearance</text>
+  <text x="85" y="377" class="small">Profile plus story/journey data</text>
+
+  <rect x="405" y="180" width="315" height="235" rx="10" class="entity"/>
+  <text x="562" y="210" text-anchor="middle" class="head">TASK_PROGRESS</text>
+  <text x="425" y="244" class="txt">Key: user_id + level_no + task_no</text>
+  <text x="425" y="270" class="txt">status / completed</text>
+  <text x="425" y="296" class="txt">attempt_count</text>
+  <text x="425" y="322" class="txt">wrong_answer_count</text>
+  <text x="425" y="348" class="txt">task score / sync time</text>
+  <text x="425" y="382" class="small">Aggregated per task; no answer-by-answer log</text>
+
+  <rect x="405" y="500" width="315" height="150" rx="10" class="entity"/>
+  <text x="562" y="530" text-anchor="middle" class="head">LEADERBOARD ENTRY</text>
+  <text x="425" y="562" class="txt">PK/FK  user_id</text>
+  <text x="425" y="588" class="txt">points, level, wrong_answers</text>
+  <text x="425" y="614" class="txt">points_reached_at</text>
+
+  <rect x="65" y="500" width="260" height="150" rx="10" class="entity"/>
+  <text x="195" y="530" text-anchor="middle" class="head">ADMIN ACCESS</text>
+  <text x="85" y="562" class="txt">PK  authorized auth_uid</text>
+  <text x="85" y="588" class="txt">stored in admins/{uid}</text>
+  <text x="85" y="622" class="small">Separate allow-list; no teacher role</text>
+
+  <rect x="835" y="185" width="290" height="135" rx="10" class="entity"/>
+  <text x="980" y="215" text-anchor="middle" class="head">LEVEL</text>
+  <text x="855" y="248" class="txt">PK  level_no</text>
+  <text x="855" y="274" class="txt">title / place / unlock order</text>
+  <text x="855" y="300" class="small">Static app content</text>
+
+  <rect x="835" y="390" width="290" height="150" rx="10" class="entity"/>
+  <text x="980" y="420" text-anchor="middle" class="head">TASK</text>
+  <text x="855" y="452" class="txt">PK  level_no + task_no</text>
+  <text x="855" y="478" class="txt">type / prompt / answer key</text>
+  <text x="855" y="514" class="small">Bundled puzzle data</text>
+
+  <rect x="835" y="590" width="290" height="120" rx="10" class="entity"/>
+  <text x="980" y="620" text-anchor="middle" class="head">NPC / CLIENT</text>
+  <text x="855" y="652" class="txt">npc_id / name / location</text>
+  <text x="855" y="680" class="small">Story and level content</text>
+
+  <path d="M325 280 L405 280" class="edge"/>
+  <text x="338" y="266" class="card">1</text><text x="390" y="266" class="card">N</text>
+  <text x="336" y="308" class="small">has progress</text>
+  <path d="M325 570 C360 570 367 575 405 575" class="edge"/>
+  <text x="336" y="558" class="card">1</text><text x="390" y="558" class="card">0..1</text>
+  <path d="M980 320 L980 390" class="edge"/>
+  <text x="990" y="348" class="card">1</text><text x="990" y="382" class="card">N</text>
+  <text x="1015" y="357" class="small">contains</text>
+  <path d="M1000 320 C1125 350 1125 540 1000 590" class="edge"/>
+  <text x="1100" y="362" class="card">1</text><text x="1100" y="565" class="card">N</text>
+  <text x="1112" y="470" class="small">features</text>
+  <path d="M720 295 L835 455" class="edge"/>
+  <text x="739" y="315" class="card">N</text><text x="817" y="438" class="card">1</text>
+  <text x="754" y="367" class="small">progress for</text>
+  <text x="50" y="735" class="small">A progress row belongs to one user and one bundled task; a task may have progress rows for many players.</text>
+</svg>

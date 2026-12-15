@@ -61,6 +61,6 @@ const l10T1Puzzle = PuzzleData(
   reward: 1000,
   wrongAnswerPenalty: 30,
   hintPenalty: 0,
-  levelTaskCount: 5,
+  levelTaskCount: 6,
   completedMessage: 'The airplane header now defines seat dimensions, ticket prices and functions.',
 );

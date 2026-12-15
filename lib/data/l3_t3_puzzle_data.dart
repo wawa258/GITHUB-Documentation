@@ -45,7 +45,7 @@ const l3T3Puzzle = PuzzleData(
   reward: 1000,
   wrongAnswerPenalty: 30,
   hintPenalty: 0,
-  levelTaskCount: 5,
+  levelTaskCount: 6,
   completedMessage: 'viewAppointments() skips cancelled records and lists only active appointments.',
   choices: [
     PuzzleChoice(label: 'A', output: 'ID 1: Ana\nID 2: Ben\nID 3: Carla'),

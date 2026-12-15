@@ -2732,6 +2732,8 @@ class _PlayerGateState extends State<_PlayerGate> {
       // online first.
       if (cached == null) rethrow;
       _offline = true;
+      // Kept so the progress is sent as soon as the internet is back.
+      _player = cached;
       _stats = await _loadStats();
       // Said once per launch; after that the offline icon shows it.
       // Checked first: the message only shows when really offline.

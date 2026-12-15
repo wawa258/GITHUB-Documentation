@@ -1,5 +1,6 @@
 import '../data/story_progress.dart';
 import 'player_journey.dart';
+import 'record_fields.dart';
 import '../services/progress_report_service.dart';
 import '../data/points_rules.dart';
 
@@ -38,14 +39,26 @@ class TaskResult {
   };
 
   factory TaskResult.fromMap(Map<String, dynamic> data) => TaskResult(
-    level: (data['level'] as num?)?.toInt() ?? 0,
-    task: (data['task'] as num?)?.toInt() ?? 0,
-    place: (data['place'] as String?) ?? '',
+    level: intField(data['level']) ?? 0,
+    task: intField(data['task']) ?? 0,
+    place: textField(data['place'], max: 80),
     done: data['done'] == true,
-    score: (data['score'] as num?)?.toInt() ?? 0,
-    attempts: (data['attempts'] as num?)?.toInt() ?? 0,
-    wrongAnswers: (data['wrongAnswers'] as num?)?.toInt() ?? 0,
+    score: intField(data['score']) ?? 0,
+    attempts: intField(data['attempts']) ?? 0,
+    wrongAnswers: intField(data['wrongAnswers']) ?? 0,
   );
+
+  /// The tasks in a Firestore list, each task once; anything else in the
+  /// list is left out.
+  static List<TaskResult> listFrom(Object? value) {
+    final byKey = <String, TaskResult>{};
+    for (final t in value is List ? value : const []) {
+      if (t is! Map) continue;
+      final task = TaskResult.fromMap(Map<String, dynamic>.from(t));
+      byKey.putIfAbsent(task.key, () => task);
+    }
+    return byKey.values.toList();
+  }
 }
 
 /// A student as the admin sees them: who they are and their whole progress
@@ -108,7 +121,7 @@ class StudentSummary {
 
   /// Points by [PointsRules], as the game counts them.
   int get totalScore => PointsRules.total(
-    tutorialDone: story.tutorialCompleted,
+    tutorialDone: story.tutorialCompleted && !story.tutorialSkipped,
     levelsDone: levelsDone.toSet(),
     wrongByLevel: {
       for (final level in {...levelsDone, ...tasks.map((t) => t.level)})
@@ -197,14 +210,11 @@ class StudentSummary {
     String email = '',
   }) => StudentSummary(
     userId: userId,
-    fullName: (data['fullName'] as String?) ?? '',
-    characterName: (data['characterName'] as String?) ?? '',
-    section: (data['section'] as String?) ?? '',
-    tasks: [
-      for (final t in (data['tasks'] as List?) ?? const [])
-        if (t is Map) TaskResult.fromMap(Map<String, dynamic>.from(t)),
-    ],
-    reportedLevel: (data['currentLevel'] as num?)?.toInt(),
+    fullName: textField(data['fullName']),
+    characterName: textField(data['characterName']),
+    section: textField(data['section']),
+    tasks: TaskResult.listFrom(data['tasks']),
+    reportedLevel: intField(data['currentLevel']),
     email: email,
     updatedAt: updatedAt,
     levelsDone: levelNumbers(data['levelsDone']),
@@ -220,10 +230,8 @@ class StudentSummary {
 }
 
 /// `[1, 2, 3]` from a Firestore list; anything else is left out.
-List<int> levelNumbers(Object? value) => [
-  for (final v in (value is List ? value : const []))
-    if (v is num) v.toInt(),
-]..sort();
+List<int> levelNumbers(Object? value) =>
+    [for (final v in (value is List ? value : const [])) ?intField(v)]..sort();
 
 /// Where a student is in the story outside the tasks.
 class StudentStory {
@@ -375,17 +383,13 @@ class LeaderboardEntry {
   factory LeaderboardEntry.fromMap(String userId, Map<String, dynamic> d) =>
       LeaderboardEntry(
         userId: userId,
-        characterName: (d['characterName'] as String?) ?? 'Player',
-        section: (d['section'] as String?) ?? '',
-        points: (d['points'] as num?)?.toInt() ?? 0,
-        level: (d['level'] as num?)?.toInt() ?? 1,
-        tasksDone: (d['tasksDone'] as num?)?.toInt() ?? 0,
-        wrongAnswers: (d['wrongAnswers'] as num?)?.toInt() ?? 0,
-        pointsReachedAt: d['pointsReachedAt'] is num
-            ? DateTime.fromMillisecondsSinceEpoch(
-                (d['pointsReachedAt'] as num).toInt(),
-              )
-            : null,
+        characterName: textField(d['characterName'], or: 'Player'),
+        section: textField(d['section']),
+        points: intField(d['points']) ?? 0,
+        level: intField(d['level']) ?? 1,
+        tasksDone: intField(d['tasksDone']) ?? 0,
+        wrongAnswers: intField(d['wrongAnswers']) ?? 0,
+        pointsReachedAt: millisField(d['pointsReachedAt']),
       );
 
   /// Highest points first. A tie goes to fewer wrong answers, then to

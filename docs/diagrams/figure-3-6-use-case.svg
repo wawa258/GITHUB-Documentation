@@ -1,0 +1,52 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="820" viewBox="0 0 1200 820" role="img" aria-labelledby="title desc">
+  <title id="title">Figure 3.6. CodeNect Use Case Diagram</title>
+  <desc id="desc">Players use the game to authenticate, explore, solve puzzles, view progress and rankings, and manage profiles. Authorized administrators use the website to review progress, activity and reports and manage profiles and backups.</desc>
+  <defs>
+    <style>
+      .title{font:700 27px Arial,sans-serif;fill:#172b4d}.boundary{fill:#f6f9fd;stroke:#365b86;stroke-width:2.5}
+      .actor{stroke:#172b4d;stroke-width:3;fill:none}.oval{fill:#fff;stroke:#365b86;stroke-width:1.8}
+      .head{font:700 16px Arial,sans-serif;fill:#172b4d}.txt{font:13px Arial,sans-serif;fill:#26384d}
+      .line{stroke:#52647a;stroke-width:1.5;fill:none}
+    </style>
+  </defs>
+  <rect width="1200" height="820" fill="#fff"/>
+  <text x="35" y="45" class="title">Figure 3.6. CodeNect Use Case Diagram</text>
+  <rect x="250" y="95" width="700" height="670" rx="18" class="boundary"/>
+  <text x="600" y="128" text-anchor="middle" class="head">CodeNect Game and Administrator Website</text>
+
+  <!-- Player actor -->
+  <circle cx="120" cy="300" r="22" class="actor"/><path d="M120 322 V390 M82 348 H158 M120 390 L88 438 M120 390 L152 438" class="actor"/>
+  <text x="120" y="465" text-anchor="middle" class="head">Player</text>
+  <!-- Administrator actor -->
+  <circle cx="1080" cy="510" r="22" class="actor"/><path d="M1080 532 V600 M1042 558 H1118 M1080 600 L1048 648 M1080 600 L1112 648" class="actor"/>
+  <text x="1080" y="677" text-anchor="middle" class="head">Authorized</text><text x="1080" y="698" text-anchor="middle" class="head">Administrator</text>
+
+  <ellipse cx="440" cy="195" rx="145" ry="35" class="oval"/><text x="440" y="200" text-anchor="middle" class="txt">Sign in and create profile</text>
+  <ellipse cx="760" cy="195" rx="145" ry="35" class="oval"/><text x="760" y="200" text-anchor="middle" class="txt">Accept privacy notice</text>
+  <ellipse cx="440" cy="285" rx="145" ry="35" class="oval"/><text x="440" y="290" text-anchor="middle" class="txt">Explore town and talk to NPCs</text>
+  <ellipse cx="760" cy="285" rx="145" ry="35" class="oval"/><text x="760" y="290" text-anchor="middle" class="txt">Complete C puzzle tasks</text>
+  <ellipse cx="440" cy="375" rx="145" ry="35" class="oval"/><text x="440" y="380" text-anchor="middle" class="txt">Receive answer feedback</text>
+  <ellipse cx="760" cy="375" rx="145" ry="35" class="oval"/><text x="760" y="380" text-anchor="middle" class="txt">View quest log and progress</text>
+  <ellipse cx="440" cy="465" rx="145" ry="35" class="oval"/><text x="440" y="470" text-anchor="middle" class="txt">View points and rankings</text>
+  <ellipse cx="760" cy="465" rx="145" ry="35" class="oval"/><text x="760" y="470" text-anchor="middle" class="txt">Save and resume game</text>
+  <ellipse cx="440" cy="555" rx="145" ry="35" class="oval"/><text x="440" y="560" text-anchor="middle" class="txt">Edit profile / character</text>
+  <ellipse cx="760" cy="555" rx="145" ry="35" class="oval"/><text x="760" y="560" text-anchor="middle" class="txt">Report a problem</text>
+
+  <ellipse cx="440" cy="655" rx="145" ry="35" class="oval"/><text x="440" y="660" text-anchor="middle" class="txt">View overview and student progress</text>
+  <ellipse cx="760" cy="655" rx="145" ry="35" class="oval"/><text x="760" y="660" text-anchor="middle" class="txt">Review activity and problem reports</text>
+  <ellipse cx="600" cy="725" rx="145" ry="30" class="oval"/><text x="600" y="730" text-anchor="middle" class="txt">Manage profiles and backups</text>
+
+  <path d="M158 340 L615 195" class="line"/>
+  <path d="M158 345 L295 200" class="line"/>
+  <path d="M158 348 L295 285" class="line"/>
+  <path d="M158 350 L615 285" class="line"/>
+  <path d="M158 355 L295 375" class="line"/>
+  <path d="M158 356 L615 375" class="line"/>
+  <path d="M158 360 L295 465" class="line"/>
+  <path d="M158 363 L615 465" class="line"/>
+  <path d="M158 368 L295 555" class="line"/>
+  <path d="M158 370 L615 555" class="line"/>
+  <path d="M1058 558 L585 655" class="line"/>
+  <path d="M1058 558 L905 655" class="line"/>
+  <path d="M1058 558 L745 725" class="line"/>
+</svg>

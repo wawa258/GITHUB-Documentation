@@ -1,5 +1,6 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
 
+import '../models/record_fields.dart';
 import '../models/student_models.dart';
 import 'progress_cloud_service.dart';
 
@@ -32,13 +33,13 @@ class ProblemReport {
   factory ProblemReport.fromMap(String id, Map<String, dynamic> data) =>
       ProblemReport(
         id: id,
-        userId: (data['userId'] as String?) ?? '',
-        email: (data['email'] as String?) ?? '',
-        category: (data['category'] as String?) ?? 'Other',
-        message: (data['message'] as String?) ?? '',
-        platform: (data['platform'] as String?) ?? '',
-        status: (data['status'] as String?) ?? 'new',
-        createdAt: (data['createdAt'] as Timestamp?)?.toDate(),
+        userId: textField(data['userId']),
+        email: textField(data['email']),
+        category: textField(data['category'], or: 'Other'),
+        message: textField(data['message']),
+        platform: textField(data['platform']),
+        status: textField(data['status'], or: 'new'),
+        createdAt: _time(data['createdAt']),
       );
 }
 
@@ -63,12 +64,57 @@ class ActivityEntry {
   factory ActivityEntry.fromMap(String userId, Map<String, dynamic> data) =>
       ActivityEntry(
         userId: userId,
-        type: (data['type'] as String?) ?? '',
-        title: (data['title'] as String?) ?? '',
-        detail: (data['detail'] as String?) ?? '',
-        platform: (data['platform'] as String?) ?? '',
-        createdAt: (data['createdAt'] as Timestamp?)?.toDate(),
+        type: textField(data['type']),
+        title: textField(data['title']),
+        detail: textField(data['detail']),
+        platform: textField(data['platform']),
+        createdAt: _time(data['createdAt']),
       );
+}
+
+DateTime? _time(Object? value) => value is Timestamp ? value.toDate() : null;
+
+/// Something an administrator did on the website.
+class AdminLogEntry {
+  const AdminLogEntry({
+    required this.admin,
+    required this.action,
+    this.detail = '',
+    this.at,
+  });
+
+  /// The administrator's email.
+  final String admin;
+
+  /// One of [AdminAction].
+  final String action;
+
+  /// What it was done to, e.g. the student's name.
+  final String detail;
+  final DateTime? at;
+
+  factory AdminLogEntry.fromMap(Map<String, dynamic> data) => AdminLogEntry(
+    admin: textField(data['adminEmail'], or: textField(data['adminUid'])),
+    action: textField(data['action']),
+    detail: textField(data['detail']),
+    at: _time(data['at']),
+  );
+}
+
+/// The administrator actions kept in `adminLog/`.
+abstract final class AdminAction {
+  static const editStudent = 'edit_student';
+  static const removeStudent = 'remove_student';
+  static const downloadBackup = 'download_backup';
+  static const restoreBackup = 'restore_backup';
+
+  static String label(String action) => switch (action) {
+    editStudent => 'Edited a student',
+    removeStudent => 'Removed a student',
+    downloadBackup => 'Downloaded a backup',
+    restoreBackup => 'Restored a backup',
+    _ => action,
+  };
 }
 
 /// What a backup file holds, counted.
@@ -110,7 +156,12 @@ abstract interface class AdminRepository {
   });
 
   /// Deletes the player's data and blocks the account from signing in.
-  Future<void> removeStudent(String uid);
+  /// The rules only allow it within minutes of typing the password. [name]
+  /// is kept in the log, as the profile is gone afterwards.
+  Future<void> removeStudent(String uid, {String name = ''});
+
+  /// What administrators did, newest first.
+  Future<List<AdminLogEntry>> adminLog();
 
   /// Problem reports from players, newest first.
   Future<List<ProblemReport>> reports();
@@ -163,18 +214,25 @@ Object? toBackupValue(Object? value) => switch (value) {
   },
   Map m => {for (final e in m.entries) '${e.key}': toBackupValue(e.value)},
   List l => [for (final v in l) toBackupValue(v)],
-  _ => value,
+  num n when !n.isFinite => null,
+  null || num() || bool() || String() => value,
+  // The game writes nothing else. JSON cannot hold it, and one such value
+  // must not stop the backup of everyone's data.
+  _ => '$value',
 };
 
 /// The reverse of [toBackupValue].
 Object? fromBackupValue(Object? value) {
   if (value is Map) {
     if (value.length == 1 && value['__time'] is String) {
-      return Timestamp.fromDate(DateTime.parse(value['__time'] as String));
+      final time = DateTime.tryParse(value['__time'] as String);
+      if (time != null) return Timestamp.fromDate(time);
     }
-    if (value.length == 1 && value['__geo'] is List) {
-      final g = value['__geo'] as List;
-      return GeoPoint((g[0] as num).toDouble(), (g[1] as num).toDouble());
+    if (value.length == 1) {
+      if (value['__geo'] case [num lat, num lng]
+          when lat.abs() <= 90 && lng.abs() <= 180) {
+        return GeoPoint(lat.toDouble(), lng.toDouble());
+      }
     }
     return {
       for (final e in value.entries) '${e.key}': fromBackupValue(e.value),
@@ -202,10 +260,44 @@ BackupCounts countBackup(Map<String, Object?> backup) {
 }
 
 class FirestoreAdminRepository implements AdminRepository {
-  FirestoreAdminRepository({FirebaseFirestore? firestore})
-    : _db = firestore ?? FirebaseFirestore.instance;
+  FirestoreAdminRepository({
+    FirebaseFirestore? firestore,
+    required this.currentAdmin,
+  }) : _db = firestore ?? FirebaseFirestore.instance;
 
   final FirebaseFirestore _db;
+
+  /// The signed-in administrator, written in the log.
+  final ({String uid, String email}) Function() currentAdmin;
+
+  /// Adds a log entry to [batch], so an action and its entry are saved
+  /// together or not at all.
+  void _log(
+    WriteBatch batch,
+    String action, {
+    String targetUid = '',
+    String detail = '',
+  }) {
+    final admin = currentAdmin();
+    batch.set(_db.collection('adminLog').doc(), {
+      'adminUid': admin.uid,
+      'adminEmail': admin.email,
+      'action': action,
+      'targetUid': targetUid,
+      'detail': detail,
+      'at': FieldValue.serverTimestamp(),
+    });
+  }
+
+  @override
+  Future<List<AdminLogEntry>> adminLog() async {
+    final snap = await _db
+        .collection('adminLog')
+        .orderBy('at', descending: true)
+        .limit(200)
+        .get();
+    return [for (final doc in snap.docs) AdminLogEntry.fromMap(doc.data())];
+  }
 
   CollectionReference<Map<String, dynamic>> get _users =>
       _db.collection('users');
@@ -274,11 +366,17 @@ class FirestoreAdminRepository implements AdminRepository {
         'section': section,
       });
     }
+    _log(
+      batch,
+      AdminAction.editStudent,
+      targetUid: uid,
+      detail: '$characterName ($fullName)',
+    );
     await batch.commit();
   }
 
   @override
-  Future<void> removeStudent(String uid) async {
+  Future<void> removeStudent(String uid, {String name = ''}) async {
     final user = _users.doc(uid);
     final docs = <DocumentReference>[
       ...(await user.collection('activity').get()).docs.map((d) => d.reference),
@@ -290,9 +388,12 @@ class FirestoreAdminRepository implements AdminRepository {
       user,
     ];
     // Block first, so the phone cannot upload the data again.
-    await _db.collection('removedAccounts').doc(uid).set({
-      'removedAt': FieldValue.serverTimestamp(),
-    });
+    final block = _db.batch()
+      ..set(_db.collection('removedAccounts').doc(uid), {
+        'removedAt': FieldValue.serverTimestamp(),
+      });
+    _log(block, AdminAction.removeStudent, targetUid: uid, detail: name);
+    await block.commit();
     for (var i = 0; i < docs.length; i += 400) {
       final batch = _db.batch();
       for (final d in docs.skip(i).take(400)) {
@@ -355,12 +456,17 @@ class FirestoreAdminRepository implements AdminRepository {
           ?.toDate();
 
   @override
-  Future<void> recordBackup(BackupCounts counts) => _backupLog.set({
-    'lastBackupAt': FieldValue.serverTimestamp(),
-    'students': counts.students,
-    'activity': counts.activity,
-    'reports': counts.reports,
-  });
+  Future<void> recordBackup(BackupCounts counts) {
+    final batch = _db.batch()
+      ..set(_backupLog, {
+        'lastBackupAt': FieldValue.serverTimestamp(),
+        'students': counts.students,
+        'activity': counts.activity,
+        'reports': counts.reports,
+      });
+    _log(batch, AdminAction.downloadBackup, detail: '$counts');
+    return batch.commit();
+  }
 
   @override
   Future<BackupCounts> restoreBackup(Map<String, Object?> backup) async {
@@ -389,6 +495,10 @@ class FirestoreAdminRepository implements AdminRepository {
         in ((backup['reports'] as Map?) ?? const {}).entries) {
       add(_db.collection('reports').doc('$id'), doc);
     }
+    // Logged first, so a restore that stops halfway is on record too.
+    final start = _db.batch();
+    _log(start, AdminAction.restoreBackup, detail: '$counts');
+    await start.commit();
     for (var i = 0; i < writes.length; i += 400) {
       final batch = _db.batch();
       for (final (ref, data) in writes.skip(i).take(400)) {

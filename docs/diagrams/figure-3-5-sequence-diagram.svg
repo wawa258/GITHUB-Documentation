@@ -1,0 +1,50 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1400" height="900" viewBox="0 0 1400 900" role="img" aria-labelledby="title desc">
+  <title id="title">Figure 3.5. Sequence for Completing a CodeNect Task</title>
+  <desc id="desc">A player interacts with a local puzzle. The app loads bundled content, checks the response on-device, saves aggregate task progress locally, and syncs it to Firestore when online.</desc>
+  <defs>
+    <marker id="arrow" markerWidth="10" markerHeight="8" refX="9" refY="4" orient="auto"><path d="M0,0 L10,4 L0,8 Z" fill="#365b86"/></marker>
+    <marker id="return" markerWidth="10" markerHeight="8" refX="9" refY="4" orient="auto"><path d="M0,0 L10,4 L0,8 Z" fill="#7b8795"/></marker>
+    <style>
+      .title{font:700 26px Arial,sans-serif;fill:#172b4d}.sub{font:14px Arial,sans-serif;fill:#52647a}
+      .headbox{fill:#eef4fb;stroke:#365b86;stroke-width:2}.actor{fill:#fff;stroke:#365b86;stroke-width:2}
+      .head{font:700 14px Arial,sans-serif;fill:#172b4d}.txt{font:12px Arial,sans-serif;fill:#26384d}
+      .life{stroke:#9aa8b8;stroke-width:1.5;stroke-dasharray:6 5}.msg{stroke:#365b86;stroke-width:1.8;fill:none;marker-end:url(#arrow)}
+      .ret{stroke:#7b8795;stroke-width:1.5;stroke-dasharray:6 4;fill:none;marker-end:url(#return)}
+      .act{fill:#cfe0f3;stroke:#365b86;stroke-width:1.5}
+    </style>
+  </defs>
+  <rect width="1400" height="900" fill="#fff"/>
+  <text x="35" y="45" class="title">Figure 3.5. Sequence Diagram: Completing a Puzzle Task</text>
+  <text x="35" y="70" class="sub">Task validation and local saving happen on-device; Firestore synchronization occurs when connected.</text>
+
+  <g>
+    <rect x="35" y="105" width="145" height="62" rx="9" class="actor"/><text x="107" y="142" text-anchor="middle" class="head">Player</text>
+    <rect x="225" y="105" width="160" height="62" rx="9" class="headbox"/><text x="305" y="142" text-anchor="middle" class="head">Game UI</text>
+    <rect x="430" y="105" width="165" height="62" rx="9" class="headbox"/><text x="512" y="132" text-anchor="middle" class="head">Bundled</text><text x="512" y="151" text-anchor="middle" class="head">Content</text>
+    <rect x="640" y="105" width="165" height="62" rx="9" class="headbox"/><text x="722" y="142" text-anchor="middle" class="head">Task Engine</text>
+    <rect x="850" y="105" width="165" height="62" rx="9" class="headbox"/><text x="932" y="132" text-anchor="middle" class="head">Local SQLite</text><text x="932" y="151" text-anchor="middle" class="head">Save</text>
+    <rect x="1060" y="105" width="150" height="62" rx="9" class="headbox"/><text x="1135" y="132" text-anchor="middle" class="head">Sync</text><text x="1135" y="151" text-anchor="middle" class="head">Service</text>
+    <rect x="1250" y="105" width="125" height="62" rx="9" class="actor"/><text x="1312" y="132" text-anchor="middle" class="head">Cloud</text><text x="1312" y="151" text-anchor="middle" class="head">Firestore</text>
+  </g>
+  <g class="life">
+    <path d="M107 167 V830"/><path d="M305 167 V830"/><path d="M512 167 V830"/><path d="M722 167 V830"/><path d="M932 167 V830"/><path d="M1135 167 V830"/><path d="M1312 167 V830"/>
+  </g>
+  <rect x="298" y="214" width="14" height="565" class="act"/><rect x="715" y="333" width="14" height="114" class="act"/><rect x="925" y="505" width="14" height="115" class="act"/><rect x="1128" y="690" width="14" height="70" class="act"/>
+
+  <path d="M107 215 L298 215" class="msg"/><text x="202" y="205" text-anchor="middle" class="txt">1. Talk to NPC / open task</text>
+  <path d="M298 260 L715 260" class="msg"/><text x="506" y="250" text-anchor="middle" class="txt">2. Request level and task content</text>
+  <path d="M715 300 L512 300" class="msg"/><text x="615" y="290" text-anchor="middle" class="txt">3. Read bundled puzzle and answer key</text>
+  <path d="M512 330 L715 330" class="ret"/><text x="615" y="322" text-anchor="middle" class="txt">4. Puzzle content</text>
+  <path d="M298 370 L107 370" class="ret"/><text x="202" y="360" text-anchor="middle" class="txt">5. Display task</text>
+  <path d="M107 410 L298 410" class="msg"/><text x="202" y="400" text-anchor="middle" class="txt">6. Submit response</text>
+  <path d="M298 450 L715 450" class="msg"/><text x="506" y="440" text-anchor="middle" class="txt">7. Check response locally</text>
+  <path d="M715 485 L298 485" class="ret"/><text x="506" y="476" text-anchor="middle" class="txt">8. Correctness and explanation</text>
+  <path d="M298 525 L107 525" class="ret"/><text x="202" y="516" text-anchor="middle" class="txt">9. Show feedback; allow retry if wrong</text>
+  <path d="M298 575 L925 575" class="msg"/><text x="610" y="565" text-anchor="middle" class="txt">10. Save task status, attempts, wrong count, EXP / points</text>
+  <path d="M925 615 L298 615" class="ret"/><text x="610" y="606" text-anchor="middle" class="txt">11. Local save confirmed</text>
+  <path d="M298 665 L107 665" class="ret"/><text x="202" y="656" text-anchor="middle" class="txt">12. Update quest log and level progress</text>
+  <path d="M932 710 L1135 710" class="msg"/><text x="1033" y="700" text-anchor="middle" class="txt">13. When online: sync task-level progress</text>
+  <path d="M1135 755 L1312 755" class="msg"/><text x="1223" y="745" text-anchor="middle" class="txt">14. Write synced progress</text>
+  <path d="M1312 790 L1135 790" class="ret"/><text x="1223" y="782" text-anchor="middle" class="txt">15. Sync acknowledged</text>
+  <text x="45" y="862" class="txt">The app stores aggregate task progress; it does not upload a separate answer record for every attempt.</text>
+</svg>

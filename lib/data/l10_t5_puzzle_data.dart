@@ -36,7 +36,7 @@ const l10T5Puzzle = PuzzleData(
   reward: 1000,
   wrongAnswerPenalty: 30,
   hintPenalty: 0,
-  levelTaskCount: 5,
+  levelTaskCount: 6,
   completedMessage: 'saveFlight() now opens the flight file in write mode before saving tickets.',
   choices: [
     PuzzleChoice(label: 'A', output: 'FILE *f = fopen("flight.txt", "w");'),

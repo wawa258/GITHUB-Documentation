@@ -79,6 +79,6 @@ const l3T1Puzzle = PuzzleData(
   reward: 1000,
   wrongAnswerPenalty: 30,
   hintPenalty: 0,
-  levelTaskCount: 5,
+  levelTaskCount: 6,
   completedMessage: 'The appointment header now groups every patient detail and declares all four clinic functions.',
 );

@@ -11,6 +11,7 @@ import '../services/account_service.dart'
 import '../services/admin_repository.dart';
 import '../services/player_stats_service.dart' show PlayerStats;
 import 'file_io.dart' as file_io;
+import 'password_dialog.dart';
 import 'web_ui.dart';
 
 enum AdminTab { overview, students, activity, reports, backup }
@@ -29,6 +30,7 @@ class AdminPanel extends StatefulWidget {
     required this.adminEmail,
     required this.repository,
     required this.onSignOut,
+    required this.confirmPassword,
     this.downloadFile = file_io.downloadTextFile,
     this.pickFile = _pickJson,
   });
@@ -36,6 +38,9 @@ class AdminPanel extends StatefulWidget {
   final String adminEmail;
   final AdminRepository repository;
   final VoidCallback onSignOut;
+
+  /// Checks the administrator's password again; throws when it is wrong.
+  final ConfirmPassword confirmPassword;
   final DownloadFile downloadFile;
   final PickFile pickFile;
 
@@ -55,6 +60,7 @@ class _AdminPanelState extends State<AdminPanel> {
   List<StudentSummary>? _students;
   List<ActivityEntry>? _activity;
   List<ProblemReport>? _reports;
+  List<AdminLogEntry> _adminLog = const [];
   Object? _error;
   bool _loading = false;
 
@@ -97,6 +103,7 @@ class _AdminPanelState extends State<AdminPanel> {
       ]);
       if (!mounted) return;
       _checkBackup();
+      _loadAdminLog();
       setState(() {
         _students = results[0] as List<StudentSummary>;
         _activity = results[1] as List<ActivityEntry>;
@@ -124,6 +131,16 @@ class _AdminPanelState extends State<AdminPanel> {
       }
     } on Object {
       // The reminder is a help, not a blocker: leave it hidden on errors.
+    }
+  }
+
+  Future<void> _loadAdminLog() async {
+    try {
+      final log = await _repo.adminLog();
+      if (mounted) setState(() => _adminLog = log);
+    } on Object catch (error) {
+      // The rest of the panel works without it.
+      debugPrint('Could not load the admin log: $error');
     }
   }
 
@@ -269,46 +286,26 @@ class _AdminPanelState extends State<AdminPanel> {
   }
 
   Future<void> _removeStudent(StudentSummary s) async {
-    final ok = await showDialog<bool>(
-      context: context,
-      builder: (context) => AlertDialog(
-        backgroundColor: WebColors.panel,
-        shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(14),
-          side: const BorderSide(color: WebColors.red),
-        ),
-        title: Text(
+    final ok = await showPasswordDialog(
+      context,
+      title:
           'Remove ${s.characterName.isEmpty ? 'this student' : s.characterName}?',
-          style: webText(20, weight: FontWeight.w700),
-        ),
-        content: SizedBox(
-          width: 460,
-          child: Text(
-            'This deletes the student\'s progress, save, activity history and '
-            'rank, and blocks the account from signing in to the game. '
-            'Download a backup first if you may need the data later.',
-            style: webText(14.5, color: WebColors.lav),
-          ),
-        ),
-        actions: [
-          WebButton(
-            label: 'Cancel',
-            style: WebButtonStyle.quiet,
-            onPressed: () => Navigator.of(context).pop(false),
-          ),
-          WebButton(
-            key: const ValueKey('remove-student-confirm'),
-            label: 'Remove student',
-            icon: Icons.delete_outline,
-            style: WebButtonStyle.danger,
-            onPressed: () => Navigator.of(context).pop(true),
-          ),
-        ],
-      ),
+      text:
+          'This deletes the student\'s progress, save, activity history and '
+          'rank, and blocks the account from signing in to the game. '
+          'Download a backup first if you may need the data later.',
+      confirmKey: const ValueKey('remove-student-confirm'),
+      confirmLabel: 'Remove student',
+      confirmIcon: Icons.delete_outline,
+      danger: true,
+      confirmPassword: widget.confirmPassword,
     );
-    if (ok != true) return;
+    if (!ok || !mounted) return;
     setState(() => _open = null);
-    await _do(() => _repo.removeStudent(s.userId), 'Student removed.');
+    await _do(
+      () => _repo.removeStudent(s.userId, name: s.displayName),
+      'Student removed.',
+    );
   }
 
   // -------------------------------------------------------------- Backup
@@ -335,6 +332,7 @@ class _AdminPanelState extends State<AdminPanel> {
       _snack('Backup downloaded: $counts.');
       try {
         await _repo.recordBackup(counts);
+        await _loadAdminLog();
       } on Object {
         // The file is saved; only the reminder date could not be stored.
       }
@@ -358,44 +356,19 @@ class _AdminPanelState extends State<AdminPanel> {
       return;
     }
     if (!mounted) return;
-    final ok = await showDialog<bool>(
-      context: context,
-      builder: (context) => AlertDialog(
-        backgroundColor: WebColors.panel,
-        shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(14),
-          side: const BorderSide(color: WebColors.lineHi),
-        ),
-        title: Text(
-          'Restore this backup?',
-          style: webText(20, weight: FontWeight.w700),
-        ),
-        content: SizedBox(
-          width: 460,
-          child: Text(
-            'Made ${backup['createdAt'] ?? 'at an unknown time'}.\n'
-            'It holds $counts. Their data will be written back; newer '
-            'changes to the same records are replaced.',
-            style: webText(14.5, color: WebColors.lav),
-          ),
-        ),
-        actions: [
-          WebButton(
-            label: 'Cancel',
-            style: WebButtonStyle.quiet,
-            onPressed: () => Navigator.of(context).pop(false),
-          ),
-          WebButton(
-            key: const ValueKey('restore-confirm'),
-            label: 'Restore',
-            icon: Icons.settings_backup_restore,
-            style: WebButtonStyle.primary,
-            onPressed: () => Navigator.of(context).pop(true),
-          ),
-        ],
-      ),
+    final ok = await showPasswordDialog(
+      context,
+      title: 'Restore this backup?',
+      text:
+          'Made ${backup['createdAt'] ?? 'at an unknown time'}.\n'
+          'It holds $counts. Their data will be written back; newer '
+          'changes to the same records are replaced.',
+      confirmKey: const ValueKey('restore-confirm'),
+      confirmLabel: 'Restore',
+      confirmIcon: Icons.settings_backup_restore,
+      confirmPassword: widget.confirmPassword,
     );
-    if (ok != true) return;
+    if (!ok || !mounted) return;
     setState(() => _busyBackup = true);
     try {
       final restored = await _repo.restoreBackup(backup);
@@ -1217,7 +1190,44 @@ class _AdminPanelState extends State<AdminPanel> {
         ],
       );
 
+  Widget _adminLogTable(List<AdminLogEntry> entries) => WebTable(
+    scrollable: true,
+    emptyText: 'No admin actions yet.',
+    columns: const [
+      WebColumn('When', flex: 2),
+      WebColumn('Admin', flex: 3),
+      WebColumn('What they did', flex: 4),
+    ],
+    rows: [
+      for (final (i, e) in entries.indexed)
+        WebTableRow(
+          key: ValueKey('admin-log-$i'),
+          cells: [
+            WebCell(
+              webDate(e.at),
+              detail: e.at == null
+                  ? null
+                  : '${e.at!.hour.toString().padLeft(2, '0')}:'
+                        '${e.at!.minute.toString().padLeft(2, '0')}',
+            ),
+            WebCell(e.admin),
+            WebCell(
+              AdminAction.label(e.action),
+              detail: e.detail,
+              strong: true,
+            ),
+          ],
+        ),
+    ],
+  );
+
   Widget _activityPage() {
+    final showLog = _activityFilter == 'admin';
+    final log = _adminLog
+        .where(
+          (e) => _matches([e.admin, e.detail, AdminAction.label(e.action)]),
+        )
+        .toList();
     final entries = _activity!
         .where(
           (a) =>
@@ -1227,8 +1237,12 @@ class _AdminPanelState extends State<AdminPanel> {
         .toList();
     return WebPanel(
       expand: true,
-      title: 'Latest ${entries.length} events',
-      subtitle: 'Records can be added by the game but never edited.',
+      title: showLog
+          ? 'Latest ${log.length} admin actions'
+          : 'Latest ${entries.length} events',
+      subtitle: showLog
+          ? 'Saved with every edit, removal, backup and restore.'
+          : 'Records can be added by the game but never edited.',
       trailing: [
         WebSegments(
           keyPrefix: 'activity',
@@ -1237,12 +1251,13 @@ class _AdminPanelState extends State<AdminPanel> {
             ('signins', 'Sign-ins'),
             ('progress', 'Progress'),
             ('account', 'Account'),
+            ('admin', 'Admin'),
           ],
           selected: _activityFilter,
           onSelect: (id) => setState(() => _activityFilter = id),
         ),
       ],
-      child: _activityTable(entries),
+      child: showLog ? _adminLogTable(log) : _activityTable(entries),
     );
   }
 

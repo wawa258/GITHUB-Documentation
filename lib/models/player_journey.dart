@@ -1,3 +1,5 @@
+import 'record_fields.dart';
+
 /// Everything about how a player moves through the game that isn't a task
 /// result: how long and how often they play, how far they walk, the doors
 /// they open, the people they talk to, and when they finish the game.
@@ -110,7 +112,7 @@ class PlayerJourney {
   };
 
   factory PlayerJourney.fromMap(Map<String, dynamic> data) {
-    int number(String key) => (data[key] as num?)?.toInt() ?? 0;
+    int number(String key) => intField(data[key]) ?? 0;
     DateTime? date(String key) {
       final value = data[key];
       return value is String ? DateTime.tryParse(value) : null;

@@ -59,6 +59,8 @@ class LobbySectionPage extends StatefulWidget {
 }
 
 class _LobbySectionPageState extends State<LobbySectionPage> {
+  /// The player shown on this page; updated after Edit Profile saves.
+  late PlayerConfig _player = widget.player;
   PlayerStats get _stats => widget.stats ?? PlayerStats.empty;
   int get _level => _stats.level;
   int get _points => _stats.points;
@@ -169,7 +171,7 @@ class _LobbySectionPageState extends State<LobbySectionPage> {
   );
 
   Widget _character({required double width, required double height}) {
-    final player = widget.player;
+    final player = _player;
     final sheets = widget.sheets;
     if (sheets == null) {
       return SizedBox(
@@ -295,7 +297,7 @@ class _LobbySectionPageState extends State<LobbySectionPage> {
                 _character(width: 150, height: 178),
                 const SizedBox(height: 8),
                 Text(
-                  widget.player.name.toUpperCase(),
+                  _player.name.toUpperCase(),
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                   style: px(8, Colors.white),
@@ -362,7 +364,7 @@ class _LobbySectionPageState extends State<LobbySectionPage> {
           _character(width: 140, height: 166),
           const SizedBox(height: 8),
           Text(
-            widget.player.name.toUpperCase(),
+            _player.name.toUpperCase(),
             maxLines: 1,
             overflow: TextOverflow.ellipsis,
             style: px(8, Colors.white),
@@ -474,7 +476,7 @@ class _LobbySectionPageState extends State<LobbySectionPage> {
   }
 
   Widget _accountCard(LobbyAccount account) {
-    final player = widget.player;
+    final player = _player;
     final email = account.email;
     return _card(
       padding: const EdgeInsets.fromLTRB(18, 14, 18, 14),
@@ -518,16 +520,16 @@ class _LobbySectionPageState extends State<LobbySectionPage> {
             spacing: 6,
             runSpacing: 6,
             children: [
-              _accountButton(
-                'Edit profile',
-                Icons.edit_outlined,
-                () => showEditProfileDialog(
+              _accountButton('Edit profile', Icons.edit_outlined, () async {
+                final saved = await showEditProfileDialog(
                   context,
                   player: player,
                   account: account,
-                ),
-                primary: true,
-              ),
+                );
+                if (saved != null && mounted) {
+                  setState(() => _player = saved);
+                }
+              }, primary: true),
               _accountButton(
                 'Progress report',
                 Icons.bar_chart,
@@ -600,7 +602,7 @@ class _LobbySectionPageState extends State<LobbySectionPage> {
     final levels = byLevel.keys.toList()..sort();
     return ListView(
       children: [
-        if (_stats.flow.tutorialCompleted)
+        if (_stats.flow.tutorialCompleted && !_stats.flow.tutorialSkipped)
           Container(
             key: const ValueKey('points-tutorial'),
             margin: const EdgeInsets.only(bottom: 5),

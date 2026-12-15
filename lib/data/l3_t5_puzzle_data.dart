@@ -42,7 +42,7 @@ const l3T5Puzzle = PuzzleData(
   reward: 1000,
   wrongAnswerPenalty: 1,
   hintPenalty: 0,
-  levelTaskCount: 5,
+  levelTaskCount: 6,
   completedMessage: 'cancelAppointment() now marks a booking inactive so it is skipped by the list.',
   choices: [
     PuzzleChoice(label: 'A', output: 'appointments[i].active = 0;'),

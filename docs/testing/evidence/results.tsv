@@ -1,0 +1,60 @@
+2026-12-14T16:48:23.372Z	MTC02	PASS	short=true mismatch=true accounts=0
+2026-12-14T16:48:35.489Z	MTC01	PASS	createPlayer=true accounts=1
+2026-12-14T16:49:02.962Z	MTC09	PASS	name=true fullName=true privacyOpened=false
+2026-12-14T16:50:01.848Z	MTC10	PASS	notice=true backToSetup=true profileSaved=false
+2026-12-14T16:50:10.011Z	MTC08	PASS	notice=true lobbyName=true saved=CodeHero21/Carlo Tan/BSIT 1A
+2026-12-14T16:51:25.274Z	MTC40	PASS	same=true lines=13
+2026-12-14T16:51:31.052Z	MTC33	PASS	message=true stored=Carlo Tan
+2026-12-14T16:51:47.473Z	MTC39	PASS	message=true reports=0
+2026-12-14T16:51:52.989Z	MTC38	PASS	message=true reports=1 Security concern
+2026-12-14T16:51:57.398Z	MTC35	PASS	message=true accountStillThere=true
+2026-12-14T16:55:51.362Z	MTC36	PASS	signInAfterLogout=true afterReopen=true playerDataShown=0
+2026-12-14T16:56:07.507Z	MTC04	PASS	message=true stays=true
+2026-12-14T16:56:17.873Z	MTC03	PASS	lobby=true name=true level1=true 0pts=true
+2026-12-14T17:08:03.746Z	MTC25	PASS	lobby=100 PTS ranks={"CodeHero22":100} after 2 wrong answers and a repeated lesson
+2026-12-14T17:10:17.213Z	MTC11	PASS	directions=true tree=true wall=true
+2026-12-14T17:14:58.653Z	MTC13	PASS	map=town message=School opens at Level 2. Finish Level 1 first: Find Mia's house in town and talk to Mia.
+2026-12-14T17:32:13.384Z	MTC12	PASS	far=null/USE near=TALK dialogue=true pages=12 quest="Go to the computer to start the task"
+2026-12-14T17:34:08.618Z	MTC18	PASS	popup=FINISH THE TASK stillNotChecked=true
+2026-12-14T17:34:52.314Z	MTC17	PASS	popup with -10 PTS and reason; blank1 cleared=true others kept=true
+2026-12-14T17:35:25.351Z	MTC14	PASS	answer accepted, 3 explanations, TASK 1 COMPLETE 1/5
+2026-12-14T17:35:27.240Z	MTC23	PASS	town list: 10 levels, 2-10 locked; house: 1 / 5
+2026-12-14T17:36:32.887Z	MTC22	PASS	map=room_1_task_1 quest=2 / 5,2 / 5
+2026-12-14T17:36:51.499Z	MTC15	PASS	◆  TASK 3 COMPLETE · 3/5
+2026-12-14T17:37:11.826Z	MTC16	PASS	bugFound=true ◆  TASK 4 COMPLETE · 4/5
+2026-12-14T17:40:35.455Z	MTC20	PASS	checklist 4/4 and All tests passed!; missions: Level 1 · Mia's House,DONE | Level 2 · School,NOW
+2026-12-14T17:40:46.249Z	MTC19	PASS	#report-row-1-1 | Level 1 · Task 1 | Mia's Room | 1 wrong · 2 tries | Done | #report-row-1-2 | Level 1 · Task 2
+2026-12-14T17:43:57.142Z	MTC31	PASS	preview changed (create screen and wardrobe); New look saved; red outfit worn in town
+2026-12-14T17:48:50.689Z	MTC24	FAIL	offline answer checked, 1/5 kept after reopening offline; after reconnecting the website progress stayed notStarted; synced only after reopening the app online (done)
+2026-12-14T17:59:41.246Z	MTC37	PASS	+100 points:true +90 points:true Level 1 complete!:true Level 2 unlocked: School:true
+2026-12-14T18:06:14.141Z	MTC27	PASS	170 PTS level1=100 pts,70 / 100 pts
+2026-12-14T18:06:14.168Z	MTC29	PASS	after 1 task: 100 EXP · 1 tasks completed · 3 wrong answers; after level 1: 500 EXP · 5 tasks completed · 3 wrong answers; LEVEL 2=true
+2026-12-14T18:12:24.617Z	MTC28	PASS	170 PTS; level2 0/100=true; 1000 EXP · 10 tasks completed · 15 wrong answers
+2026-12-14T18:14:25.758Z	MTC26	FAIL	left room to town; 100 PTS
+2026-12-14T18:14:51.455Z	MTC30	PASS	190,190,170(3 wrong),170(15 wrong),100; tied player with fewer wrong answers ranked higher; character names only
+2026-12-14T18:16:02.425Z	MTC34	FAIL	signInScreen=true accountDeleted=true progressDeleted=true stillInRanks=true
+2026-12-14T18:16:53.910Z	WTC02	PASS	message=true
+2026-12-14T18:16:59.694Z	WTC03	PASS	adminOnly=true studentData=0
+2026-12-14T18:17:11.271Z	WTC01	PASS	overview=true
+2026-12-14T18:17:26.772Z	WTC04	PASS	overview=3 studentsPage=3 topPlayers=3 perLevel=true
+2026-12-14T18:17:43.826Z	WTC05	PASS	CodeHero22 / Carlo Tan / BSIT 1B / Level 2 / 190 / 6 of 54 / 2026-12-15, same as the game (the list shows the sync date, not the hour)
+2026-12-14T18:17:43.834Z	MTC41	PASS	NovaTan: sign-up, profile, Level 1; website shows Nina Tan, BSIT 1A, Level 2, 190, 5 / 54
+2026-12-14T18:17:43.836Z	MTC32	FAIL	saved; website shows CodeHero22 and BSIT 1B; but the open Profile page kept CodeHero21 and BSIT 1A until it was reopened
+2026-12-14T18:17:48.981Z	WTC06	PASS	"nov": NovaTan; "zzzz": 0 rows, message=true
+2026-12-14T18:17:54.739Z	WTC07	PASS	BSIT 1A: LeoRamos,NovaTan; all: 3
+2026-12-14T18:17:58.684Z	WTC08	PASS	#task-1-1 | Level 1 · Task 1 | Mia's Room | Done | 1 | 2
+2026-12-14T18:18:20.746Z	WTC10	PASS	message=true stored=Carlo Tan
+2026-12-14T18:18:27.746Z	WTC09	PASS	message=true stored=BSIT 1C shown=true
+2026-12-14T18:18:36.366Z	WTC13	PASS	category, message, sender shown=true; message=true
+2026-12-14T18:19:07.807Z	WTC12	PASS	{"Signed in":["2026-12-15","00:56 · android","CodeHero22","Signed in"],"Profile updated":["2026-12-15","00:51 · android","CodeHero22","Profile updated"],"Report sent":["2026-12-15","00:51 · android","CodeHero22","Report sent"]} edit buttons=0
+2026-12-14T18:19:15.429Z	WTC14	PASS	codenect-backup-2026-12-15-0219.json; Backup downloaded: 3 students, 34 activity entries, 1 reports.
+2026-12-14T18:19:16.987Z	WTC16	PASS	message=true section unchanged=BSIT 1C
+2026-12-14T18:19:57.013Z	WTC15	PASS	changed to BSIT 1D; "Restored 3 students, 34 activity entries, 1 reports."; section after restore=BSIT 1C
+2026-12-14T18:22:17.288Z	WTC11	PASS	wrong password refused=true; removed=true; game shows removed page=true
+2026-12-14T18:22:25.825Z	WTC17	PASS	signInAfterLogout=true afterReopen=true
+2026-12-15	MTC21	PASS	ending played; 10 / 10 levels, 54 / 54 tasks, 1,090 / 1,100 points, 5,400 EXP
+2026-12-15T01:21:53.834Z	MTC26	PASS	RETEST after fix: left room to town; lobby 0 PTS; Ranks points 0
+2026-12-15T01:22:08.421Z	MTC32	PASS	RETEST after fix: open Profile page shows new=true old=false; saved CodeHero22 / BSIT 1B
+2026-12-15T01:25:00.931Z	MTC34	PASS	RETEST after fix: signInScreen=true accountDeleted=true progressDeleted=true (0 player records left) inRanks=false shownOnRanksPage=0 [script check corrected: expected 0 records, not 1]
+2026-12-15T01:28:40.177Z	MTC24	PASS	RETEST after fix: offline answer checked, 1/5 kept after reopening offline; after reconnecting (app not reopened) website shows done within 3 s
+2026-12-15T01:39:15.022Z	MTC21	PASS	RETEST after fix: last task banner "◆  TASK 6 COMPLETE · 6/6"; final test passed; ending results 10 / 10 levels, 54 / 54 tasks, 5,400 EXP
