@@ -52,3 +52,6 @@ app.*.map.json
 # Firestore rules tests (tool/rules_test)
 node_modules/
 firestore-debug.log
+
+# Large videos (GitHub rejects files over 100 MB)
+BSIT_3D_TriTech_CodeNect_PitchVlog.mp4
